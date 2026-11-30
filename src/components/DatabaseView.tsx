@@ -193,9 +193,13 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     }
   };
 
+  // This view stays mounted while hidden, so only scan (over SSH) once it's actually opened.
+  const scannedServerIdRef = useRef<string | null>(null);
   useEffect(() => {
+    if (activeView !== 'database' || !currentServer || scannedServerIdRef.current === currentServer.id) return;
+    scannedServerIdRef.current = currentServer.id;
     refreshDockerDatabases();
-  }, [currentServer?.id]);
+  }, [currentServer?.id, activeView]);
 
   // Handle server switch cleanup (only when server ID actually changes)
   const prevServerIdRef = useRef<string | null>(currentServer?.id || null);

@@ -29,6 +29,7 @@ import {
   ShieldAlert,
   ShieldOff,
   Search,
+  Download,
 } from 'lucide-react';
 import type { ServerConnection, ViewId, FileTreeClipboard, ProxySettings, DockerContainer } from '../types';
 import { parseLsLine } from '../utils/parseLs';
@@ -133,6 +134,7 @@ interface SidebarProps {
   onFileTreeRenamePath?: (path: string) => Promise<{ ok: boolean; error?: string }>;
   onFileTreeDuplicatePath?: (path: string, isDir: boolean) => Promise<{ ok: boolean; error?: string }>;
   onFileTreeActionMessage?: (message: string | null) => void;
+  onDownloadRemoteFile?: (remoteFilePath: string) => Promise<{ ok: boolean; canceled?: boolean; error?: string }>;
   selectedGuideId?: string;
   onSelectGuideId?: (id: string) => void;
   proxy?: ProxySettings;
@@ -354,6 +356,7 @@ export function Sidebar({
   onFileTreeRenamePath,
   onFileTreeDuplicatePath,
   onFileTreeActionMessage,
+  onDownloadRemoteFile,
   selectedGuideId,
   onSelectGuideId,
   proxy = { enabled: false, host: '127.0.0.1', port: 9050 },
@@ -1078,6 +1081,26 @@ export function Sidebar({
                 >
                   <FileCode size={13} className="shrink-0" />
                   Open
+                </button>
+              )}
+              {!fileTreeMenu.isDir && onDownloadRemoteFile && (
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
+                  onClick={async () => {
+                    const p = fileTreeMenu.path!;
+                    setFileTreeMenu(null);
+                    onFileTreeActionMessage?.(null);
+                    try {
+                      const res = await onDownloadRemoteFile(p);
+                      if (!res.ok && res.error) onFileTreeActionMessage?.(res.error);
+                    } catch (e) {
+                      onFileTreeActionMessage?.(e instanceof Error ? e.message : 'Download failed');
+                    }
+                  }}
+                >
+                  <Download size={13} className="shrink-0" />
+                  Download
                 </button>
               )}
               {onFileTreeRenamePath && (

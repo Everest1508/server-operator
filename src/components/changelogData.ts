@@ -23,6 +23,32 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.16.4',
+    codename: 'Ask First',
+    date: '2026-11-30',
+    summary:
+      "Download any file from the right-click menu, and database files now ask before connecting.",
+    groups: [
+      {
+        label: 'Files',
+        icon: FolderTree,
+        color: '#7dd3fc',
+        items: [
+          { type: 'feat', text: "Right-click a file and choose Download to save it to your computer, including database files, without connecting to them." },
+        ],
+      },
+      {
+        label: 'Database',
+        icon: Database,
+        color: '#c4b5fd',
+        items: [
+          { type: 'improve', text: "Clicking a database file now asks before it connects." },
+          { type: 'fix', text: "Selecting a server no longer searches it for database containers until you open the Database view." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.3',
     codename: 'Steadfast',
     date: '2026-11-18',

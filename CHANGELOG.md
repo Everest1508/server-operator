@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.16.4 "Ask First" - 2026-11-30
+
+### Files
+- Right-click a file and choose Download to save it to your computer, including database files, without connecting to them.
+
+### Database
+- Clicking a database file now asks before it connects.
+- Selecting a server no longer searches it for database containers until you open the Database view.
+
 ## 2.16.3 "Steadfast" - 2026-11-18
 
 ### Deploy

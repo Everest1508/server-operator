@@ -1158,6 +1158,8 @@ export default function App() {
 
   const handleOpenSqlite = async (filePath: string) => {
     if (!currentServer || !window.serverOperator) return;
+    const ok = await confirmDialog(`Connect to the database "${filePath.split('/').pop()}"?\n\nA large file on a server can take a while to open.`, { title: 'Connect to database', confirmLabel: 'Connect', danger: false });
+    if (!ok) return;
     setConnectingTo(currentServer.id);
     setConnectingToServer(currentServer);
     setConnectionError(null);
@@ -2017,6 +2019,7 @@ export default function App() {
         className="flex flex-col shrink-0 bg-bg-secondary overflow-hidden"
       >
         <Sidebar
+          onDownloadRemoteFile={handleDownloadRemoteFile}
           activeView={activeView}
           dockerContainers={dockerContainers}
           servers={servers}
