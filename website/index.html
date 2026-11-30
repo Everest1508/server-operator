@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.16.4",
+      "softwareVersion": "2.16.5",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,15 +405,15 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.16.4</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 2.16.5</h2>
           <p class="section__subtitle">
-            Download any file from the right-click menu, and database files now ask before connecting.
+            Downloads now show their progress and where the file was saved, and a failed download no longer looks like a success.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.16.4</span>
-                <h3>Ask First</h3>
+                <span class="release-badge">v2.16.5</span>
+                <h3>In Sight</h3>
               </div>
               <p>2026-11-30</p>
             </div>
@@ -421,14 +421,11 @@
               <article class="release-block">
                 <h4>Files</h4>
                 <ul>
-                    <li>Right-click a file and choose Download to save it to your computer, including database files, without connecting to them.</li>
-                </ul>
-              </article>
-              <article class="release-block">
-                <h4>Database</h4>
-                <ul>
-                    <li>Clicking a database file now asks before it connects.</li>
-                    <li>Selecting a server no longer searches it for database containers until you open the Database view.</li>
+                    <li>A progress bar shows the percentage and MB downloaded while a file downloads from a server.</li>
+                    <li>When a download finishes, a Saved message shows where the file is. If it fails, the message shows why.</li>
+                    <li>A file the server could not read is now reported as an error instead of being saved as an empty file.</li>
+                    <li>Downloads are written straight to disk over SFTP, so large files use less memory and no longer make other server commands wait.</li>
+                    <li>A failed download no longer overwrites the file you chose to replace.</li>
                 </ul>
               </article>
             </div>
@@ -528,7 +525,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.16.4</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.16.5</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

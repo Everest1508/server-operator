@@ -2208,50 +2208,72 @@ ipcMain.handle('server:find-files', async (_, { connection, proxy }) => {
   }
 });
 
-ipcMain.handle('server:download-remote-file', async (_, { connection, proxy, remoteFilePath }) => {
+ipcMain.handle('server:download-remote-file', async (event, { connection, proxy, remoteFilePath }) => {
+  const id = crypto.randomUUID();
+  const name =
+    String(remoteFilePath || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .filter(Boolean)
+      .pop() || 'download';
+  let report = () => {};
   try {
     assertInProjectScope(connection, remoteFilePath);
     const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const suggested =
-      String(remoteFilePath || '')
-        .replace(/\\/g, '/')
-        .split('/')
-        .filter(Boolean)
-        .pop() || 'download';
     const save = await dialog.showSaveDialog(win, {
       title: 'Save file from server',
-      defaultPath: suggested,
+      defaultPath: name,
     });
     if (save.canceled || !save.filePath) {
       return { ok: true, canceled: true };
     }
     const localOut = save.filePath;
+    report = (data) => {
+      if (!event.sender.isDestroyed()) event.sender.send('download-progress', { id, name, ...data });
+    };
+    report({ status: 'progress', done: 0, total: 0 });
     if (isLocalWorkspace(connection)) {
       ensureLocalWorkspace(connection);
       const resolved = resolveDummyPath(connection, remoteFilePath);
       if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-        return { ok: false, error: 'Remote file not found' };
+        throw new Error('File not found');
       }
       fs.copyFileSync(resolved, localOut);
-      return { ok: true, canceled: false, savedTo: localOut };
+    } else {
+      const conn = await getOrCreateConnection(connection, proxy);
+      const key = poolKey(connection, proxy);
+      const cwd = connection.cwd || connection.projectPath;
+      const remoteTarget = remoteFilePath.startsWith('/') ? remoteFilePath : path.posix.join(cwd || '.', remoteFilePath);
+      // Download beside the target and rename at the end, so a failure never leaves
+      // a half-written file or destroys the one being replaced.
+      const partPath = `${localOut}.${id}.part`;
+      // Own SFTP channel, so a long transfer does not hold up the command queue or file browsing.
+      const sftp = await openSftp(conn);
+      try {
+        let lastSent = 0;
+        await new Promise((resolve, reject) => {
+          sftp.fastGet(remoteTarget, partPath, {
+            step: (done, _chunk, total) => {
+              const now = Date.now();
+              if (now - lastSent < 150 && done < total) return;
+              lastSent = now;
+              // Keeps the pool from treating this connection as idle during a long download.
+              const entry = key && connectionPool.get(key);
+              if (entry) entry.lastUsed = now;
+              report({ status: 'progress', done, total });
+            },
+          }, (err) => (err ? reject(err) : resolve()));
+        });
+        fs.renameSync(partPath, localOut);
+      } finally {
+        sftp.end();
+        fs.rmSync(partPath, { force: true });
+      }
     }
-    const pathEsc = escapeSingleQuotes(remoteFilePath);
-    const conn = await getOrCreateConnection(connection, proxy);
-    const cwd = connection.cwd || connection.projectPath;
-    const result = await execCommand(conn, `base64 < '${pathEsc}' | tr -d '\n'`, cwd);
-    if (result.code !== 0) {
-      return { ok: false, error: result.stderr || result.stdout || 'Could not read remote file' };
-    }
-    const raw = (result.stdout || '').replace(/\s+/g, '');
-    let buf;
-    try {
-      buf = Buffer.from(raw, 'base64');
-    } catch {
-      return { ok: false, error: 'Invalid data from server' };
-    }
-    fs.writeFileSync(localOut, buf);
+    report({ status: 'done', savedTo: localOut });
     return { ok: true, canceled: false, savedTo: localOut };
   } catch (e) {
+    report({ status: 'error', error: errMsg(e) });
     return { ok: false, error: errMsg(e) };
   }
 });

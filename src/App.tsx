@@ -17,6 +17,7 @@ import { CloudTeamView } from './components/CloudTeamView';
 import { CustomContextMenu } from './components/CustomContextMenu';
 import { ServerAlreadyConnectedToast } from './components/ServerAlreadyConnectedToast';
 import { DeployJobsDock } from './components/DeployJobsDock';
+import { DownloadToasts } from './components/DownloadToasts';
 import { QuickOpen } from './components/QuickOpen';
 import { pushNotification } from './utils/notifications';
 import type { ServerTabSession } from './components/MultiServerBar';
@@ -2346,6 +2347,7 @@ export default function App() {
     />
     <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 items-end pointer-events-none">
       <DeployJobsDock />
+      <DownloadToasts />
       {toasts.map((toast) => (
         <div
           key={toast.id}

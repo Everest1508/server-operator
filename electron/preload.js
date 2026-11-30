@@ -40,6 +40,9 @@ ipcRenderer.on('deploy:job-started', (_event, payload) => {
 ipcRenderer.on('deploy:job-finished', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('deploy:job-finished', { detail: payload }));
 });
+ipcRenderer.on('download-progress', (_event, payload) => {
+  window.dispatchEvent(new CustomEvent('download-progress', { detail: payload }));
+});
 ipcRenderer.on('deploy:job-error', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('deploy:job-error', { detail: payload }));
 });

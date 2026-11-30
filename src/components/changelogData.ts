@@ -23,6 +23,27 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.16.5',
+    codename: 'In Sight',
+    date: '2026-11-30',
+    summary:
+      "Downloads now show their progress and where the file was saved, and a failed download no longer looks like a success.",
+    groups: [
+      {
+        label: 'Files',
+        icon: FolderTree,
+        color: '#7dd3fc',
+        items: [
+          { type: 'feat', text: "A progress bar shows the percentage and MB downloaded while a file downloads from a server." },
+          { type: 'feat', text: "When a download finishes, a Saved message shows where the file is. If it fails, the message shows why." },
+          { type: 'fix', text: "A file the server could not read is now reported as an error instead of being saved as an empty file." },
+          { type: 'improve', text: "Downloads are written straight to disk over SFTP, so large files use less memory and no longer make other server commands wait." },
+          { type: 'fix', text: "A failed download no longer overwrites the file you chose to replace." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.4',
     codename: 'Ask First',
     date: '2026-11-30',
