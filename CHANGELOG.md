@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.6 "Separate Ways" - 2026-12-03
+
+### Terminal
+- Switching to another server now shows only that server's terminal tabs, instead of the previous server's tabs.
+- Terminals on the server you switched away from keep running in the background, with their output, and are back when you switch back.
+
 ## 2.16.5 "In Sight" - 2026-11-30
 
 ### Files

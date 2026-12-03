@@ -47,7 +47,9 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
   const [logCopied, setLogCopied] = useState(false);
   const [tail, setTail] = useState<number | ''>(200);
 
-  const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
+  const [allTerminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
+  // Only show tabs belonging to the selected server; others keep running in the background.
+  const terminalTabs = useMemo(() => allTerminalTabs.filter((t) => t.serverId === currentServer?.id), [allTerminalTabs, currentServer?.id]);
   const [activeTerminalTabId, setActiveTerminalTabId] = useState<string | null>(null);
   const [terminalStripWidth, setTerminalStripWidth] = useState(176);
   const [resizingTerminalStrip, setResizingTerminalStrip] = useState(false);
@@ -62,6 +64,17 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
   const [search, setSearch] = useState<{ tabId: string; query: string; caseSensitive: boolean; index: number; count: number } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const shellIdByTabRef = useRef<Map<string, string>>(new Map());
+
+  // On server switch, pick that server's last tab (or none) so a foreign tab id never stays active.
+  const lastServerIdRef = useRef(currentServer?.id);
+  useEffect(() => {
+    if (lastServerIdRef.current === currentServer?.id) return;
+    lastServerIdRef.current = currentServer?.id;
+    setActiveTerminalTabId(terminalTabs[terminalTabs.length - 1]?.id ?? null);
+    setSplitTabId(null);
+    setFocusedTabId(null);
+    setSearch(null);
+  }, [currentServer?.id, terminalTabs]);
 
   const TERMINAL_STRIP_MIN = 100;
   const TERMINAL_STRIP_MAX = 420;
@@ -106,10 +119,10 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
   }, [search]);
 
   useEffect(() => {
-    terminalTabs.forEach((t) => {
+    allTerminalTabs.forEach((t) => {
       if (t.shellId) shellIdByTabRef.current.set(t.id, t.shellId);
     });
-  }, [terminalTabs]);
+  }, [allTerminalTabs]);
 
   useEffect(() => {
     if (!resizingTerminalStrip) return;
@@ -181,7 +194,7 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
     if (panelTab !== 'terminal') return;
     const containerMap = terminalContainerRefs.current;
     const xtermMap = xtermByTabIdRef.current;
-    terminalTabs.forEach((tab) => {
+    allTerminalTabs.forEach((tab) => {
       if (!tab.shellId) return;
       const container = containerMap.get(tab.id);
       if (!container) return;
@@ -208,14 +221,14 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
       void window.serverOperator?.shellResize?.({ shellId: currentShellId, cols: handle.term.cols, rows: handle.term.rows });
       xtermMap.set(tab.id, handle);
     });
-    const tabIds = new Set(terminalTabs.map((t) => t.id));
+    const tabIds = new Set(allTerminalTabs.map((t) => t.id));
     xtermMap.forEach((v, tabId) => {
       if (!tabIds.has(tabId)) {
         v.dispose();
         xtermMap.delete(tabId);
       }
     });
-  }, [panelTab, terminalTabs]);
+  }, [panelTab, allTerminalTabs]);
 
   // Fit active tab's xterm when switching or when terminal panel is visible
   useEffect(() => {
@@ -230,14 +243,14 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
   useEffect(() => {
     const handler = (e: CustomEvent<{ shellId: string; data: string }>) => {
       const shellId = e.detail.shellId;
-      const tab = terminalTabs.find((t) => t.shellId === shellId);
+      const tab = allTerminalTabs.find((t) => t.shellId === shellId);
       if (!tab) return;
       const entry = xtermByTabIdRef.current.get(tab.id);
       if (entry) entry.term.write(e.detail.data);
     };
     window.addEventListener('shell-output', handler as EventListener);
     return () => window.removeEventListener('shell-output', handler as EventListener);
-  }, [terminalTabs]);
+  }, [allTerminalTabs]);
 
   // Track shell connection status (closed when the shell disconnects/crashes)
   useEffect(() => {
@@ -859,7 +872,7 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
                 <div className={`flex-1 flex min-h-0 ${resizingTerminalStrip ? 'select-none cursor-col-resize' : ''}`}>
                   {/* Terminal content area - one container per tab, only active visible */}
                   <div className={`flex-1 min-h-0 flex overflow-hidden bg-[#1e1e1e] ${terminalTabs.length ? 'flex-row' : 'flex-col'}`}>
-                    {terminalTabs.length === 0 ? (
+                    {terminalTabs.length === 0 && (
                       <EmptyState
                         className="bg-bg-primary"
                         icon={TerminalIcon}
@@ -872,9 +885,10 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
                           </Button>
                         }
                       />
-                    ) : (
+                    )}
+                    {(
                       <>
-                        {terminalTabs.map((t) => {
+                        {allTerminalTabs.map((t) => {
                           const isLeft = activeTerminalTabId === t.id;
                           const isRight = splitTabId === t.id && splitTabId !== activeTerminalTabId;
                           const split = !!splitTabId && splitTabId !== activeTerminalTabId;

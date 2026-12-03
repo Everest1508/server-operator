@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.16.5",
+      "softwareVersion": "2.16.6",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,27 +405,24 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.16.5</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 2.16.6</h2>
           <p class="section__subtitle">
-            Downloads now show their progress and where the file was saved, and a failed download no longer looks like a success.
+            Each server now has its own terminals, so switching between two servers no longer mixes them up.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.16.5</span>
-                <h3>In Sight</h3>
+                <span class="release-badge">v2.16.6</span>
+                <h3>Separate Ways</h3>
               </div>
-              <p>2026-11-30</p>
+              <p>2026-12-03</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Files</h4>
+                <h4>Terminal</h4>
                 <ul>
-                    <li>A progress bar shows the percentage and MB downloaded while a file downloads from a server.</li>
-                    <li>When a download finishes, a Saved message shows where the file is. If it fails, the message shows why.</li>
-                    <li>A file the server could not read is now reported as an error instead of being saved as an empty file.</li>
-                    <li>Downloads are written straight to disk over SFTP, so large files use less memory and no longer make other server commands wait.</li>
-                    <li>A failed download no longer overwrites the file you chose to replace.</li>
+                    <li>Switching to another server now shows only that server's terminal tabs, instead of the previous server's tabs.</li>
+                    <li>Terminals on the server you switched away from keep running in the background, with their output, and are back when you switch back.</li>
                 </ul>
               </article>
             </div>
@@ -525,7 +522,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.16.5</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.16.6</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

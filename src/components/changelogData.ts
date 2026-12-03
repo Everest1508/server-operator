@@ -23,6 +23,24 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.16.6',
+    codename: 'Separate Ways',
+    date: '2026-12-03',
+    summary:
+      "Each server now has its own terminals, so switching between two servers no longer mixes them up.",
+    groups: [
+      {
+        label: 'Terminal',
+        icon: TerminalSquare,
+        color: '#93c5fd',
+        items: [
+          { type: 'fix', text: "Switching to another server now shows only that server's terminal tabs, instead of the previous server's tabs." },
+          { type: 'fix', text: "Terminals on the server you switched away from keep running in the background, with their output, and are back when you switch back." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.16.5',
     codename: 'In Sight',
     date: '2026-11-30',
