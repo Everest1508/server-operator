@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.18.0 "Spring Clean" - 2026-12-06
+
+### Disk
+- Browse files in the disk usage view: open folders, see the size of every file and folder as bars, and go up a level.
+- Every delete in the disk usage view now asks you to type the name to confirm, like Vercel: the Delete button stays off until it matches.
+- Docker prunes ask you to type delete, truncating all logs asks for truncate, and trimming the journal asks for trim.
+- System folders and Docker storage are locked in the browser, so they cannot be deleted by accident.
+
 ## 2.17.1 "Quick Look" - 2026-12-06
 
 ### Overview

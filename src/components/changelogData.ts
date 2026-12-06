@@ -23,6 +23,26 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.18.0',
+    codename: 'Spring Clean',
+    date: '2026-12-06',
+    summary:
+      "Browse what is using your disk, folder by folder, and delete with a type-to-confirm safeguard.",
+    groups: [
+      {
+        label: 'Disk',
+        icon: Download,
+        color: '#fbbf24',
+        items: [
+          { type: 'feat', text: "Browse files in the disk usage view: open folders, see the size of every file and folder as bars, and go up a level." },
+          { type: 'feat', text: "Every delete in the disk usage view now asks you to type the name to confirm, like Vercel: the Delete button stays off until it matches." },
+          { type: 'feat', text: "Docker prunes ask you to type delete, truncating all logs asks for truncate, and trimming the journal asks for trim." },
+          { type: 'feat', text: "System folders and Docker storage are locked in the browser, so they cannot be deleted by accident." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.1',
     codename: 'Quick Look',
     date: '2026-12-06',

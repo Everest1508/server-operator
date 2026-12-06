@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { HardDrive, RefreshCw, X, Trash2 } from 'lucide-react';
+import { HardDrive, RefreshCw, X, Trash2, Folder, File, ArrowUp, Lock, Loader2 } from 'lucide-react';
 import { Button } from './ui/Button';
 import { confirmDialog } from '../utils/confirm';
 import { escapeShellSingleQuotes as esc } from '../utils/shellQuote';
 import type { ServerConnection, ProxySettings } from '../types';
 
 // Everything goes through runCommand: no new IPC. `$S` = sudo -n unless already root.
-const S = 'S=""; [ "$(id -u)" != 0 ] && S="sudo -n"; ';
+const SUDO = 'S=""; [ "$(id -u)" != 0 ] && S="sudo -n"; ';
 const UNITS: Record<string, number> = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
 const bytes = (s: string) => {
   const m = /^([\d.]+)\s*([kKMGT]?B)/.exec(s.trim());
@@ -21,23 +21,26 @@ const fmt = (n: number) => {
   return `${n.toFixed(n >= 100 ? 0 : 1)} ${u[i]}`;
 };
 
-interface DfRow { type: string; size: number; reclaim: number; clean?: { label: string; cmd: string; note: string } }
+interface DfRow { type: string; size: number; reclaim: number; clean?: { label: string; cmd: string; note: string; word: string } }
+interface Entry { name: string; path: string; size: number; dir: boolean }
 interface Item { label: string; path?: string; size: number }
 interface Data {
   disk?: { size: number; used: number; avail: number };
   docker: DfRow[];
   logs: Item[];
-  dirs: Item[];
   journal: number;
   noSudo: boolean;
 }
 
 // ponytail: needs docker CLI + (for logs/du) passwordless sudo or root; rows that fail just stay empty
 const CLEAN: Record<string, DfRow['clean']> = {
-  'Build Cache': { label: 'Prune cache', cmd: 'docker builder prune -af', note: 'Removes unused build cache. Next builds will be slower.' },
-  Images: { label: 'Prune unused', cmd: 'docker image prune -f', note: 'Removes dangling (untagged) images only. Tagged images are kept.' },
-  Containers: { label: 'Prune stopped', cmd: 'docker container prune -f', note: 'Removes all STOPPED containers.' },
+  'Build Cache': { label: 'Prune cache', cmd: 'docker builder prune -af', note: 'Removes unused build cache. Next builds will be slower.', word: 'delete' },
+  Images: { label: 'Prune unused', cmd: 'docker image prune -f', note: 'Removes dangling (untagged) images only. Tagged images are kept.', word: 'delete' },
+  Containers: { label: 'Prune stopped', cmd: 'docker container prune -f', note: 'Removes all STOPPED containers.', word: 'delete' },
 };
+// Never offer rm on system paths: anything shallower than 3 levels (/var/log, /home/me) or under these roots.
+const PROTECTED = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/proc', '/sbin', '/sys', '/usr', '/run', '/var/lib/docker', '/var/lib/containerd', '/var/lib/postgresql', '/var/lib/mysql'];
+const isProtected = (p: string) => p.split('/').filter(Boolean).length < 3 || PROTECTED.some((x) => p === x || p.startsWith(x + '/'));
 const COLORS = ['bg-accent', 'bg-warning', 'bg-success', 'bg-error', 'bg-text-muted'];
 
 function Bar({ value, max, className = 'bg-accent' }: { value: number; max: number; className?: string }) {
@@ -53,6 +56,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [browse, setBrowse] = useState<{ path: string; items: Entry[]; loading: boolean }>({ path: '/', items: [], loading: true });
 
   const run = useCallback(
     (command: string) =>
@@ -65,12 +69,11 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [df, dock, names, logs, dirs, jr] = await Promise.all([
+    const [df, dock, names, logs, jr] = await Promise.all([
       run("df -B1 / | tail -1 | awk '{print $2,$3,$4}'"),
       run("docker system df --format '{{.Type}}|{{.Size}}|{{.Reclaimable}}' 2>/dev/null"),
       run("docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' 2>/dev/null"),
-      run(`${S}$S sh -c 'du -b /var/lib/docker/containers/*/*-json.log 2>/dev/null' | sort -nr | head -8`),
-      run(`${S}$S du -xbd1 / 2>/dev/null | sort -nr | sed -n '2,9p'`),
+      run(`${SUDO}$S sh -c 'du -b /var/lib/docker/containers/*/*-json.log 2>/dev/null' | sort -nr | head -8`),
       run('journalctl --disk-usage 2>/dev/null'),
     ]);
     const [size, used, avail] = df.trim().split(/\s+/).map(Number);
@@ -84,29 +87,43 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
         return { type, size: bytes(sz), reclaim: bytes(rec || ''), clean: CLEAN[type] };
       }),
       logs: parse(logs).map(([sz, path]) => ({ size: +sz, path, label: idName.get(path.split('/')[4]) || path.split('/')[4]?.slice(0, 12) || path })),
-      dirs: parse(dirs).map(([sz, path]) => ({ size: +sz, path, label: path })),
       journal: jm ? bytes((jm[1] || jm[2]) + 'B') : 0,
-      noSudo: !logs.trim() && !dirs.trim(),
+      noSudo: !logs.trim(),
     });
     setLoading(false);
   }, [run]);
 
-  useEffect(() => { load(); }, [load]);
+  const loadBrowse = useCallback(async (path: string) => {
+    setBrowse({ path, items: [], loading: true });
+    const q = esc(path);
+    const [du, dirs] = await Promise.all([
+      run(`${SUDO}$S du -xba --max-depth=1 '${q}' 2>/dev/null | sort -nr | head -80`),
+      run(`${SUDO}$S find '${q}' -mindepth 1 -maxdepth 1 -type d 2>/dev/null`),
+    ]);
+    const dirSet = new Set(dirs.split('\n').filter(Boolean));
+    const base = path.replace(/\/$/, '');
+    const items = du.split('\n').map((l) => { const i = l.indexOf('\t'); return i < 0 ? null : { size: +l.slice(0, i), path: l.slice(i + 1) }; })
+      .filter((e): e is { size: number; path: string } => !!e && e.path !== path && e.path !== base)
+      .map((e) => ({ ...e, name: e.path.slice(base.length + 1), dir: dirSet.has(e.path) }));
+    setBrowse({ path, items, loading: false });
+  }, [run]);
 
-  const clean = async (id: string, cmd: string, note: string) => {
-    if (!(await confirmDialog(`${note}\n\n$ ${cmd}`, { title: 'Free disk space?', confirmLabel: 'Clean' }))) return;
+  useEffect(() => { load(); loadBrowse('/'); }, [load, loadBrowse]);
+
+  const clean = async (id: string, cmd: string, note: string, word: string, title = 'Free disk space?') => {
+    if (!(await confirmDialog(`${note}\n\n$ ${cmd}`, { title, confirmLabel: 'Delete', typeToConfirm: word }))) return;
     setBusy(id);
     setMsg('');
     const r = await window.serverOperator.runCommand({ connection: server, command: cmd, proxy: proxy?.enabled ? proxy : undefined }).catch((e) => ({ ok: false, code: 1, error: String(e), stdout: '', stderr: '' }));
     setMsg(r.ok && r.code === 0 ? 'Done.' : `Failed: ${r.error || r.stderr || r.stdout || 'unknown error'}`);
     setBusy('');
     load();
+    loadBrowse(browse.path);
   };
 
   const dockerTotal = data?.docker.reduce((a, r) => a + r.size, 0) || 0;
   const maxLog = Math.max(1, ...(data?.logs.map((l) => l.size) || [0]));
-  const maxDir = Math.max(1, ...(data?.dirs.map((l) => l.size) || [0]));
-
+  
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-6" onClick={onClose}>
       <div className="w-full max-w-3xl h-[85vh] rounded-2xl border border-border/40 bg-bg-secondary shadow-2xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -148,7 +165,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                           <span className="w-20 font-mono text-text-secondary">{fmt(r.size)}</span>
                           <span className="flex-1 text-text-muted">{fmt(r.reclaim)} reclaimable</span>
                           {r.clean ? (
-                            <Button variant="softDestructive" disabled={!!busy || !r.reclaim} onClick={() => clean(r.type, r.clean!.cmd, r.clean!.note)}>
+                            <Button variant="softDestructive" disabled={!!busy || !r.reclaim} onClick={() => clean(r.type, r.clean!.cmd, r.clean!.note, r.clean!.word)}>
                               <Trash2 size={11} /> {busy === r.type ? '…' : r.clean.label}
                             </Button>
                           ) : <span className="text-text-muted w-[92px] text-right">keep (data)</span>}
@@ -163,7 +180,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold text-text-primary">Biggest container logs</h3>
                   {data.logs.length > 0 && (
-                    <Button variant="softDestructive" disabled={!!busy} onClick={() => clean('all-logs', `${S}$S sh -c "find /var/lib/docker/containers/ -name '*-json.log' -exec truncate -s 0 {} +"`, 'Empties ALL container log files. Containers keep running; old log history is lost.')}>
+                    <Button variant="softDestructive" disabled={!!busy} onClick={() => clean('all-logs', `${SUDO}$S sh -c "find /var/lib/docker/containers/ -name '*-json.log' -exec truncate -s 0 {} +"`, 'Empties ALL container log files. Containers keep running; old log history is lost.', 'truncate')}>
                       <Trash2 size={11} /> Truncate all
                     </Button>
                   )}
@@ -175,7 +192,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                         <span className="w-36 truncate text-text-primary" title={l.path}>{l.label}</span>
                         <div className="flex-1"><Bar value={l.size} max={maxLog} className="bg-warning" /></div>
                         <span className="w-16 text-right font-mono text-text-secondary">{fmt(l.size)}</span>
-                        <Button variant="softDestructive" disabled={!!busy} onClick={() => clean(l.path!, `${S}$S truncate -s 0 '${esc(l.path!)}'`, `Empties the log of ${l.label}. The container keeps running.`)}>
+                        <Button variant="softDestructive" disabled={!!busy} onClick={() => clean(l.path!, `${SUDO}$S truncate -s 0 '${esc(l.path!)}'`, `Empties the log of ${l.label}. The container keeps running.`, l.label)}>
                           <Trash2 size={11} />
                         </Button>
                       </div>
@@ -187,24 +204,43 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold text-text-primary">System journal {data.journal ? `· ${fmt(data.journal)}` : ''}</h3>
-                  <Button variant="softDestructive" disabled={!!busy || !data.journal} onClick={() => clean('journal', `${S}$S journalctl --vacuum-size=200M`, 'Trims systemd journal logs down to 200 MB (oldest first).')}>
+                  <Button variant="softDestructive" disabled={!!busy || !data.journal} onClick={() => clean('journal', `${SUDO}$S journalctl --vacuum-size=200M`, 'Trims systemd journal logs down to 200 MB (oldest first).', 'trim')}>
                     <Trash2 size={11} /> Trim to 200 MB
                   </Button>
                 </div>
               </section>
 
               <section>
-                <h3 className="font-semibold text-text-primary mb-2">Largest top-level folders</h3>
-                {!data.dirs.length ? <p className="text-text-muted">No access: needs root or passwordless sudo.</p> : (
-                  <div className="space-y-2">
-                    {data.dirs.map((d) => (
-                      <div key={d.path} className="flex items-center gap-3">
-                        <span className="w-36 truncate font-mono text-text-primary">{d.label}</span>
-                        <div className="flex-1"><Bar value={d.size} max={maxDir} /></div>
-                        <span className="w-16 text-right font-mono text-text-secondary">{fmt(d.size)}</span>
-                      </div>
-                    ))}
-                    <p className="text-text-muted pt-1">Never delete under /var/lib/docker/volumes or /var/lib/containerd by hand: use the Docker buttons above.</p>
+                <h3 className="font-semibold text-text-primary mb-2">Browse files</h3>
+                <div className="flex items-center gap-2 mb-2">
+                  <Button variant="outline" disabled={browse.path === '/' || browse.loading} onClick={() => loadBrowse(browse.path.replace(/\/[^/]+\/?$/, '') || '/')} title="Up one folder"><ArrowUp size={12} /></Button>
+                  <span className="font-mono text-text-primary truncate">{browse.path}</span>
+                  {browse.loading && <Loader2 size={13} className="animate-spin text-accent shrink-0" />}
+                </div>
+                {!browse.loading && !browse.items.length ? <p className="text-text-muted">Nothing to show (empty, or needs root / passwordless sudo).</p> : (
+                  <div className="space-y-1.5">
+                    {(() => {
+                      const max = Math.max(1, ...browse.items.map((e) => e.size));
+                      return browse.items.map((e) => (
+                        <div key={e.path} className="flex items-center gap-3">
+                          <button type="button" disabled={!e.dir || browse.loading} onClick={() => loadBrowse(e.path)} className={`flex items-center gap-2 w-48 min-w-0 text-left ${e.dir ? 'cursor-pointer hover:text-accent' : 'cursor-default'} text-text-primary`} title={e.path}>
+                            {e.dir ? <Folder size={13} className="text-accent shrink-0" /> : <File size={13} className="text-text-muted shrink-0" />}
+                            <span className="truncate font-mono">{e.name}</span>
+                          </button>
+                          <div className="flex-1"><Bar value={e.size} max={max} className={e.dir ? 'bg-accent' : 'bg-text-muted'} /></div>
+                          <span className="w-16 text-right font-mono text-text-secondary">{fmt(e.size)}</span>
+                          {isProtected(e.path) ? (
+                            <span className="w-8 flex justify-center text-text-muted" title="Protected system path"><Lock size={12} /></span>
+                          ) : (
+                            <Button variant="softDestructive" disabled={!!busy || browse.loading} title={`Delete ${e.name}`}
+                              onClick={() => clean(e.path, `${SUDO}$S rm -rf -- '${esc(e.path)}'`, e.dir ? `Deletes the folder ${e.path} and everything inside it. This cannot be undone.` : `Deletes the file ${e.path}. This cannot be undone.`, e.name, `Delete ${e.dir ? 'folder' : 'file'}?`)}>
+                              <Trash2 size={11} />
+                            </Button>
+                          )}
+                        </div>
+                      ));
+                    })()}
+                    <p className="text-text-muted pt-1">System folders are locked. Use the Docker buttons above for /var/lib/docker.</p>
                   </div>
                 )}
               </section>

@@ -24,6 +24,8 @@ export interface ConfirmOptions {
    * production server asks you to type its name. Pass null for actions that do not touch a server.
    */
   server?: ConfirmServer | null;
+  /** Vercel-style: the confirm button stays disabled until this exact text is typed. Wins over the production-server name. */
+  typeToConfirm?: string;
 }
 
 let activeServer: ConfirmServer | null = null;
@@ -70,14 +72,14 @@ function ConfirmDialog({
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-sm flex items-center gap-2 flex-wrap">
               {opts.title ?? 'Are you sure?'}
-              {typeToConfirm && (
+              {typeToConfirm && !opts.typeToConfirm && (
                 <span className="px-1.5 py-0.5 rounded-md bg-error/15 text-error text-[10px] font-semibold">Production</span>
               )}
             </DialogTitle>
             <DialogDescription className="mt-1.5 text-xs leading-relaxed whitespace-pre-line break-words">{message}</DialogDescription>
             {typeToConfirm && (
               <label className="block mt-4 text-[11px] text-text-secondary">
-                This is a production server. Type <span className="font-mono font-semibold text-text-primary">{typeToConfirm}</span> to continue.
+                {opts.typeToConfirm ? '' : 'This is a production server. '}Type <span className="font-mono font-semibold text-text-primary">{typeToConfirm}</span> to continue.
                 <Input
                   size="sm"
                   value={typed}
@@ -112,7 +114,7 @@ function ConfirmDialog({
 export function confirmDialog(message: string, opts: ConfirmOptions = {}): Promise<boolean> {
   const target = opts.server === undefined ? activeServer : opts.server;
   const risky = (opts.danger ?? true) && !opts.hideCancel;
-  const typeToConfirm = risky && target?.production ? target.name : undefined;
+  const typeToConfirm = opts.typeToConfirm ?? (risky && target?.production ? target.name : undefined);
   return new Promise((resolve) => {
     const host = document.createElement('div');
     document.body.appendChild(host);
