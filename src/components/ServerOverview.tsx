@@ -1,6 +1,7 @@
 import { FolderOpen, Box, Rocket, Server as ServerIcon, HardDrive as FolderDrive, Loader2, Cpu, HardDrive, Clock, RefreshCw, Copy, Check, ChevronRight } from 'lucide-react';
 import { useState, useCallback } from 'react';
 import type { ServerConnection, ViewId, ProxySettings } from '../types';
+import { DiskUsageModal } from './DiskUsageModal';
 
 export interface ServerSysInfo {
   uptime: string | null;
@@ -84,13 +85,15 @@ function usageTone(percentage: number): { text: string; fill: string } {
   return { text: 'text-error', fill: 'bg-error' };
 }
 
-function Meter({ icon: Icon, label, value, detail, percentage }: { icon: typeof Cpu; label: string; value: string; detail: string; percentage: number }) {
+function Meter({ icon: Icon, label, value, detail, percentage, onClick, hint }: { icon: typeof Cpu; label: string; value: string; detail: string; percentage: number; onClick?: () => void; hint?: string }) {
   const tone = usageTone(percentage);
+  const Root = onClick ? 'button' : 'div';
   return (
-    <div className="rounded-xl border border-border/30 bg-bg-secondary/40 p-4 flex flex-col gap-3">
+    <Root {...(onClick ? { type: 'button' as const, onClick, title: hint } : {})} className={`rounded-xl border border-border/30 bg-bg-secondary/40 p-4 flex flex-col gap-3 text-left ${onClick ? 'cursor-pointer hover:border-accent/40 hover:bg-bg-secondary/70 transition-colors' : ''}`}>
       <div className="flex items-center gap-2 text-xs font-medium text-text-secondary">
         <Icon size={14} className="shrink-0" />
         {label}
+        {hint && <span className="ml-auto text-text-muted flex items-center gap-0.5">Details <ChevronRight size={12} /></span>}
       </div>
       <div className="flex items-baseline gap-2">
         <span className={`text-2xl font-semibold tabular-nums ${tone.text}`}>{value}</span>
@@ -106,7 +109,7 @@ function Meter({ icon: Icon, label, value, detail, percentage }: { icon: typeof 
       >
         <div className={`h-full rounded-full transition-[width] duration-300 ${tone.fill}`} style={{ width: `${percentage}%` }} />
       </div>
-    </div>
+    </Root>
   );
 }
 
@@ -118,6 +121,7 @@ const MODULES: { view: ViewId; icon: typeof Box; title: string; text: string }[]
 
 export function ServerOverview({
   currentServer,
+  proxy,
   onViewChange,
   serverSysInfo = null,
   serverStatusLoading = false,
@@ -126,6 +130,7 @@ export function ServerOverview({
   const sysInfo = serverSysInfo ?? { uptime: null, memory: null, disk: null, error: null };
   const loading = serverStatusLoading;
   const [copied, setCopied] = useState(false);
+  const [diskOpen, setDiskOpen] = useState(false);
 
   const isLocal = currentServer.connectionType === 'local' || currentServer.id === 'dummy';
   const projectPath = currentServer.projectPath || currentServer.cwd || '';
@@ -238,7 +243,7 @@ export function ServerOverview({
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {mem && <Meter icon={Cpu} label="Memory" value={`${mem.percentage}%`} detail={`${mem.used} of ${mem.total} MB`} percentage={mem.percentage} />}
-                {disk && <Meter icon={HardDrive} label="Disk" value={`${disk.percentage}%`} detail={`${disk.used} of ${disk.size}`} percentage={disk.percentage} />}
+                {disk && <Meter icon={HardDrive} label="Disk" value={`${disk.percentage}%`} detail={`${disk.used} of ${disk.size}`} percentage={disk.percentage} onClick={() => setDiskOpen(true)} hint="See what uses space and clean it" />}
               </div>
             </div>
           ) : (
@@ -248,6 +253,7 @@ export function ServerOverview({
           )}
         </section>
       </div>
+      {diskOpen && <DiskUsageModal server={currentServer} proxy={proxy} onClose={() => { setDiskOpen(false); onRefreshServerStatus?.(); }} />}
     </div>
   );
 }

@@ -40,6 +40,7 @@ export const CHANGELOG: ChangelogVersion[] = [
           { type: 'feat', text: "The biggest container logs are listed by container name, and each can be emptied without stopping the container." },
           { type: 'feat', text: "The system journal can be trimmed to 200 MB, and the largest top-level folders are charted." },
           { type: 'feat', text: "Volumes have no clean button, so database data is not removed by accident." },
+          { type: 'feat', text: "On a server's Overview, clicking the Disk card opens the same disk usage view." },
         ],
       },
     ],

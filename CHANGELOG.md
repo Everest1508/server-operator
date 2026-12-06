@@ -9,6 +9,7 @@
 - The biggest container logs are listed by container name, and each can be emptied without stopping the container.
 - The system journal can be trimmed to 200 MB, and the largest top-level folders are charted.
 - Volumes have no clean button, so database data is not removed by accident.
+- On a server's Overview, clicking the Disk card opens the same disk usage view.
 
 ## 2.16.6 "Separate Ways" - 2026-12-03
 
