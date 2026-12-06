@@ -664,7 +664,7 @@ export function Sidebar({
           </div>
         </div>
       ) : activeView === 'notes' ? (
-        <NotesSidebar currentServer={currentServer} onOpenFile={onOpenFile} />
+        <NotesSidebar currentServer={currentServer} onOpenFile={onOpenFile} proxy={proxy} />
       ) : (
         <>
           <div className="flex items-center justify-between px-4 py-3 shrink-0">

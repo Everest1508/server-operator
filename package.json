@@ -1,6 +1,6 @@
 {
   "name": "server-operator",
-  "version": "2.16.6",
+  "version": "2.17.0",
   "description": "Premium server manager - deploy code, manage Docker, view logs",
   "author": {
     "name": "Ritesh Mahale",

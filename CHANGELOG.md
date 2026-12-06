@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.17.0 "Clean Sweep" - 2026-12-06
+
+### Disk
+- A new Disk usage button in Notes & Debug opens a view of the server's disk, with bars showing how full it is.
+- Docker space is split into images, containers, volumes and build cache, with how much of each can be reclaimed.
+- One-click clean buttons for Docker build cache, unused images and stopped containers. Each asks first and shows the exact command.
+- The biggest container logs are listed by container name, and each can be emptied without stopping the container.
+- The system journal can be trimmed to 200 MB, and the largest top-level folders are charted.
+- Volumes have no clean button, so database data is not removed by accident.
+
 ## 2.16.6 "Separate Ways" - 2026-12-03
 
 ### Terminal

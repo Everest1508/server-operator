@@ -10,8 +10,10 @@ import {
   Bug,
   CheckCircle,
   ExternalLink,
+  HardDrive,
 } from 'lucide-react';
-import type { ServerConnection } from '../types';
+import type { ServerConnection, ProxySettings } from '../types';
+import { DiskUsageModal } from './DiskUsageModal';
 import { Tooltip } from './Tooltip';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
@@ -22,9 +24,11 @@ import { Textarea } from './ui/Textarea';
 interface NotesSidebarProps {
   currentServer: ServerConnection | null;
   onOpenFile?: (path: string) => void;
+  proxy?: ProxySettings;
 }
 
-export function NotesSidebar({ currentServer, onOpenFile }: NotesSidebarProps) {
+export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarProps) {
+  const [diskOpen, setDiskOpen] = useState(false);
   // General Notes State (Debounced Save)
   const [generalNotes, setGeneralNotes] = useState(() => {
     return localStorage.getItem('server-operator:general-notes') ?? '';
@@ -300,6 +304,16 @@ export function NotesSidebar({ currentServer, onOpenFile }: NotesSidebarProps) {
           )}
         </div>
 
+        {/* Disk usage: who takes space + clean buttons */}
+        {currentServer && (
+          <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm">
+            <span className="text-xs font-semibold text-text-primary flex items-center gap-2 mb-3">
+              <HardDrive size={13} className="text-accent shrink-0" /> Disk usage
+            </span>
+            <Button variant="outline" className="w-full" onClick={() => setDiskOpen(true)}>See what uses space &amp; clean</Button>
+          </div>
+        )}
+
         {/* Section 3: App Debugging Controls */}
         {process.env.NODE_ENV === 'development' && (
           <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm transition-all duration-200 hover:border-border/40 hover:bg-bg-primary/65">
@@ -380,6 +394,8 @@ export function NotesSidebar({ currentServer, onOpenFile }: NotesSidebarProps) {
           </div>
         )}
       </div>
+
+      {diskOpen && currentServer && <DiskUsageModal server={currentServer} proxy={proxy} onClose={() => setDiskOpen(false)} />}
 
       {/* Logs Modal View (Visible when logModalOpen === true) */}
       {logModalOpen && (
