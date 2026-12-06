@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.18.1 "Fine Detail" - 2026-12-06
+
+### Disk
+- Deleting or pruning in the disk usage view now opens an Are you sure popup: type confirm, then click OK.
+- A Details button on each Docker row lists the individual images, containers, volumes and build cache entries, biggest first.
+- Images, stopped containers and unused volumes can be deleted one at a time from that list. Ones in use are locked.
+
 ## 2.18.0 "Spring Clean" - 2026-12-06
 
 ### Disk

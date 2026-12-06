@@ -23,6 +23,25 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.18.1',
+    codename: 'Fine Detail',
+    date: '2026-12-06',
+    summary:
+      "Every disk delete asks you to type confirm, and each Docker row can show its individual images, containers, volumes and cache.",
+    groups: [
+      {
+        label: 'Disk',
+        icon: Download,
+        color: '#fbbf24',
+        items: [
+          { type: 'feat', text: "Deleting or pruning in the disk usage view now opens an Are you sure popup: type confirm, then click OK." },
+          { type: 'feat', text: "A Details button on each Docker row lists the individual images, containers, volumes and build cache entries, biggest first." },
+          { type: 'feat', text: "Images, stopped containers and unused volumes can be deleted one at a time from that list. Ones in use are locked." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.18.0',
     codename: 'Spring Clean',
     date: '2026-12-06',

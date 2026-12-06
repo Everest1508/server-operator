@@ -21,7 +21,8 @@ const fmt = (n: number) => {
   return `${n.toFixed(n >= 100 ? 0 : 1)} ${u[i]}`;
 };
 
-interface DfRow { type: string; size: number; reclaim: number; clean?: { label: string; cmd: string; note: string; word: string } }
+interface DfRow { type: string; size: number; reclaim: number; clean?: { label: string; cmd: string; note: string } }
+interface Detail { id: string; label: string; sub: string; size: number; lock?: string; cmd?: string; note?: string }
 interface Entry { name: string; path: string; size: number; dir: boolean }
 interface Item { label: string; path?: string; size: number }
 interface Data {
@@ -34,9 +35,9 @@ interface Data {
 
 // ponytail: needs docker CLI + (for logs/du) passwordless sudo or root; rows that fail just stay empty
 const CLEAN: Record<string, DfRow['clean']> = {
-  'Build Cache': { label: 'Prune cache', cmd: 'docker builder prune -af', note: 'Removes unused build cache. Next builds will be slower.', word: 'delete' },
-  Images: { label: 'Prune unused', cmd: 'docker image prune -f', note: 'Removes dangling (untagged) images only. Tagged images are kept.', word: 'delete' },
-  Containers: { label: 'Prune stopped', cmd: 'docker container prune -f', note: 'Removes all STOPPED containers.', word: 'delete' },
+  'Build Cache': { label: 'Prune cache', cmd: 'docker builder prune -af', note: 'Removes unused build cache. Next builds will be slower.' },
+  Images: { label: 'Prune unused', cmd: 'docker image prune -f', note: 'Removes dangling (untagged) images only. Tagged images are kept.' },
+  Containers: { label: 'Prune stopped', cmd: 'docker container prune -f', note: 'Removes all STOPPED containers.' },
 };
 // Never offer rm on system paths: anything shallower than 3 levels (/var/log, /home/me) or under these roots.
 const PROTECTED = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/proc', '/sbin', '/sys', '/usr', '/run', '/var/lib/docker', '/var/lib/containerd', '/var/lib/postgresql', '/var/lib/mysql'];
@@ -56,6 +57,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [detail, setDetail] = useState<{ type: string; rows: Detail[]; loading: boolean } | null>(null);
   const [browse, setBrowse] = useState<{ path: string; items: Entry[]; loading: boolean }>({ path: '/', items: [], loading: true });
 
   const run = useCallback(
@@ -110,8 +112,31 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
 
   useEffect(() => { load(); loadBrowse('/'); }, [load, loadBrowse]);
 
-  const clean = async (id: string, cmd: string, note: string, word: string, title = 'Free disk space?') => {
-    if (!(await confirmDialog(`${note}\n\n$ ${cmd}`, { title, confirmLabel: 'Delete', typeToConfirm: word }))) return;
+  const loadDetail = useCallback(async (type: string) => {
+    setDetail({ type, rows: [], loading: true });
+    const first = (t: string) => { const m = /([\d.]+)\s?([kKMGT]?B)/.exec(t); return m ? bytes(m[1] + m[2]) : 0; };
+    let rows: Detail[] = [];
+    if (type === 'Images') {
+      const out = await run("docker images --format '{{.ID}}|{{.Repository}}:{{.Tag}}|{{.Size}}|{{.CreatedSince}}'");
+      const used = new Set((await run("docker ps -a --format '{{.Image}}'")).split('\n').filter(Boolean));
+      rows = out.split('\n').filter(Boolean).map((l) => { const [id, name, sz, age] = l.split('|'); const inUse = used.has(name) || used.has(id); return { id, label: name === '<none>:<none>' ? `(untagged) ${id}` : name, sub: age, size: first(sz), lock: inUse ? 'In use by a container' : undefined, cmd: `docker rmi ${id}`, note: `Deletes the image ${name}. It is pulled or built again when needed.` }; });
+    } else if (type === 'Containers') {
+      const out = await run("docker ps -a --size --format '{{.ID}}|{{.Names}}|{{.Status}}|{{.Size}}'");
+      rows = out.split('\n').filter(Boolean).map((l) => { const [id, name, status, sz] = l.split('|'); return { id, label: name, sub: status, size: first(sz), lock: /^Up/.test(status) ? 'Running: stop it first' : undefined, cmd: `docker rm ${id}`, note: `Deletes the stopped container ${name}.` }; });
+    } else {
+      const out = await run('docker system df -v 2>/dev/null');
+      const section = (head: string) => { const a = out.split('\n'); const i = a.findIndex((l) => l.startsWith(head)); if (i < 0) return []; const rest = a.slice(i + 3); const end = rest.findIndex((l) => !l.trim()); return rest.slice(0, end < 0 ? undefined : end); };
+      if (type === 'Volumes') {
+        rows = section('Local Volumes').map((l) => { const [name, links, sz] = l.trim().split(/\s+/); return { id: name, label: name, sub: `${links} container${links === '1' ? '' : 's'} using it`, size: first(sz || ''), lock: links !== '0' ? 'In use by a container' : undefined, cmd: `docker volume rm ${name}`, note: `Deletes the volume ${name} and ALL data inside it (databases, uploads). This cannot be undone.` }; });
+      } else {
+        rows = section('Build cache').map((l) => { const c = l.trim().split(/\s+/); return { id: c[0], label: c[0], sub: `${c[1]} · ${c.slice(3).join(' ').replace(/\s+\d+\s+(true|false)$/, '')}`, size: first(c.slice(2).join(' ')) }; });
+      }
+    }
+    setDetail({ type, rows: rows.sort((a, b) => b.size - a.size).slice(0, 100), loading: false });
+  }, [run]);
+
+  const clean = async (id: string, cmd: string, note: string, title = 'Are you sure you want to delete?') => {
+    if (!(await confirmDialog(`${note}\n\n$ ${cmd}`, { title, confirmLabel: 'OK', typeToConfirm: 'confirm' }))) return;
     setBusy(id);
     setMsg('');
     const r = await window.serverOperator.runCommand({ connection: server, command: cmd, proxy: proxy?.enabled ? proxy : undefined }).catch((e) => ({ ok: false, code: 1, error: String(e), stdout: '', stderr: '' }));
@@ -119,6 +144,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
     setBusy('');
     load();
     loadBrowse(browse.path);
+    if (detail) loadDetail(detail.type);
   };
 
   const dockerTotal = data?.docker.reduce((a, r) => a + r.size, 0) || 0;
@@ -159,16 +185,41 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                     </div>
                     <div className="space-y-2">
                       {data.docker.map((r, i) => (
-                        <div key={r.type} className="flex items-center gap-3">
+                        <div key={r.type}>
+                        <div className="flex items-center gap-3">
                           <span className={`h-2.5 w-2.5 rounded-sm shrink-0 ${COLORS[i % COLORS.length]}`} />
                           <span className="w-28 text-text-primary">{r.type}</span>
                           <span className="w-20 font-mono text-text-secondary">{fmt(r.size)}</span>
                           <span className="flex-1 text-text-muted">{fmt(r.reclaim)} reclaimable</span>
+                          <Button variant="outline" onClick={() => (detail?.type === r.type ? setDetail(null) : loadDetail(r.type))}>{detail?.type === r.type ? 'Hide' : 'Details'}</Button>
                           {r.clean ? (
-                            <Button variant="softDestructive" disabled={!!busy || !r.reclaim} onClick={() => clean(r.type, r.clean!.cmd, r.clean!.note, r.clean!.word)}>
+                            <Button variant="softDestructive" disabled={!!busy || !r.reclaim} onClick={() => clean(r.type, r.clean!.cmd, r.clean!.note)}>
                               <Trash2 size={11} /> {busy === r.type ? '…' : r.clean.label}
                             </Button>
                           ) : <span className="text-text-muted w-[92px] text-right">keep (data)</span>}
+                        </div>
+                        {detail?.type === r.type && (
+                          <div className="mt-2 ml-5 rounded-lg border border-border/30 bg-bg-primary/50 p-3 space-y-1.5 max-h-64 overflow-y-auto">
+                            {detail.loading ? <Loader2 size={13} className="animate-spin text-accent" /> : !detail.rows.length ? <p className="text-text-muted">Nothing here.</p> : (() => {
+                              const max = Math.max(1, ...detail.rows.map((d) => d.size));
+                              return detail.rows.map((d) => (
+                                <div key={d.id} className="flex items-center gap-3">
+                                  <div className="w-52 min-w-0">
+                                    <div className="truncate font-mono text-text-primary" title={d.label}>{d.label}</div>
+                                    <div className="truncate text-[10px] text-text-muted">{d.sub}</div>
+                                  </div>
+                                  <div className="flex-1"><Bar value={d.size} max={max} className={COLORS[data.docker.findIndex((x) => x.type === r.type) % COLORS.length]} /></div>
+                                  <span className="w-16 text-right font-mono text-text-secondary">{fmt(d.size)}</span>
+                                  {d.cmd ? (d.lock ? (
+                                    <span className="w-8 flex justify-center text-text-muted" title={d.lock}><Lock size={12} /></span>
+                                  ) : (
+                                    <Button variant="softDestructive" disabled={!!busy} title={`Delete ${d.label}`} onClick={() => clean(d.id, d.cmd!, d.note!)}><Trash2 size={11} /></Button>
+                                  )) : <span className="w-8" />}
+                                </div>
+                              ));
+                            })()}
+                          </div>
+                        )}
                         </div>
                       ))}
                     </div>
@@ -180,7 +231,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold text-text-primary">Biggest container logs</h3>
                   {data.logs.length > 0 && (
-                    <Button variant="softDestructive" disabled={!!busy} onClick={() => clean('all-logs', `${SUDO}$S sh -c "find /var/lib/docker/containers/ -name '*-json.log' -exec truncate -s 0 {} +"`, 'Empties ALL container log files. Containers keep running; old log history is lost.', 'truncate')}>
+                    <Button variant="softDestructive" disabled={!!busy} onClick={() => clean('all-logs', `${SUDO}$S sh -c "find /var/lib/docker/containers/ -name '*-json.log' -exec truncate -s 0 {} +"`, 'Empties ALL container log files. Containers keep running; old log history is lost.')}>
                       <Trash2 size={11} /> Truncate all
                     </Button>
                   )}
@@ -192,7 +243,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                         <span className="w-36 truncate text-text-primary" title={l.path}>{l.label}</span>
                         <div className="flex-1"><Bar value={l.size} max={maxLog} className="bg-warning" /></div>
                         <span className="w-16 text-right font-mono text-text-secondary">{fmt(l.size)}</span>
-                        <Button variant="softDestructive" disabled={!!busy} onClick={() => clean(l.path!, `${SUDO}$S truncate -s 0 '${esc(l.path!)}'`, `Empties the log of ${l.label}. The container keeps running.`, l.label)}>
+                        <Button variant="softDestructive" disabled={!!busy} onClick={() => clean(l.path!, `${SUDO}$S truncate -s 0 '${esc(l.path!)}'`, `Empties the log of ${l.label}. The container keeps running.`)}>
                           <Trash2 size={11} />
                         </Button>
                       </div>
@@ -204,7 +255,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold text-text-primary">System journal {data.journal ? `· ${fmt(data.journal)}` : ''}</h3>
-                  <Button variant="softDestructive" disabled={!!busy || !data.journal} onClick={() => clean('journal', `${SUDO}$S journalctl --vacuum-size=200M`, 'Trims systemd journal logs down to 200 MB (oldest first).', 'trim')}>
+                  <Button variant="softDestructive" disabled={!!busy || !data.journal} onClick={() => clean('journal', `${SUDO}$S journalctl --vacuum-size=200M`, 'Trims systemd journal logs down to 200 MB (oldest first).')}>
                     <Trash2 size={11} /> Trim to 200 MB
                   </Button>
                 </div>
@@ -233,7 +284,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                             <span className="w-8 flex justify-center text-text-muted" title="Protected system path"><Lock size={12} /></span>
                           ) : (
                             <Button variant="softDestructive" disabled={!!busy || browse.loading} title={`Delete ${e.name}`}
-                              onClick={() => clean(e.path, `${SUDO}$S rm -rf -- '${esc(e.path)}'`, e.dir ? `Deletes the folder ${e.path} and everything inside it. This cannot be undone.` : `Deletes the file ${e.path}. This cannot be undone.`, e.name, `Delete ${e.dir ? 'folder' : 'file'}?`)}>
+                              onClick={() => clean(e.path, `${SUDO}$S rm -rf -- '${esc(e.path)}'`, e.dir ? `Deletes the folder ${e.path} and everything inside it. This cannot be undone.` : `Deletes the file ${e.path}. This cannot be undone.`, `Delete ${e.dir ? 'folder' : 'file'}?`)}>
                               <Trash2 size={11} />
                             </Button>
                           )}

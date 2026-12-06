@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.18.0",
+      "softwareVersion": "2.18.1",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,15 +405,15 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.18.0</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 2.18.1</h2>
           <p class="section__subtitle">
-            Browse what is using your disk, folder by folder, and delete with a type-to-confirm safeguard.
+            Every disk delete asks you to type confirm, and each Docker row can show its individual images, containers, volumes and cache.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.18.0</span>
-                <h3>Spring Clean</h3>
+                <span class="release-badge">v2.18.1</span>
+                <h3>Fine Detail</h3>
               </div>
               <p>2026-12-06</p>
             </div>
@@ -421,10 +421,9 @@
               <article class="release-block">
                 <h4>Disk</h4>
                 <ul>
-                    <li>Browse files in the disk usage view: open folders, see the size of every file and folder as bars, and go up a level.</li>
-                    <li>Every delete in the disk usage view now asks you to type the name to confirm, like Vercel: the Delete button stays off until it matches.</li>
-                    <li>Docker prunes ask you to type delete, truncating all logs asks for truncate, and trimming the journal asks for trim.</li>
-                    <li>System folders and Docker storage are locked in the browser, so they cannot be deleted by accident.</li>
+                    <li>Deleting or pruning in the disk usage view now opens an Are you sure popup: type confirm, then click OK.</li>
+                    <li>A Details button on each Docker row lists the individual images, containers, volumes and build cache entries, biggest first.</li>
+                    <li>Images, stopped containers and unused volumes can be deleted one at a time from that list. Ones in use are locked.</li>
                 </ul>
               </article>
             </div>
@@ -524,7 +523,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.18.0</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.18.1</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>
