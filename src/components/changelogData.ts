@@ -23,6 +23,24 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.17.1',
+    codename: 'Quick Look',
+    date: '2026-12-06',
+    summary:
+      "The Disk card on a server's Overview now opens the disk usage view.",
+    groups: [
+      {
+        label: 'Overview',
+        icon: Download,
+        color: '#fbbf24',
+        items: [
+          { type: 'feat', text: "On a server's Overview, clicking the Disk card opens the same disk usage view." },
+          { type: 'improve', text: "Closing the disk usage view refreshes the Health stats, so the Disk percentage shows the new number." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.17.0',
     codename: 'Clean Sweep',
     date: '2026-12-06',
@@ -40,7 +58,6 @@ export const CHANGELOG: ChangelogVersion[] = [
           { type: 'feat', text: "The biggest container logs are listed by container name, and each can be emptied without stopping the container." },
           { type: 'feat', text: "The system journal can be trimmed to 200 MB, and the largest top-level folders are charted." },
           { type: 'feat', text: "Volumes have no clean button, so database data is not removed by accident." },
-          { type: 'feat', text: "On a server's Overview, clicking the Disk card opens the same disk usage view." },
         ],
       },
     ],

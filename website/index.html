@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.17.0",
+      "softwareVersion": "2.17.1",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,29 +405,24 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.17.0</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 2.17.1</h2>
           <p class="section__subtitle">
-            See what is filling a server's disk, with graphs, and free space with one click.
+            The Disk card on a server's Overview now opens the disk usage view.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.17.0</span>
-                <h3>Clean Sweep</h3>
+                <span class="release-badge">v2.17.1</span>
+                <h3>Quick Look</h3>
               </div>
               <p>2026-12-06</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Disk</h4>
+                <h4>Overview</h4>
                 <ul>
-                    <li>A new Disk usage button in Notes &amp; Debug opens a view of the server's disk, with bars showing how full it is.</li>
-                    <li>Docker space is split into images, containers, volumes and build cache, with how much of each can be reclaimed.</li>
-                    <li>One-click clean buttons for Docker build cache, unused images and stopped containers. Each asks first and shows the exact command.</li>
-                    <li>The biggest container logs are listed by container name, and each can be emptied without stopping the container.</li>
-                    <li>The system journal can be trimmed to 200 MB, and the largest top-level folders are charted.</li>
-                    <li>Volumes have no clean button, so database data is not removed by accident.</li>
                     <li>On a server's Overview, clicking the Disk card opens the same disk usage view.</li>
+                    <li>Closing the disk usage view refreshes the Health stats, so the Disk percentage shows the new number.</li>
                 </ul>
               </article>
             </div>
@@ -527,7 +522,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.17.0</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.17.1</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>
