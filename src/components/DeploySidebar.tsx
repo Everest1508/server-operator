@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ChevronDown, Copy, FileCode2, Folder, FolderTree, Loader2, Play, Sparkles, Square, Trash2, Wand2, X } from 'lucide-react';
+import { CalendarClock, Check, ChevronDown, Copy, FileCode2, Folder, FolderTree, Loader2, Play, Sparkles, Square, Trash2, Wand2, X } from 'lucide-react';
 import type { ProxySettings, ServerConnection } from '../types';
 import { joinRemotePath } from '../utils/remotePath';
 import { stopScheduledJob } from '../utils/useScheduleWatcher';
@@ -604,7 +604,7 @@ export function DeploySidebar({
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-1 max-h-64 overflow-y-auto" role="listbox" aria-label="Projects">
+        <div className="flex flex-col gap-1" role="listbox" aria-label="Projects">
           {projectPaths.map((path) => {
             const isSelected = path === activeProjectPath;
             return (
@@ -614,16 +614,16 @@ export function DeploySidebar({
                 role="option"
                 aria-selected={isSelected}
                 onClick={() => onSelectProject(path)}
-                className={`flex items-center gap-2.5 w-full pl-3 pr-2.5 py-2 text-left text-xs border-l-2 transition-colors cursor-pointer ${
+                className={`flex items-center gap-2.5 w-full px-3 py-2 text-left text-xs rounded-lg border transition-colors cursor-pointer ${
                   isSelected
-                    ? 'border-accent bg-accent/10 text-text-primary font-semibold'
+                    ? 'border-accent/40 bg-accent/10 text-text-primary font-semibold'
                     : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-secondary/60'
                 }`}
-                style={{ borderRadius: 2 }}
                 title={path}
               >
                 <Folder size={13} className={isSelected ? 'text-accent shrink-0' : 'text-text-muted shrink-0'} />
                 <span className="truncate flex-1">{pathChipLabel(path)}</span>
+                {isSelected && <Check size={13} className="text-accent shrink-0" />}
               </button>
             );
           })}

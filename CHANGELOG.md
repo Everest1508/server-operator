@@ -4,7 +4,7 @@
 
 ### Fixes
 - Dropdowns (like the Serop recipe picker) no longer close when you scroll their list with the wheel or trackpad.
-- The Projects list in the deploy sidebar scrolls when you have many projects, instead of pushing everything down.
+- The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar.
 
 ## 2.18.1 "Fine Detail" - 2026-12-06
 
