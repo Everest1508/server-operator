@@ -105,7 +105,9 @@ export function Select({
       }
     };
 
-    const handleScrollResize = () => {
+    const handleScrollResize = (e: Event) => {
+      // scrolling the dropdown's own list must not close it
+      if (e.target instanceof Node && dropdownEl.contains(e.target)) return;
       setIsOpen(false);
     };
 

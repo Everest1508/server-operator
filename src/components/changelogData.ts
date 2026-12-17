@@ -23,6 +23,24 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.18.2',
+    codename: 'Smooth Scroll',
+    date: '2026-12-17',
+    summary:
+      "Dropdown lists now scroll without closing, and a long Projects list scrolls instead of stretching the sidebar.",
+    groups: [
+      {
+        label: 'Fixes',
+        icon: Sliders,
+        color: '#fbbf24',
+        items: [
+          { type: 'fix', text: "Dropdowns (like the Serop recipe picker) no longer close when you scroll their list with the wheel or trackpad." },
+          { type: 'fix', text: "The Projects list in the deploy sidebar scrolls when you have many projects, instead of pushing everything down." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.18.1',
     codename: 'Fine Detail',
     date: '2026-12-06',

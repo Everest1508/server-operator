@@ -604,7 +604,7 @@ export function DeploySidebar({
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-1" role="listbox" aria-label="Projects">
+        <div className="flex flex-col gap-1 max-h-64 overflow-y-auto" role="listbox" aria-label="Projects">
           {projectPaths.map((path) => {
             const isSelected = path === activeProjectPath;
             return (

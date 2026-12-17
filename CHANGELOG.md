@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.18.2 "Smooth Scroll" - 2026-12-17
+
+### Fixes
+- Dropdowns (like the Serop recipe picker) no longer close when you scroll their list with the wheel or trackpad.
+- The Projects list in the deploy sidebar scrolls when you have many projects, instead of pushing everything down.
+
 ## 2.18.1 "Fine Detail" - 2026-12-06
 
 ### Disk
