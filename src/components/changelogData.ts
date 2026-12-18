@@ -23,11 +23,28 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.18.3',
+    codename: 'Clear Pick',
+    date: '2026-12-18',
+    summary:
+      "The selected project in the deploy sidebar gets a clearer highlight with a check mark.",
+    groups: [
+      {
+        label: 'Fixes',
+        icon: Sliders,
+        color: '#fbbf24',
+        items: [
+          { type: 'fix', text: "The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.18.2',
     codename: 'Smooth Scroll',
     date: '2026-12-17',
     summary:
-      "Dropdown lists now scroll without closing, and the selected project gets a clearer highlight.",
+      "Dropdown lists now scroll without closing.",
     groups: [
       {
         label: 'Fixes',
@@ -35,7 +52,6 @@ export const CHANGELOG: ChangelogVersion[] = [
         color: '#fbbf24',
         items: [
           { type: 'fix', text: "Dropdowns (like the Serop recipe picker) no longer close when you scroll their list with the wheel or trackpad." },
-          { type: 'fix', text: "The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar." },
         ],
       },
     ],

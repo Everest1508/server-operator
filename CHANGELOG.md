@@ -1,10 +1,14 @@
 # Changelog
 
+## 2.18.3 "Clear Pick" - 2026-12-18
+
+### Fixes
+- The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar.
+
 ## 2.18.2 "Smooth Scroll" - 2026-12-17
 
 ### Fixes
 - Dropdowns (like the Serop recipe picker) no longer close when you scroll their list with the wheel or trackpad.
-- The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar.
 
 ## 2.18.1 "Fine Detail" - 2026-12-06
 
