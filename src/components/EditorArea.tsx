@@ -21,6 +21,8 @@ import { Input } from './ui/Input';
 // Cursor and scroll position per open file, kept across tab switches and remounts of the editor.
 const editorViewStates = new Map<string, Monaco.editor.ICodeEditorViewState | null>();
 
+const parentFolder = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) || '/' : '.');
+
 /** The open file's folders; clicking one reveals it in the file tree. Copies the full path on the server. */
 function FileBreadcrumb({ filePath, basePath }: { filePath: string; basePath: string }) {
   const [copied, setCopied] = useState(false);
@@ -687,6 +689,7 @@ export function EditorArea({
               </div>
               {activeTabPath && !isLoading && !fileLoadError && !isBinary && (
                 <EditorStatusBar
+                  fileDir={activeTabPath.includes('://') ? '' : parentFolder(resolveRemotePath(_basePath, activeTabPath))}
                   editor={editorInstance}
                   monaco={monacoRef.current}
                   language={language}

@@ -20,6 +20,7 @@ import { parseLsLine } from '../utils/parseLs';
 import { Tooltip } from './Tooltip';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
+import { BranchLabel } from '../contexts/GitBranchContext';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 
@@ -418,6 +419,7 @@ export function RepoSidebar({
           );
         })}
       </div>
+      {selectedRepoPath && <BranchLabel dir={selectedRepoPath} className="shrink-0 px-3 pt-1.5" />}
       {canCreate && (
         <div className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 border-b border-border/10">
           {onCreateFile && (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Check, ChevronDown, Copy, FileCode2, Folder, FolderTree, Loader2, Play, Sparkles, Square, Trash2, Wand2, X } from 'lucide-react';
 import type { ProxySettings, ServerConnection } from '../types';
 import { joinRemotePath } from '../utils/remotePath';
+import { BranchLabel } from '../contexts/GitBranchContext';
 import { stopScheduledJob } from '../utils/useScheduleWatcher';
 import { pushNotification } from '../utils/notifications';
 import { DateTimePicker } from './DateTimePicker';
@@ -623,6 +624,7 @@ export function DeploySidebar({
               >
                 <Folder size={13} className={isSelected ? 'text-accent shrink-0' : 'text-text-muted shrink-0'} />
                 <span className="truncate flex-1">{pathChipLabel(path)}</span>
+                <BranchLabel dir={path} className="max-w-[55%]" />
                 {isSelected && <Check size={13} className="text-accent shrink-0" />}
               </button>
             );

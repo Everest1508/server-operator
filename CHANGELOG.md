@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.19.0 "Branch Out" - 2026-12-23
+
+### Branches
+- Branch names now show in the Deploy project list, the Deploy terminal header, the Files projects panel, the editor status bar and the Commands view.
+- Branch names refresh on their own, so a checkout you type in the terminal shows up within about 15 seconds.
+- When no branch is checked out, for example after a rollback, you see "no branch" and the commit instead of HEAD.
+
+### Deploy
+- Git deploy now starts with the branch the server is on, instead of always main.
+- Git deploy warns you when the branch you chose is not the one checked out, because deploying merges it in rather than switching.
+- After a rollback, Git deploy asks you to type the branch before it will run.
+- The deploy popup no longer says local changes on the server are discarded. They are kept, and the deploy stops if they conflict with the pull.
+
 ## 2.18.3 "Clear Pick" - 2026-12-18
 
 ### Fixes

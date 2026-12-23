@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { GitBranch, RefreshCw, Loader2, Download, ArrowDownToLine, Archive, Undo2, GitCommitHorizontal, FileDiff, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ServerConnection, ProxySettings } from '../types';
 import { confirmDialog } from '../utils/confirm';
+import { useRefreshGitBranches } from '../contexts/GitBranchContext';
 import { Input } from './ui/Input';
 
 type Status = NonNullable<Awaited<ReturnType<NonNullable<NonNullable<typeof window.serverOperator>['gitStatus']>>>>;
@@ -59,6 +60,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
 
   useEffect(() => setDir(defaultDir), [defaultDir, currentServer.id]);
 
+  const refreshBranches = useRefreshGitBranches();
   const refresh = useCallback(async () => {
     if (!api?.gitStatus) return;
     setLoading(true);
@@ -125,6 +127,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
       setNotice(res.ok ? { ok: true, text: res.output ? `${label}. ${res.output.split('\n').slice(-2).join(' ')}` : `${label}.` } : { ok: false, text: res.error || 'git failed' });
       if (action === 'discard' && selected?.kind === 'file' && selected.file.path === file?.path) { setSelected(null); setDiff(null); }
       await refresh();
+      refreshBranches();
     } finally {
       setBusy(null);
     }
@@ -161,7 +164,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
           <>
             <span className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-bg-tertiary/50 text-xs font-semibold text-text-primary font-mono">
               <GitBranch size={13} className="text-accent" />
-              {status.branch}
+              {status.branch !== 'HEAD' ? status.branch : status.commits?.[0] ? `no branch (${status.commits[0].hash})` : 'no commits yet'}
             </span>
             <span className="text-[11px] text-text-secondary">
               {status.upstream

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Play, RefreshCw, Square, Terminal } from 'lucide-react';
 import type { ServerConnection, ProxySettings } from '../types';
 import { parseSeropShortcuts } from './DeploySidebar';
+import { BranchLabel } from '../contexts/GitBranchContext';
 
 interface ProjectCommandsProps {
   currentServer: ServerConnection;
@@ -142,7 +143,7 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
     <div className="flex flex-col h-full min-h-0 p-4 gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-bold flex items-center gap-2"><Terminal size={15} /> Commands</h2>
+          <h2 className="text-sm font-bold flex items-center gap-2"><Terminal size={15} /> Commands <BranchLabel dir={currentServer.projectPath} /></h2>
           <p className="text-[11px] text-text-secondary mt-0.5">
             Shortcuts from <span className="font-mono">{SEROP_DIR}</span> in {currentServer.projectLock?.projectName ?? 'this project'}. Only a safe set can run here (inspection, git pull, docker compose with files in the project); the rest are locked.
           </p>

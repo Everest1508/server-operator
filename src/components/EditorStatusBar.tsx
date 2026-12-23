@@ -2,11 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { AlertTriangle, Check, WrapText, Map as MapIcon } from 'lucide-react';
 import { FloatingMenu } from './FloatingMenu';
+import { BranchLabel } from '../contexts/GitBranchContext';
 import { LANGUAGE_OPTIONS, CRLF_SENSITIVE, languageLabel } from '../utils/monacoSetup';
 
 type Editor = Monaco.editor.IStandaloneCodeEditor;
 
 interface Props {
+  /** Folder of the open file, for its branch name. Empty for tabs that are not files on the server. */
+  fileDir: string;
   editor: Editor | null;
   monaco: typeof Monaco | null;
   /** Language in use (the override, or the detected one). */
@@ -74,6 +77,7 @@ function StatusMenu({ label, title, children }: { label: ReactNode; title: strin
 }
 
 export function EditorStatusBar({
+  fileDir,
   editor,
   monaco,
   language,
@@ -129,6 +133,7 @@ export function EditorStatusBar({
       aria-label="Editor status"
     >
       <div className="flex items-stretch min-w-0">
+        <BranchLabel dir={fileDir} className="pl-2.5 max-w-[220px]" />
         <span className="flex items-center px-2.5 text-[11px] text-text-secondary whitespace-nowrap tabular-nums">
           Ln {pos.line}, Col {pos.col}
           {pos.selected > 0 && <span className="ml-1.5 text-text-muted">({pos.selected} selected)</span>}

@@ -106,6 +106,39 @@
 <path class="a" d="M62 56l8 8 14-16M62 104l8 8 14-16M62 152l8 8 14-16"/>
 <path class="l" d="M104 56h110M104 104h110M104 152h80"/></g></svg></div>
 
+                    <!-- 2.19.0 — Branch Out -->
+          <div class="release-card" style="margin-bottom: 32px;">
+            <div class="release-card__header">
+              <div>
+                <span class="release-badge">v2.19.0</span>
+                <h3>Branch Out</h3>
+              </div>
+              <p>2026-12-23</p>
+            </div>
+            <p style="color: var(--ash); font-size: 15px; margin: 0 0 24px;">
+              See which branch every project is on, wherever you work with it, and get a warning before deploying the wrong one.
+            </p>
+            <div class="release-grid">
+              <article class="release-block">
+                <h4>Branches</h4>
+                <ul>
+                    <li>Branch names now show in the Deploy project list, the Deploy terminal header, the Files projects panel, the editor status bar and the Commands view.</li>
+                    <li>Branch names refresh on their own, so a checkout you type in the terminal shows up within about 15 seconds.</li>
+                    <li>When no branch is checked out, for example after a rollback, you see “no branch” and the commit instead of HEAD.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Deploy</h4>
+                <ul>
+                    <li>Git deploy now starts with the branch the server is on, instead of always main.</li>
+                    <li>Git deploy warns you when the branch you chose is not the one checked out, because deploying merges it in rather than switching.</li>
+                    <li>After a rollback, Git deploy asks you to type the branch before it will run.</li>
+                    <li>The deploy popup no longer says local changes on the server are discarded. They are kept, and the deploy stops if they conflict with the pull.</li>
+                </ul>
+              </article>
+            </div>
+          </div>
+
                     <!-- 2.18.3 — Clear Pick -->
           <div class="release-card" style="margin-bottom: 32px;">
             <div class="release-card__header">
@@ -1404,7 +1437,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.18.3</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.19.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

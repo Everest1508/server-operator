@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.18.3",
+      "softwareVersion": "2.19.0",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,23 +405,34 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.18.3</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 2.19.0</h2>
           <p class="section__subtitle">
-            The selected project in the deploy sidebar gets a clearer highlight with a check mark.
+            See which branch every project is on, wherever you work with it, and get a warning before deploying the wrong one.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.18.3</span>
-                <h3>Clear Pick</h3>
+                <span class="release-badge">v2.19.0</span>
+                <h3>Branch Out</h3>
               </div>
-              <p>2026-12-18</p>
+              <p>2026-12-23</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Fixes</h4>
+                <h4>Branches</h4>
                 <ul>
-                    <li>The selected project in the deploy sidebar now has a rounded highlight with a check mark, easier to spot than the thin side bar.</li>
+                    <li>Branch names now show in the Deploy project list, the Deploy terminal header, the Files projects panel, the editor status bar and the Commands view.</li>
+                    <li>Branch names refresh on their own, so a checkout you type in the terminal shows up within about 15 seconds.</li>
+                    <li>When no branch is checked out, for example after a rollback, you see “no branch” and the commit instead of HEAD.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Deploy</h4>
+                <ul>
+                    <li>Git deploy now starts with the branch the server is on, instead of always main.</li>
+                    <li>Git deploy warns you when the branch you chose is not the one checked out, because deploying merges it in rather than switching.</li>
+                    <li>After a rollback, Git deploy asks you to type the branch before it will run.</li>
+                    <li>The deploy popup no longer says local changes on the server are discarded. They are kept, and the deploy stops if they conflict with the pull.</li>
                 </ul>
               </article>
             </div>
@@ -521,7 +532,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.18.3</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.19.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

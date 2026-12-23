@@ -115,6 +115,12 @@ export interface ServerOperatorAPI {
     files?: { code: string; path: string; untracked: boolean }[];
     commits?: { hash: string; author: string; when: string; subject: string }[];
   }>;
+  /** Checked-out branch of each folder. An empty entry means the folder is not a git repo. `poll` never opens a new connection. */
+  gitBranches?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dirs: string[]; poll?: boolean }) => Promise<{
+    ok: boolean;
+    branches?: Record<string, { branch?: string; commit?: string; error?: string }>;
+    error?: string;
+  }>;
   gitDiff?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dir?: string; file?: string; untracked?: boolean; commit?: string }) => Promise<{ ok: boolean; diff?: string; truncated?: boolean; error?: string }>;
   gitAction?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dir?: string; action: 'fetch' | 'pull' | 'stash' | 'discard'; file?: string; untracked?: boolean }) => Promise<{ ok: boolean; output?: string; error?: string }>;
   /** Every file under the project folder (relative paths), for quick open. */
@@ -168,7 +174,7 @@ export interface ServerOperatorAPI {
     restartType: 'pm2' | 'systemd' | 'none';
     serviceName: string;
     proxy?: ProxySettings;
-  }) => Promise<{ ok: boolean; commitHash?: string; output?: string; error?: string }>;
+  }) => Promise<{ ok: boolean; commitHash?: string; output?: string; error?: string; notStarted?: boolean }>;
   rollbackDeploy: (opts: {
     connection: ServerConnection;
     shellId: string;

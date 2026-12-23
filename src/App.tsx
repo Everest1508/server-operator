@@ -13,6 +13,7 @@ import { applyTheme, loadThemeChoice, loadFolderThemes } from './utils/customThe
 import { STORAGE_KEY_SERVERS, readStoredServers, revealServerPasswords, protectServerPasswords } from './utils/serverStore';
 import { TitleBar } from './components/TitleBar';
 import { ProjectCommands } from './components/ProjectCommands';
+import { GitBranchProvider } from './contexts/GitBranchContext';
 import { CloudTeamView } from './components/CloudTeamView';
 import { CustomContextMenu } from './components/CustomContextMenu';
 import { ServerAlreadyConnectedToast } from './components/ServerAlreadyConnectedToast';
@@ -1981,6 +1982,7 @@ export default function App() {
   // Deploy job progress (started, live output, finished) is shown by <DeployJobsDock />.
 
   return (
+    <GitBranchProvider server={currentServer} proxy={proxy} active={activeView === 'deploy' || activeView === 'files' || activeView === 'commands'}>
     <div className={`flex flex-col h-full bg-bg-primary text-text-primary ${resizeDrag ? 'select-none' : ''}`}>
       <TitleBar
         currentServer={currentServer}
@@ -2378,5 +2380,6 @@ export default function App() {
       ))}
     </div>
   </div>
+  </GitBranchProvider>
   );
 }

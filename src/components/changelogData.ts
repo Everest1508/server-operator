@@ -23,6 +23,36 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.19.0',
+    codename: 'Branch Out',
+    date: '2026-12-23',
+    summary:
+      "See which branch every project is on, wherever you work with it, and get a warning before deploying the wrong one.",
+    groups: [
+      {
+        label: 'Branches',
+        icon: GitBranch,
+        color: '#38bdf8',
+        items: [
+          { type: 'feat', text: "Branch names now show in the Deploy project list, the Deploy terminal header, the Files projects panel, the editor status bar and the Commands view." },
+          { type: 'feat', text: "Branch names refresh on their own, so a checkout you type in the terminal shows up within about 15 seconds." },
+          { type: 'improve', text: "When no branch is checked out, for example after a rollback, you see 'no branch' and the commit instead of HEAD." },
+        ],
+      },
+      {
+        label: 'Deploy',
+        icon: Sliders,
+        color: '#fbbf24',
+        items: [
+          { type: 'improve', text: "Git deploy now starts with the branch the server is on, instead of always main." },
+          { type: 'feat', text: "Git deploy warns you when the branch you chose is not the one checked out, because deploying merges it in rather than switching." },
+          { type: 'improve', text: "After a rollback, Git deploy asks you to type the branch before it will run." },
+          { type: 'fix', text: "The deploy popup no longer says local changes on the server are discarded. They are kept, and the deploy stops if they conflict with the pull." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.18.3',
     codename: 'Clear Pick',
     date: '2026-12-18',

@@ -3,6 +3,7 @@ import { Rocket, TerminalSquare, Loader2, Key, FileCode, FolderTree, Send, Spark
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
+import { BranchLabel, useGitBranch, useRefreshGitBranches } from '../contexts/GitBranchContext';
 import type { ServerConnection, ProxySettings } from '../types';
 import { loadProjectContext } from '../utils/loadProjectContext';
 import { GitPanel } from './GitPanel';
@@ -13,7 +14,7 @@ import { ProjectTerminal } from './ProjectTerminal';
 import { ServerToolsView } from './ServerToolsView';
 import { Select } from './Select';
 import { GroqModelSelect, loadGroqModel, DEFAULT_GROQ_MODELS } from './GroqModelSelect';
-import { confirmDialog } from '../utils/confirm';
+import { alertDialog, confirmDialog } from '../utils/confirm';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 
@@ -506,7 +507,10 @@ export function DeployView({
 
   // Pipeline form states
   const [pipelineProjDir, setPipelineProjDir] = useState(currentServer?.projectPath || currentServer?.cwd || '');
-  const [pipelineBranch, setPipelineBranch] = useState('main');
+  const [typedBranch, setTypedBranch] = useState<string | null>(null); // null: follow what the folder has checked out
+  const checkedOut = useGitBranch(pipelineProjDir);
+  const pipelineBranch = (typedBranch ?? checkedOut?.branch ?? '').trim();
+  const refreshBranches = useRefreshGitBranches();
   const [pipelineDepType, setPipelineDepType] = useState<'auto' | 'npm' | 'pip' | 'none'>('auto');
   const [pipelineMigType, setPipelineMigType] = useState<'auto' | 'npm' | 'pip' | 'none'>('auto');
   const [pipelineRestartType, setPipelineRestartType] = useState<'pm2' | 'systemd' | 'none'>('none');
@@ -532,6 +536,7 @@ export function DeployView({
 
   useEffect(() => {
     setPipelineProjDir(currentServer?.projectPath || currentServer?.cwd || '');
+    setTypedBranch(null);
   }, [currentServer?.id]);
 
   useEffect(() => {
@@ -592,12 +597,21 @@ export function DeployView({
   };
 
   const handleStartDeployment = async () => {
-    if (!pipelineProjDir.trim() || !window.serverOperator || !terminalShellIdRef.current) return;
-    if (!await confirmDialog(`Deploy branch "${pipelineBranch || 'main'}" to ${currentServer.name}?\n\nThis resets ${pipelineProjDir.trim()} to the remote branch, discarding local changes on the server.`)) return;
+    const dir = pipelineProjDir.trim();
+    if (!dir || !pipelineBranch || !window.serverOperator || !terminalShellIdRef.current) return;
+    // Read the branch again: the one on screen can be a few seconds old.
+    const now = await window.serverOperator.gitBranches?.({ connection: currentServer, proxy: proxy?.enabled ? proxy : undefined, dirs: [dir] });
+    const on = now?.branches?.[dir];
+    const warning = on?.branch
+      ? on.branch === pipelineBranch ? '' : `This folder is on "${on.branch}", not "${pipelineBranch}". Deploying merges ${pipelineBranch} into ${on.branch}. It does not switch branches.\n\n`
+      : on?.commit
+        ? `No branch is checked out here (commit ${on.commit}), as happens after a rollback. Deploying brings ${pipelineBranch} into that commit. It does not switch to ${pipelineBranch}.\n\n`
+        : 'Could not check which branch this folder is on.\n\n';
+    if (!await confirmDialog(`Deploy branch "${pipelineBranch}" to ${currentServer.name}?\n\n${warning}This runs git pull in ${dir}, then your install, migration and restart steps. Uncommitted changes on the server are kept. If they conflict with the pull, the deploy stops.`)) return;
 
     setDeploying(true);
     try {
-      await window.serverOperator.runDeployPipeline({
+      const res = await window.serverOperator.runDeployPipeline({
         connection: currentServer,
         shellId: terminalShellIdRef.current,
         projectDir: pipelineProjDir.trim(),
@@ -608,12 +622,14 @@ export function DeployView({
         serviceName: pipelineServiceName,
         proxy: proxy?.enabled ? proxy : undefined,
       });
+      if (res.notStarted) void alertDialog(res.error || 'The deploy did not start.');
 
       fetchDeployHistory();
     } catch (err) {
       console.error('Deployment error:', err);
     } finally {
       setDeploying(false);
+      setTypedBranch(null);
     }
   };
 
@@ -638,6 +654,8 @@ export function DeployView({
       console.error('Rollback error:', err);
     } finally {
       setDeploying(false);
+      setTypedBranch(null); // the folder is on a commit now, so the next deploy has to name its branch
+      refreshBranches();
     }
   };
 
@@ -841,6 +859,7 @@ export function DeployView({
                   <span className="font-mono text-text-muted"> · {deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}</span>
                 )}
               </span>
+              <BranchLabel dir={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd} className="ml-2 max-w-[50%] align-bottom" />
             </div>
    
             <ProjectTerminal
@@ -1119,7 +1138,7 @@ export function DeployView({
                           <Select
                             value=""
                             onChange={(val) => {
-                              if (val) setPipelineProjDir(val);
+                              if (val) { setPipelineProjDir(val); setTypedBranch(null); }
                             }}
                             size="sm"
                             containerClassName="w-32"
@@ -1136,20 +1155,26 @@ export function DeployView({
                       <Input
                         type="text"
                         value={pipelineProjDir}
-                        onChange={(e) => setPipelineProjDir(e.target.value)}
+                        onChange={(e) => { setPipelineProjDir(e.target.value); setTypedBranch(null); }}
                         placeholder="/var/www/app" className="font-mono"
                       />
                     </div>
 
                     {/* Git Branch */}
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[11px] font-semibold text-text-muted select-none">Branch</label>
+                      <label htmlFor="pipeline-branch" className="text-[11px] font-semibold text-text-muted select-none">Branch</label>
                       <Input
+                        id="pipeline-branch"
                         type="text"
-                        value={pipelineBranch}
-                        onChange={(e) => setPipelineBranch(e.target.value)}
-                        placeholder="main" className="font-mono"
+                        value={typedBranch ?? checkedOut?.branch ?? ''}
+                        onChange={(e) => setTypedBranch(e.target.value)}
+                        placeholder="Branch to deploy" className="font-mono"
                       />
+                      {checkedOut?.commit ? (
+                        <p className="text-[11px] text-warning">No branch is checked out (commit {checkedOut.commit}). Type the branch to deploy.</p>
+                      ) : checkedOut?.branch && pipelineBranch && checkedOut.branch !== pipelineBranch ? (
+                        <p className="text-[11px] text-warning">The server is on {checkedOut.branch}. Deploying merges {pipelineBranch} into it.</p>
+                      ) : null}
                     </div>
 
                     {/* Dependency Installer */}
@@ -1213,7 +1238,7 @@ export function DeployView({
                     <div className="pt-3 select-none">
                       <Button className="w-full justify-center"
                         onClick={handleStartDeployment}
-                        disabled={deploying || !pipelineProjDir.trim() || !isTerminalReady}
+                        disabled={deploying || !pipelineProjDir.trim() || !pipelineBranch || !isTerminalReady}
                       >
                         {deploying ? (
                           <>

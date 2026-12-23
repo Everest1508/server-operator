@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('serverOperator', {
   getPathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (_) { return ''; } },
   findFiles: (opts) => ipcRenderer.invoke('server:find-files', opts),
   gitStatus: (opts) => ipcRenderer.invoke('git:status', opts),
+  gitBranches: (opts) => ipcRenderer.invoke('git:branches', opts),
   gitDiff: (opts) => ipcRenderer.invoke('git:diff', opts),
   gitAction: (opts) => ipcRenderer.invoke('git:action', opts),
   downloadRemoteFile: (opts) => ipcRenderer.invoke('server:download-remote-file', opts),

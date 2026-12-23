@@ -2618,12 +2618,12 @@ const shQuote = (a) => `'${String(a).replace(/'/g, `'\\''`)}'`;
 const GIT_MAX_OUTPUT = 400000; // diffs are cut here so a huge one cannot stall the UI
 
 // Run git with arguments (never a shell string): over SSH with each argument quoted, or locally with execFile.
-async function runGit(connection, proxy, dir, args) {
+async function runGit(connection, proxy, dir, args, env) {
   if (isLocalWorkspace(connection)) {
     const root = ensureLocalWorkspace(connection);
     const cwd = dir && dir.trim() && dir !== '.' ? resolveDummyPath(connection, dir) : root;
     return new Promise((resolve) => {
-      execFile('git', args, { cwd, maxBuffer: 20 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
+      execFile('git', args, { cwd, env: { ...process.env, ...env }, maxBuffer: 20 * 1024 * 1024, timeout: 60000 }, (err, stdout, stderr) => {
         resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || (err && !stdout ? err.message : '')) });
       });
     });
@@ -2634,6 +2634,53 @@ async function runGit(connection, proxy, dir, args) {
   const res = await execCommandRaw(conn, `GIT_TERMINAL_PROMPT=0 git ${args.map(shQuote).join(' ')}`, cwd);
   return { code: res.code ?? 0, stdout: String(res.stdout || ''), stderr: String(res.stderr || '') };
 }
+
+// Prints one line per folder: "B<tab>branch", "D<tab>commit" when no branch is checked out, or "E<tab>reason".
+// LC_ALL=C keeps git's messages in English, so "not a git repository" can be recognised.
+const GIT_BRANCHES_SCRIPT = `export LC_ALL=C
+for d do
+  if o=$( { cd "$d" && git symbolic-ref -q --short HEAD; } 2>/dev/null ); then k=B
+  elif o=$( { cd "$d" && git rev-parse --short HEAD; } 2>/dev/null ); then k=D
+  else k=E; o=$( { cd "$d" && git rev-parse HEAD; } 2>&1 ); fi
+  printf '%s\\t%s\\n' "$k" "$(printf '%s' "$o" | tr '\\n\\t' '  ' | cut -c1-400)"
+done`;
+
+function parseGitBranch(kind, text) {
+  if (kind === 'B') return { branch: text };
+  if (kind === 'D') return { commit: text };
+  return /not a git repository/i.test(text) ? {} : { error: text || 'git could not read this folder' };
+}
+
+// Checked-out branch of several folders at once, for the labels next to project names.
+// poll: a background refresh, which must never open a new SSH connection by itself.
+ipcMain.handle('git:branches', async (_, { connection, proxy, dirs, poll }) => {
+  try {
+    const list = [...new Set((dirs || []).map((d) => String(d).trim()).filter(Boolean))].slice(0, 100);
+    if (!list.length) return { ok: true, branches: {} };
+    if (isLocalWorkspace(connection)) {
+      const read = async (dir) => {
+        const env = { LC_ALL: 'C' };
+        const head = await runGit(connection, proxy, dir, ['symbolic-ref', '-q', '--short', 'HEAD'], env);
+        if (head.code === 0) return parseGitBranch('B', head.stdout.trim());
+        const commit = await runGit(connection, proxy, dir, ['rev-parse', '--short', 'HEAD'], env);
+        if (commit.code === 0) return parseGitBranch('D', commit.stdout.trim());
+        // execFile reports a missing folder and a missing git the same way
+        if (/ENOENT/.test(commit.stderr)) return { error: fs.existsSync(resolveDummyPath(connection, dir)) ? 'git is not installed' : 'Folder not found' };
+        return parseGitBranch('E', commit.stderr.trim().replace(/\s+/g, ' '));
+      };
+      return { ok: true, branches: Object.fromEntries(await Promise.all(list.map(async (dir) => [dir, await read(dir)]))) };
+    }
+    if (poll && !connectionPool.has(poolKey(connection, proxy))) return { ok: false, error: 'Not connected' };
+    const conn = await getOrCreateConnection(connection, proxy);
+    const args = list.map((d) => (d === '~' ? '"$HOME"' : d.startsWith('~/') ? `"$HOME"/${shQuote(d.slice(2))}` : shQuote(d)));
+    const res = await execCommandRaw(conn, `sh -c ${shQuote(GIT_BRANCHES_SCRIPT)} sh ${args.join(' ')}`);
+    const lines = String(res.stdout || '').split('\n').filter((l) => /^[BDE]\t/.test(l));
+    if (lines.length !== list.length) return { ok: false, error: String(res.stderr || '').trim() || 'Could not read the branches' };
+    return { ok: true, branches: Object.fromEntries(list.map((dir, i) => [dir, parseGitBranch(lines[i][0], lines[i].slice(2).trim())])) };
+  } catch (e) {
+    return { ok: false, error: errMsg(e) };
+  }
+});
 
 ipcMain.handle('git:status', async (_, { connection, proxy, dir }) => {
   try {
@@ -2720,10 +2767,15 @@ ipcMain.handle('git:action', async (_, { connection, proxy, dir, action, file, u
 ipcMain.handle('server:run-deploy-pipeline', async (_, { connection, shellId, projectDir, branch, depType, migType, restartType, serviceName, proxy }) => {
   const serverId = connection.id;
   const serverName = connection.name;
+
+  // The branch name is filled in from the repo on the server and goes into a shell command below.
+  if (!branch || /^-|[\s"'`$\\;&|<>()%!]/.test(branch)) {
+    return { ok: false, notStarted: true, error: branch ? `"${branch}" cannot be used as a branch name here.` : 'Choose a branch to deploy.' };
+  }
   
   const cmds = [];
   cmds.push(`echo "🚀 Starting Git-based deployment pipeline..."`);
-  cmds.push(`git pull origin "${branch || 'main'}"`);
+  cmds.push(`git pull origin "${branch}"`);
   
   if (depType === 'auto') {
     cmds.push(`if [ -f package.json ]; then echo "↳ Found package.json. Running npm install..." && npm install; elif [ -f requirements.txt ]; then echo "↳ Found requirements.txt. Running pip install..." && pip install -r requirements.txt; else echo "↳ No package.json or requirements.txt found. Skipping dependencies."; fi`);
@@ -2751,7 +2803,7 @@ ipcMain.handle('server:run-deploy-pipeline', async (_, { connection, shellId, pr
   const timestamp = new Date().toISOString();
   
   // Also tracked as a background job, so progress and logs stay visible after the terminal closes or you switch servers.
-  const job = createDeployJob({ connection, name: `Git deploy (${branch || 'main'})`, cmd: fullCommand, cwd: projectDir });
+  const job = createDeployJob({ connection, name: `Git deploy (${branch})`, cmd: fullCommand, cwd: projectDir });
   job.noCancel = true; // runs through the serialized pipeline path, which has no cancel hook
   const onData = (data) => {
     appendDeployJobLog(job, data);
