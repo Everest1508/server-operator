@@ -206,7 +206,7 @@ export function DiskUsageModal({ server, proxy, onClose }: { server: ServerConne
                                 <div key={d.id} className="flex items-center gap-3">
                                   <div className="w-52 min-w-0">
                                     <div className="truncate font-mono text-text-primary" title={d.label}>{d.label}</div>
-                                    <div className="truncate text-[10px] text-text-muted">{d.sub}</div>
+                                    <div className="truncate text-[12px] text-text-muted">{d.sub}</div>
                                   </div>
                                   <div className="flex-1"><Bar value={d.size} max={max} className={COLORS[data.docker.findIndex((x) => x.type === r.type) % COLORS.length]} /></div>
                                   <span className="w-16 text-right font-mono text-text-secondary">{fmt(d.size)}</span>

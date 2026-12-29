@@ -133,7 +133,7 @@ function renderInlineAssistantText(text: string, keyPrefix: string) {
       return (
         <code
           key={`${keyPrefix}-code-${index}`}
-          className="rounded-md border border-border/20 bg-bg-primary/50 px-1.5 py-0.5 font-mono text-[11px] text-accent"
+          className="rounded-md border border-border/20 bg-bg-primary/50 px-1.5 py-0.5 font-mono text-[12px] text-accent"
         >
           {segment.slice(1, -1)}
         </code>
@@ -205,7 +205,7 @@ function renderAssistantAnswer(text: string) {
                   {language || 'Code'}
                 </span>
               </div>
-              <pre className="px-3 py-2.5 text-[11px] leading-6 font-mono text-text-secondary whitespace-pre-wrap break-words overflow-x-auto">
+              <pre className="px-3 py-2.5 text-[12px] leading-6 font-mono text-text-secondary whitespace-pre-wrap break-words overflow-x-auto">
                 <code>{part.trim()}</code>
               </pre>
             </div>
@@ -918,13 +918,13 @@ export function DeployView({
                       <div className="flex items-center gap-2.5">
                         <Sparkles size={15} className="text-accent shrink-0" />
                         <p className="text-sm font-semibold text-text-primary whitespace-nowrap">Ask for a command</p>
-                        <span className="text-[11px] text-text-muted truncate font-mono min-w-0 flex-1 text-right" title={activeProjectPath}>
+                        <span className="text-[12px] text-text-muted truncate font-mono min-w-0 flex-1 text-right" title={activeProjectPath}>
                           {activeProjectPath.split('/').filter(Boolean).pop() || activeProjectPath}
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowGroqKey((v) => !v)}
-                          className={`shrink-0 flex items-center gap-1.5 px-2 py-1 text-[11px] border transition-colors cursor-pointer ${
+                          className={`shrink-0 flex items-center gap-1.5 px-2 py-1 text-[12px] border transition-colors cursor-pointer ${
                             groqApiKey.trim() ? 'border-border/40 text-text-secondary hover:text-text-primary hover:bg-bg-tertiary' : 'border-warning/50 text-warning'
                           }`}
                           style={{ borderRadius: 3 }}
@@ -957,7 +957,7 @@ export function DeployView({
                             <span className="text-xs text-text-secondary shrink-0">Model</span>
                             <div className="flex-1 min-w-0"><GroqModelSelect apiKey={groqApiKey} model={groqModel} onChange={setGroqModel} /></div>
                           </div>
-                          <p className="text-[11px] text-text-muted">Get a free key at console.groq.com/keys. It is stored on this computer only.</p>
+                          <p className="text-[12px] text-text-muted">Get a free key at console.groq.com/keys. It is stored on this computer only.</p>
                         </div>
                       )}
                     </div>
@@ -966,19 +966,19 @@ export function DeployView({
                         <div className="px-4 pt-3 shrink-0 select-none">
                           <div className="rounded-xl border border-border/20 bg-bg-secondary/40 p-3 space-y-2">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-semibold text-text-secondary">Background jobs</span>
-                              <button type="button" onClick={loadBgJobs} className="text-[10px] text-text-muted hover:text-text-primary cursor-pointer">Refresh</button>
+                              <span className="text-[12px] font-semibold text-text-secondary">Background jobs</span>
+                              <button type="button" onClick={loadBgJobs} className="text-[12px] text-text-muted hover:text-text-primary cursor-pointer">Refresh</button>
                             </div>
                             <div className="space-y-2 max-h-40 overflow-auto pr-1">
                               {bgJobs.map((job) => (
-                                <div key={job.id} className="rounded-lg border border-border/15 bg-bg-primary/30 px-2.5 py-2 text-[11px]">
+                                <div key={job.id} className="rounded-lg border border-border/15 bg-bg-primary/30 px-2.5 py-2 text-[12px]">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="font-semibold text-text-primary truncate">{job.name || 'deploy'}</div>
                                       <div className="text-text-muted font-mono truncate">{job.cmd}</div>
                                       <div className="text-text-muted mt-0.5">{new Date(job.startedAt).toLocaleTimeString()}</div>
                                     </div>
-                                    <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                                    <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[12px] font-medium ${
                                       job.status === 'running' ? 'bg-accent/15 text-accent' :
                                       job.status === 'finished' ? 'bg-emerald-500/15 text-emerald-400' :
                                       job.status === 'error' ? 'bg-error/15 text-error' :
@@ -988,7 +988,7 @@ export function DeployView({
                                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                                     <Button variant="outline" size="sm" onClick={() => loadLogs(job.id, job.logPath, true)}>View logs</Button>
                                     {job.status === 'running' && (
-                                      <button type="button" onClick={() => cancelBgJob(job.id)} className="px-1.5 py-0.5 rounded-md border border-border/20 text-[10px] text-text-secondary hover:text-error hover:bg-error/10 cursor-pointer">Cancel</button>
+                                      <button type="button" onClick={() => cancelBgJob(job.id)} className="px-1.5 py-0.5 rounded-md border border-border/20 text-[12px] text-text-secondary hover:text-error hover:bg-error/10 cursor-pointer">Cancel</button>
                                     )}
                                   </div>
                                 </div>
@@ -1044,7 +1044,7 @@ export function DeployView({
                                           Run in terminal
                                         </Button>
                                       </div>
-                                      <div className="rounded-lg border border-border/10 bg-bg-primary/35 px-2.5 py-2 text-[11px] font-mono text-text-secondary break-words whitespace-pre-wrap">
+                                      <div className="rounded-lg border border-border/10 bg-bg-primary/35 px-2.5 py-2 text-[12px] font-mono text-text-secondary break-words whitespace-pre-wrap">
                                         {m.command}
                                       </div>
                                     </div>
@@ -1114,7 +1114,7 @@ export function DeployView({
                   <div className="border-t border-border/15 pt-4 space-y-3 select-text">
                     {/* Server Selection */}
                     <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[11px] font-semibold text-text-muted">Server</label>
+                      <label className="text-[12px] font-semibold text-text-muted">Server</label>
                       <Select
                         value={currentServer.id}
                         onChange={(val) => {
@@ -1133,7 +1133,7 @@ export function DeployView({
                     {/* Project Directory */}
                     <div className="flex flex-col gap-1.5">
                       <div className="flex justify-between items-center select-none">
-                        <label className="text-[11px] font-semibold text-text-muted font-sans">Project folder</label>
+                        <label className="text-[12px] font-semibold text-text-muted font-sans">Project folder</label>
                         {projectRepos.length > 0 && (
                           <Select
                             value=""
@@ -1162,7 +1162,7 @@ export function DeployView({
 
                     {/* Git Branch */}
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor="pipeline-branch" className="text-[11px] font-semibold text-text-muted select-none">Branch</label>
+                      <label htmlFor="pipeline-branch" className="text-[12px] font-semibold text-text-muted select-none">Branch</label>
                       <Input
                         id="pipeline-branch"
                         type="text"
@@ -1171,15 +1171,15 @@ export function DeployView({
                         placeholder="Branch to deploy" className="font-mono"
                       />
                       {checkedOut?.commit ? (
-                        <p className="text-[11px] text-warning">No branch is checked out (commit {checkedOut.commit}). Type the branch to deploy.</p>
+                        <p className="text-[12px] text-warning">No branch is checked out (commit {checkedOut.commit}). Type the branch to deploy.</p>
                       ) : checkedOut?.branch && pipelineBranch && checkedOut.branch !== pipelineBranch ? (
-                        <p className="text-[11px] text-warning">The server is on {checkedOut.branch}. Deploying merges {pipelineBranch} into it.</p>
+                        <p className="text-[12px] text-warning">The server is on {checkedOut.branch}. Deploying merges {pipelineBranch} into it.</p>
                       ) : null}
                     </div>
 
                     {/* Dependency Installer */}
                     <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[11px] font-semibold text-text-muted">Install dependencies with</label>
+                      <label className="text-[12px] font-semibold text-text-muted">Install dependencies with</label>
                       <Select
                         value={pipelineDepType}
                         onChange={(val) => setPipelineDepType(val as any)}
@@ -1194,7 +1194,7 @@ export function DeployView({
 
                     {/* Database Migrations */}
                     <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[11px] font-semibold text-text-muted">Run database migrations with</label>
+                      <label className="text-[12px] font-semibold text-text-muted">Run database migrations with</label>
                       <Select
                         value={pipelineMigType}
                         onChange={(val) => setPipelineMigType(val as any)}
@@ -1209,7 +1209,7 @@ export function DeployView({
 
                     {/* Service Restart */}
                     <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[11px] font-semibold text-text-muted">Restart with</label>
+                      <label className="text-[12px] font-semibold text-text-muted">Restart with</label>
                       <Select
                         value={pipelineRestartType}
                         onChange={(val) => setPipelineRestartType(val as any)}
@@ -1224,7 +1224,7 @@ export function DeployView({
                     {/* Service Name (PM2 / Systemd) */}
                     {pipelineRestartType !== 'none' && (
                       <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] font-semibold text-text-muted select-none">Service name</label>
+                        <label className="text-[12px] font-semibold text-text-muted select-none">Service name</label>
                         <Input
                           type="text"
                           value={pipelineServiceName}
@@ -1253,12 +1253,12 @@ export function DeployView({
                         )}
                       </Button>
                       {!isTerminalReady && (
-                        <p className="mt-2.5 text-center text-[11px] text-warning font-semibold">
+                        <p className="mt-2.5 text-center text-[12px] text-warning font-semibold">
                           Waiting for the terminal to connect…
                         </p>
                       )}
                       {isTerminalReady && !deploying && (
-                        <p className="mt-2.5 text-center text-[11px] text-text-muted">
+                        <p className="mt-2.5 text-center text-[12px] text-text-muted">
                           Output appears live in the terminal on the left.
                         </p>
                       )}
@@ -1300,11 +1300,11 @@ export function DeployView({
                                 <span className="font-bold text-text-primary">
                                   {item.status === 'success' ? 'Succeeded' : 'Failed'}
                                 </span>
-                                <span className="text-[11px] font-medium text-text-secondary">
+                                <span className="text-[12px] font-medium text-text-secondary">
                                   {new Date(item.timestamp).toLocaleString()}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-text-secondary font-mono truncate mt-0.5">
+                              <p className="text-[12px] text-text-secondary font-mono truncate mt-0.5">
                                 Branch: <strong className="text-text-primary">{item.branch}</strong>
                                 {item.commitHash && (
                                   <>
@@ -1337,7 +1337,7 @@ export function DeployView({
 
                           {expandedDeployId === item.id && (
                             <div className="mt-1 flex flex-col gap-1.5">
-                              <div className="bg-bg-primary/80 border border-border/20 rounded-xl p-3 font-mono text-[11px] text-text-primary overflow-auto max-h-48 whitespace-pre-wrap select-text">
+                              <div className="bg-bg-primary/80 border border-border/20 rounded-xl p-3 font-mono text-[12px] text-text-primary overflow-auto max-h-48 whitespace-pre-wrap select-text">
                                 <div className="text-text-muted font-bold border-b border-border/10 pb-1.5 mb-2 font-mono">
                                   Command: {item.triggeredCommand}
                                 </div>
@@ -1376,20 +1376,20 @@ export function DeployView({
                 <button
                   type="button"
                   onClick={() => loadLogs(logsModal.jobId, logsModal.logPath, true)}
-                  className="px-2 py-0.5 rounded-md text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary cursor-pointer"
+                  className="px-2 py-0.5 rounded-md text-[12px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary cursor-pointer"
                 >
                   Reload
                 </button>
                 <button
                   type="button"
                   onClick={() => setLogsModal({ open: false })}
-                  className="px-2 py-0.5 rounded-md text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary cursor-pointer"
+                  className="px-2 py-0.5 rounded-md text-[12px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary cursor-pointer"
                 >
                   Close
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-auto bg-bg-primary/80 p-3 font-mono text-[11px] text-text-primary whitespace-pre-wrap select-text">
+            <div className="flex-1 overflow-auto bg-bg-primary/80 p-3 font-mono text-[12px] text-text-primary whitespace-pre-wrap select-text">
               {logsModal.loading && !logsModal.content ? 'Loading...' : logsModal.content || '(empty)'}
             </div>
           </div>

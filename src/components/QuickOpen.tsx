@@ -176,7 +176,7 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
         ) : (
           <ul ref={listRef} id="quick-open-results" role="listbox" className="flex-1 overflow-y-auto py-1">
             {!query.trim() && results.length > 0 && (
-              <li className="px-3.5 pt-1.5 pb-1 text-[11px] font-semibold text-text-muted" role="presentation">Recently opened</li>
+              <li className="px-3.5 pt-1.5 pb-1 text-[12px] font-semibold text-text-muted" role="presentation">Recently opened</li>
             )}
             {results.map((r, i) => {
               const slash = r.path.lastIndexOf('/');
@@ -197,7 +197,7 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
                   <span className="text-xs text-text-primary truncate shrink-0 max-w-[55%]">
                     <Highlighted text={name} positions={r.positions} offset={slash + 1} />
                   </span>
-                  <span className="text-[11px] text-text-muted font-mono truncate min-w-0">
+                  <span className="text-[12px] text-text-muted font-mono truncate min-w-0">
                     <Highlighted text={dir} positions={r.positions} offset={0} />
                   </span>
                 </li>
@@ -214,7 +214,7 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
           </ul>
         )}
         {truncated && (
-          <p className="px-3.5 py-1.5 border-t border-border/30 text-[11px] text-text-muted">
+          <p className="px-3.5 py-1.5 border-t border-border/30 text-[12px] text-text-muted">
             Showing the first {files.length.toLocaleString()} files. Big folders such as node_modules are skipped.
           </p>
         )}

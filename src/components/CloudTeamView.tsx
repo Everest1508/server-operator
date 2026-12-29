@@ -106,7 +106,7 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
           <Users size={18} className="text-accent" />
           Teams & Cloud
         </h1>
-        <p className="text-[11px] text-text-secondary mt-1">
+        <p className="text-[12px] text-text-secondary mt-1">
           Manage your teams, invitations and the projects you can open.
         </p>
       </div>
@@ -115,7 +115,7 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-text-primary">You are in guest mode</p>
-            <p className="text-[11px] text-text-secondary mt-0.5">Create an account to manage teams and open projects.</p>
+            <p className="text-[12px] text-text-secondary mt-0.5">Create an account to manage teams and open projects.</p>
           </div>
           <Button className="shrink-0"
             onClick={logout}
@@ -126,7 +126,7 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
       )}
 
       {(message || error) && (
-        <div className={`text-[11px] px-3 py-2 rounded-lg border ${error ? 'border-error/30 text-error bg-error/5' : 'border-accent/30 text-accent bg-accent/5'}`}>
+        <div className={`text-[12px] px-3 py-2 rounded-lg border ${error ? 'border-error/30 text-error bg-error/5' : 'border-accent/30 text-accent bg-accent/5'}`}>
           {error || message}
         </div>
       )}
@@ -134,14 +134,14 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
       <section className="rounded-xl border border-border/20 bg-bg-secondary/25 p-4 space-y-3">
         <h3 className="text-xs font-bold flex items-center gap-2"><Bell size={14} /> Inbox</h3>
         {unreadNotifications.length === 0 ? (
-          <p className="text-[11px] text-text-secondary">No new notifications.</p>
+          <p className="text-[12px] text-text-secondary">No new notifications.</p>
         ) : (
           unreadNotifications.map((n) => (
             <div key={n.id} className="rounded-lg border border-border/20 bg-bg-primary/30 px-3 py-2.5">
               <p className="text-xs font-semibold text-text-primary">{n.title}</p>
-              <p className="text-[11px] text-text-secondary mt-0.5">{n.body}</p>
+              <p className="text-[12px] text-text-secondary mt-0.5">{n.body}</p>
               <div className="flex gap-2 mt-2">
-                <button type="button" onClick={() => handleDismissNotification(n.id)} className="px-2.5 py-1 rounded-md border border-border/30 text-[11px] font-semibold">Dismiss</button>
+                <button type="button" onClick={() => handleDismissNotification(n.id)} className="px-2.5 py-1 rounded-md border border-border/30 text-[12px] font-semibold">Dismiss</button>
               </div>
             </div>
           ))
@@ -176,21 +176,21 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
 
       <section className="rounded-xl border border-border/20 bg-bg-secondary/25 p-4 space-y-3">
         <h3 className="text-xs font-bold flex items-center gap-2"><FolderGit2 size={14} /> Your projects</h3>
-        <p className="text-[11px] text-text-secondary">Projects you have been given access to. Opening one shows only that project's Docker containers and logs.</p>
+        <p className="text-[12px] text-text-secondary">Projects you have been given access to. Opening one shows only that project's Docker containers and logs.</p>
         {projects.length === 0 ? (
-          <p className="text-[11px] text-text-secondary">No projects yet. Ask a team admin to give you access to one.</p>
+          <p className="text-[12px] text-text-secondary">No projects yet. Ask a team admin to give you access to one.</p>
         ) : (
           projects.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/20 bg-bg-primary/30 px-3 py-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-text-primary truncate">{p.name}</p>
-                <p className="text-[10px] text-text-secondary truncate">{connectingToId === `project:${p.id}` ? 'Connecting…' : 'Docker and logs'}</p>
+                <p className="text-[12px] text-text-secondary truncate">{connectingToId === `project:${p.id}` ? 'Connecting…' : 'Docker and logs'}</p>
               </div>
               <button
                 type="button"
                 disabled={connectingToId === `project:${p.id}`}
                 onClick={() => handleOpenProject(p)}
-                className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-[10px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-[12px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
               >
                 <Link2 size={11} />
                 Open

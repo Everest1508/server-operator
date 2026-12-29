@@ -1,8 +1,7 @@
-import { useState, useRef, useEffect, Fragment } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Trash2,
   Server as ServerIcon,
-  ChevronRight,
   Folder,
   FileCode,
   Loader2,
@@ -32,7 +31,8 @@ import {
   Download,
 } from 'lucide-react';
 import type { ServerConnection, ViewId, FileTreeClipboard, ProxySettings, DockerContainer } from '../types';
-import { parseLsLine } from '../utils/parseLs';
+import { buildFileNodes } from '../utils/fileNodes';
+import { FileTree } from './ui/file-tree';
 import { Tooltip } from './Tooltip';
 import { NotesSidebar } from './NotesSidebar';
 import { DeploySidebar } from './DeploySidebar';
@@ -74,7 +74,7 @@ function NoServerTree() {
           <span className="w-2 h-2 rounded-full bg-warning/70" />
           <span className="w-2 h-2 rounded-full bg-success/70" />
         </div>
-        <div className="p-3 font-mono text-[11px] leading-relaxed text-text-secondary">
+        <div className="p-3 font-mono text-[12px] leading-relaxed text-text-secondary">
           <p><span className="text-success">$</span> ls ~</p>
           <p className="text-error/90">ls: cannot access '~': no server connected</p>
           <p className="mt-1"><span className="text-success">$</span> <span className="inline-block w-1.5 h-3 align-[-2px] bg-text-primary animate-pulse" /></p>
@@ -226,7 +226,7 @@ function ServerList({
       {groups.map((g) => (
         <div key={g.label || 'all'} className="mb-2 last:mb-0">
           {g.label && (
-            <p className={`flex items-center gap-1.5 px-3 pt-1 pb-1 text-[11px] font-semibold ${g.prod ? 'text-error' : 'text-text-muted'}`}>
+            <p className={`flex items-center gap-1.5 px-3 pt-1 pb-1 text-[12px] font-semibold ${g.prod ? 'text-error' : 'text-text-muted'}`}>
               {g.prod && <ShieldAlert size={11} />}
               {g.label}
               <span className="font-normal text-text-muted">{g.items.length}</span>
@@ -261,12 +261,12 @@ function ServerList({
                     </span>
                     <span className="min-w-0 flex-1 flex flex-col">
                       <span className="truncate">{connectingTo === s.id ? 'Connecting…' : s.name}</span>
-                      <span className="truncate text-[11px] font-normal text-text-muted font-mono">
+                      <span className="truncate text-[12px] font-normal text-text-muted font-mono">
                         {s.connectionType === 'local' ? (s.projectPath || s.host) : s.host}
                       </span>
                     </span>
                     {isDeploying && (
-                      <span className="shrink-0 flex items-center gap-1 text-[10px] font-medium text-accent group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">
+                      <span className="shrink-0 flex items-center gap-1 text-[12px] font-medium text-accent group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">
                         <Loader2 size={11} className="animate-spin" />
                         Deploying
                       </span>
@@ -308,11 +308,6 @@ function ServerList({
       ))}
     </div>
   );
-}
-
-function buildPath(prefix: string, name: string): string {
-  const p = (prefix || '.').trim() || '.';
-  return p === '.' ? name : `${p}/${name}`;
 }
 
 export function Sidebar({
@@ -471,160 +466,64 @@ export function Sidebar({
       fileTreeClipboard.serverId === currentServer.id
     ) && Boolean(onFileTreePasteInto);
 
-  const renderTree = (pathKey: string, depth: number): React.ReactNode => {
-    const listing = treeListings[pathKey];
-    const loading = loadingPaths.has(pathKey);
-    const isOpen = openFolders.has(pathKey);
-    const lines = (listing || '').trim().split('\n').filter(Boolean);
-    const sortedEntries = lines
-      .map((line) => parseLsLine(line))
-      .filter((p): p is NonNullable<typeof p> => p != null)
-      .filter((p) => showDotfiles || !p.name.startsWith('.'));
-    sortedEntries.sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    });
-
-    if (pathKey === '.' && loading && !listing) {
-      return (
-        <div className="flex items-center gap-2 py-1 rounded" style={{ paddingLeft: 8 }}>
-          <Loader2 size={14} className="animate-spin shrink-0 text-text-secondary" />
-          <span className="text-text-secondary text-xs">Loading…</span>
-        </div>
-      );
-    }
-
-    // For root we only render children (no row for '.'). For subfolders always show the folder row; children only when isOpen.
+  /** Loading row and the inline "new file/folder" input shown under a folder. */
+  const renderUnder = (path: string, depth: number) => {
+    const key = path || '.';
+    const indent = (depth + 1) * 14 + 6;
+    const creating = creatingTargetDir === key && creatingType;
+    const loading = loadingPaths.has(key) && !treeListings[key] && (key === '.' || openFolders.has(key));
+    if (!creating && !loading) return null;
     return (
-      <>
-        {pathKey === '.' ? null : (
-          <div
-            data-tree-row
-            data-drop-dir={pathKey}
-            className={`group flex items-center gap-0 rounded-md min-w-0 w-full ${dropDir === pathKey ? 'bg-accent/15 ring-1 ring-inset ring-accent/50' : ''}`}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path: pathKey, isDir: true });
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => onToggleFolder?.(pathKey)}
-              className="flex-1 min-w-0 text-left rounded-md hover:bg-bg-tertiary/60 text-text-primary truncate flex items-center gap-1.5 text-[13px]"
-              aria-expanded={isOpen}
-              style={{ paddingLeft: depth * 12 + 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 }}
-              title={pathKey}
-            >
-              <ChevronRight size={14} className={`shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
-              <Folder size={14} className="shrink-0 text-accent/80" />
-              <span className="truncate">{pathKey.split('/').pop() || pathKey}</span>
-            </button>
-            {onDeleteEntry && (
-              <button
-                type="button"
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  const name = pathKey.split('/').pop() || pathKey;
-                  if (await confirmDialog(`Delete folder "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) {
-                    onDeleteEntry(pathKey);
-                  }
-                }}
-                className="p-1.5 rounded-md text-text-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-error/20 hover:text-error transition-opacity shrink-0"
-                title={`Delete folder "${pathKey}"`}
-                aria-label={`Delete folder ${pathKey.split('/').pop() || pathKey}`}
-              >
-                <Trash2 size={14} />
-              </button>
+      <li role="none">
+        {creating && (
+          <div className="flex items-center gap-1.5 py-1 pe-2" style={{ paddingInlineStart: indent + 20 }}>
+            {creatingType === 'folder' ? (
+              <Folder size={16} className="shrink-0 text-primary" />
+            ) : (
+              <FileCode size={16} className="shrink-0 text-muted-foreground" />
             )}
+            <Input
+              ref={createInputRef}
+              type="text"
+              value={creatingName}
+              onChange={(e) => setCreatingName(e.target.value)}
+              onKeyDown={handleCreateKeyDown}
+              placeholder={creatingType === 'folder' ? 'Folder name' : 'File name'}
+              className="flex-1 min-w-0"
+              aria-label={creatingType === 'folder' ? 'Folder name' : 'File name'}
+            />
           </div>
         )}
-        {creatingTargetDir === pathKey && creatingType && (
-          <>
-            <div className="flex items-center gap-2 rounded min-w-0 w-full py-1" style={{ paddingLeft: (depth + 1) * 12 + 8 }}>
-              <span className="w-[14px] shrink-0" />
-              {creatingType === 'folder' ? (
-                <Folder size={14} className="shrink-0 text-accent" />
-              ) : (
-                <FileCode size={14} className="shrink-0 text-text-secondary" />
-              )}
-              <Input
-                ref={createInputRef}
-                type="text"
-                value={creatingName}
-                onChange={(e) => setCreatingName(e.target.value)}
-                onKeyDown={handleCreateKeyDown}
-                placeholder={creatingType === 'folder' ? 'Folder name' : 'File name'} className="flex-1 min-w-0"
-                aria-label={creatingType === 'folder' ? 'Folder name' : 'File name'}
-              />
-            </div>
-            {createError && (
-              <p className="text-error text-xs pl-[14px]" style={{ paddingLeft: (depth + 1) * 12 + 40 }}>
-                {createError}
-              </p>
-            )}
-          </>
+        {creating && createError && (
+          <p className="text-error text-xs" style={{ paddingInlineStart: indent + 42 }}>{createError}</p>
         )}
-        {isOpen && (loading && !listing ? (
-          <div className="flex items-center gap-2 py-1 rounded" style={{ paddingLeft: (depth + 1) * 12 + 8 }}>
-            <Loader2 size={14} className="animate-spin shrink-0 text-text-secondary" />
-            <span className="text-text-secondary text-xs">Loading…</span>
+        {loading && (
+          <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground" style={{ paddingInlineStart: indent }}>
+            <Loader2 size={14} className="animate-spin shrink-0" /> Loading…
           </div>
-        ) : sortedEntries.map((parsed) => {
-          const name = parsed.name;
-          const isDir = parsed.isDir;
-          const fullPath = buildPath(pathKey, name);
-          if (isDir) {
-            return (
-              <Fragment key={`${pathKey}-${name}`}>{renderTree(fullPath, depth + 1)}</Fragment>
-            );
-          }
-          return (
-            <div
-              key={`${pathKey}-${name}`}
-              data-tree-row
-              data-drop-dir={pathKey}
-              className={`group flex items-center gap-0 rounded-md min-w-0 w-full ${fullPath === activeFilePath ? 'bg-accent/15' : ''}`}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path: fullPath, isDir: false });
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => onOpenFile?.(fullPath)}
-                className={`flex-1 min-w-0 text-left rounded-md truncate flex items-center gap-1.5 text-[13px] ${fullPath === activeFilePath ? 'text-accent font-medium' : 'text-text-primary hover:bg-bg-tertiary/60'}`}
-                aria-current={fullPath === activeFilePath ? 'true' : undefined}
-                style={{ paddingLeft: (pathKey === '.' ? depth + 1 : depth + 1) * 12 + 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 }}
-                title={fullPath}
-              >
-                <span className="w-[14px] shrink-0" />
-                <FileCode size={14} className="shrink-0 text-text-secondary" />
-                <span className="truncate">{name}</span>
-              </button>
-              {onDeleteEntry && (
-                <button
-                  type="button"
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    if (await confirmDialog(`Delete file "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) {
-                      onDeleteEntry(fullPath);
-                    }
-                  }}
-                  className="p-1.5 rounded-md text-text-secondary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-error/20 hover:text-error transition-opacity shrink-0"
-                  title={`Delete file "${name}"`}
-                  aria-label={`Delete file ${name}`}
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </div>
-          );
-        }) )}
-      </>
+        )}
+      </li>
     );
-  }
+  };
+
+  const renderDelete = (path: string, isDir: boolean) => {
+    if (!onDeleteEntry) return null;
+    const kind = isDir ? 'folder' : 'file';
+    const name = path.split('/').pop() || path;
+    return (
+      <button
+        type="button"
+        onClick={async () => {
+          if (await confirmDialog(`Delete ${kind} "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) onDeleteEntry(path);
+        }}
+        className="p-0.5 rounded text-text-secondary hover:bg-error/20 hover:text-error cursor-pointer"
+        title={`Delete ${kind} "${name}"`}
+        aria-label={`Delete ${kind} ${name}`}
+      >
+        <Trash2 size={14} />
+      </button>
+    );
+  };
 
   return (
     <div className="w-full h-full bg-bg-secondary/30 border-r border-border/20 flex flex-col min-w-0">
@@ -652,10 +551,10 @@ export function Sidebar({
                       : 'bg-transparent border-transparent text-text-secondary hover:bg-bg-tertiary/20 hover:text-text-primary'
                   }`}
                 >
-                  <span className={`text-[11px] font-bold ${isSelected ? 'text-accent' : 'text-text-primary'}`}>
+                  <span className={`text-[12px] font-bold ${isSelected ? 'text-accent' : 'text-text-primary'}`}>
                     {item.title}
                   </span>
-                  <span className="text-[10px] text-text-secondary truncate w-full leading-normal">
+                  <span className="text-[12px] text-text-secondary truncate w-full leading-normal">
                     {item.desc}
                   </span>
                 </button>
@@ -690,7 +589,7 @@ export function Sidebar({
                   <RefreshCw size={12} className={rootLoading ? 'animate-spin' : ''} />
                 </button>
               </Tooltip>
-              <span className="text-[11px] text-text-muted font-mono truncate flex-1 min-w-0" title={pathDisplay}>{pathDisplay}</span>
+              <span className="text-[12px] text-text-muted font-mono truncate flex-1 min-w-0" title={pathDisplay}>{pathDisplay}</span>
             </div>
           )}
           {canCreate && (
@@ -760,7 +659,7 @@ export function Sidebar({
             </div>
           )}
           {connectionError && (
-            <div className="mx-3 mt-1 mb-3 px-3 py-2 rounded-lg bg-error/8 border border-error/20 text-error text-[11px] leading-relaxed">
+            <div className="mx-3 mt-1 mb-3 px-3 py-2 rounded-lg bg-error/8 border border-error/20 text-error text-[12px] leading-relaxed">
               <p className="font-semibold">Connection problem</p>
               <p className="truncate mt-0.5" title={connectionError}>{connectionError}</p>
               <button type="button" onClick={onDismissError} className="mt-1.5 font-semibold underline text-error hover:text-error/80 cursor-pointer">Dismiss</button>
@@ -782,8 +681,8 @@ export function Sidebar({
                     { port: '8080', label: 'Alt HTTP' },
                   ].map(({ port, label }) => (
                     <div key={port} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-bg-primary/30 border border-border/15">
-                      <span className="text-[10px] font-mono text-text-primary font-bold">{port}</span>
-                      <span className="text-[10px] text-text-muted">{label}</span>
+                      <span className="text-[12px] font-mono text-text-primary font-bold">{port}</span>
+                      <span className="text-[12px] text-text-muted">{label}</span>
                     </div>
                   ))}
                 </div>
@@ -799,7 +698,7 @@ export function Sidebar({
                     'nmap -p 22 192.168.1.0/24',
                     'nmap -p 80 --open -T4 10.0.0.0/24',
                   ].map((cmd) => (
-                    <div key={cmd} className="px-2.5 py-1.5 rounded-lg bg-bg-primary/30 border border-border/15 font-mono text-[9.5px] text-text-secondary break-all">{cmd}</div>
+                    <div key={cmd} className="px-2.5 py-1.5 rounded-lg bg-bg-primary/30 border border-border/15 font-mono text-[10px] text-text-secondary break-all">{cmd}</div>
                   ))}
                 </div>
               </div>
@@ -858,7 +757,7 @@ export function Sidebar({
                 }}
               >
             {dropDir !== null && (
-              <div className="sticky top-0 z-10 mb-1 px-2 py-1 rounded-md bg-accent text-white text-[11px] font-sans font-semibold pointer-events-none truncate">
+              <div className="sticky top-0 z-10 mb-1 px-2 py-1 rounded-md bg-accent text-white text-[12px] font-sans font-semibold pointer-events-none truncate">
                 Drop to upload to {dropDir === '.' ? 'the project folder' : dropDir}
               </div>
             )}
@@ -871,7 +770,28 @@ export function Sidebar({
                     Empty folder. Use New File / New Folder in the toolbar, or refresh.
                   </div>
                 )}
-                {renderTree('.', 0)}
+                <FileTree
+                  nodes={buildFileNodes((p) => treeListings[p], openFolders, showDotfiles)}
+                  open={openFolders}
+                  onToggle={(p) => onToggleFolder?.(p)}
+                  selected={activeFilePath ?? undefined}
+                  onSelect={(p) => onOpenFile?.(p)}
+                  rowProps={(path, isDir) => {
+                    const dir = isDir ? path : path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
+                    return {
+                      'data-tree-row': true,
+                      'data-drop-dir': dir,
+                      className: isDir && dropDir === path ? 'bg-accent/15 ring-1 ring-inset ring-accent/50' : undefined,
+                      onContextMenu: (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path, isDir });
+                      },
+                    };
+                  }}
+                  renderActions={onDeleteEntry && renderDelete}
+                  renderUnder={renderUnder}
+                />
               </>
             )}
           </div>
@@ -899,12 +819,12 @@ export function Sidebar({
             {currentServer.projectLock && (
               <div className="mx-1 mb-3 rounded-lg border border-border/25 bg-bg-secondary/30 px-3 py-2">
                 <p className="text-xs font-semibold text-text-primary truncate">{currentServer.projectLock.projectName}</p>
-                <p className="mt-0.5 font-mono text-[10px] text-text-secondary break-all" title={projectDir}>{projectDir}</p>
+                <p className="mt-0.5 font-mono text-[12px] text-text-secondary break-all" title={projectDir}>{projectDir}</p>
               </div>
             )}
             <div className="flex items-center justify-between px-1 pb-2">
               <span className="text-xs font-semibold text-text-secondary">{projectDir ? 'Project containers' : `Containers on ${currentServer.name}`}</span>
-              <span className="text-[11px] text-text-muted">{containers.length}</span>
+              <span className="text-[12px] text-text-muted">{containers.length}</span>
             </div>
             {containers.length === 0 ? (
               <p className="px-1 py-3 text-xs text-text-muted">No containers found.</p>

@@ -37,7 +37,7 @@ export function ServerAlreadyConnectedToast({
               <CheckCircle2 size={13} className="text-success shrink-0" />
               <span className="truncate">{serverName}</span>
             </div>
-            <p className="text-[11px] text-text-muted truncate mt-0.5">
+            <p className="text-[12px] text-text-muted truncate mt-0.5">
               Server is already connected. Switched to active tab.
             </p>
           </div>

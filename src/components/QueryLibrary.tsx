@@ -138,8 +138,8 @@ export function QueryLibrary({ scope, currentQuery, onLoad }: { scope: string; c
                   >
                     {h.ok ? <CheckCircle2 size={12} className="text-success shrink-0 mt-0.5" /> : <XCircle size={12} className="text-error shrink-0 mt-0.5" />}
                     <span className="min-w-0 flex-1">
-                      <span className="block font-mono text-[11px] text-text-primary line-clamp-2 break-all">{h.query}</span>
-                      <span className="block text-[10px] text-text-muted mt-0.5">
+                      <span className="block font-mono text-[12px] text-text-primary line-clamp-2 break-all">{h.query}</span>
+                      <span className="block text-[12px] text-text-muted mt-0.5">
                         {timeAgo(h.at)}
                         {h.ok && h.rows != null && ` · ${h.rows} row${h.rows === 1 ? '' : 's'}`}
                         {h.ms != null && ` · ${h.ms} ms`}
@@ -189,7 +189,7 @@ export function QueryLibrary({ scope, currentQuery, onLoad }: { scope: string; c
                       title="Put this query in the editor"
                     >
                       <span className="block text-xs font-semibold text-text-primary truncate">{s.name}</span>
-                      <span className="block font-mono text-[10px] text-text-muted truncate mt-0.5">{s.query}</span>
+                      <span className="block font-mono text-[12px] text-text-muted truncate mt-0.5">{s.query}</span>
                     </button>
                     <button
                       type="button"

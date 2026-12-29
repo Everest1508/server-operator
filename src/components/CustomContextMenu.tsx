@@ -250,7 +250,7 @@ export function CustomContextMenu() {
                 <Undo2 size={13} className="text-text-muted" />
                 Undo
               </span>
-              <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}Z</kbd>
+              <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}Z</kbd>
             </button>
             <button
               type="button"
@@ -261,7 +261,7 @@ export function CustomContextMenu() {
                 <Redo2 size={13} className="text-text-muted" />
                 Redo
               </span>
-              <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}Y</kbd>
+              <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}Y</kbd>
             </button>
             <div className="h-px bg-border/20 my-1" />
             <button
@@ -273,7 +273,7 @@ export function CustomContextMenu() {
                 <Scissors size={13} className="text-text-muted" />
                 Cut
               </span>
-              <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}X</kbd>
+              <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}X</kbd>
             </button>
           </>
         )}
@@ -287,7 +287,7 @@ export function CustomContextMenu() {
             <Copy size={13} className="text-text-muted" />
             Copy
           </span>
-          <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}C</kbd>
+          <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}C</kbd>
         </button>
 
         {menuState.isEditable && (
@@ -300,7 +300,7 @@ export function CustomContextMenu() {
               <Clipboard size={13} className="text-text-muted" />
               Paste
             </span>
-            <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}V</kbd>
+            <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}V</kbd>
           </button>
         )}
 
@@ -313,7 +313,7 @@ export function CustomContextMenu() {
             <CheckSquare size={13} className="text-text-muted" />
             Select All
           </span>
-          <kbd className="text-[10px] font-mono text-text-muted">{cmdKey}A</kbd>
+          <kbd className="text-[12px] font-mono text-text-muted">{cmdKey}A</kbd>
         </button>
 
         {menuState.linkUrl && (

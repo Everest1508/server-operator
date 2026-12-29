@@ -262,6 +262,8 @@ export interface ServerOperatorAPI {
     token: string;
     user: { id: string; email: string | null; displayName: string; isGuest: boolean };
   }>;
+  crmLoginCancel?: () => Promise<void>;
+  crmLoginReopen?: () => Promise<void>;
   // Updates
   checkForUpdates?: () => Promise<{ ok: boolean }>;
   installUpdate?: () => Promise<{ ok: boolean; error?: string }>;

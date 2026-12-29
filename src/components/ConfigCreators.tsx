@@ -506,7 +506,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
         ))}
       </div>
       <div className="flex items-center gap-1.5 border-b border-border/30 bg-bg-primary px-4 py-2 shrink-0">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted mr-1.5">Mode:</span>
+        <span className="text-[12px] font-bold uppercase tracking-wider text-text-muted mr-1.5">Mode:</span>
         <button
           type="button"
           onClick={() => setMode('form')}

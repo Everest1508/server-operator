@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.20.0 "Clear Deck" - 2026-12-29
+
+### Sign-in
+- The sign-in screen has a new look, says what guests can and cannot use, and can be dragged like any other window.
+- While Serop waits for your browser you can cancel or open the sign-in page again, instead of waiting up to 5 minutes.
+- If the CRM cannot be reached, Serop tells you before opening the browser.
+
+### Docker
+- Containers are now a compact list with search, status filters and running containers first, so many more fit on screen.
+- Select several containers to start, restart or stop them together.
+
+### Files
+- The file tree shows icons by file type, open folders look open, long names get more room and arrow keys move through it.
+- New File and New Folder at the top of a project in the Projects panel now show the name box.
+
+### Easier to use
+- The bottom panel starts closed as a slim bar, remembers whether you left it open, and stays out of screens that do not use it.
+- Small text is larger, and grey text in the Default and Light themes is easier to read.
+- The side bar groups its icons and fits small windows, and Disconnect no longer looks like signing out.
+- Teams opens again. It was sending you to Servers.
+- The deploy terminal no longer shows a line of setup code when it opens, and your own shell prompt hooks keep working.
+- The "Deploying" label now also appears for commands started from Serop buttons.
+- General notes no longer suggests storing server passwords, because notes are saved as plain text.
+
 ## 2.19.0 "Branch Out" - 2026-12-23
 
 ### Branches

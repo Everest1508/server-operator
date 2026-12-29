@@ -129,7 +129,7 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
             <button type="button" className="p-1 rounded hover:bg-bg-primary/60" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}><ChevronRight size={14} /></button>
           </div>
           <div className="grid grid-cols-7 gap-0.5 text-center">
-            {DAYS.map((d, i) => <span key={i} className="text-[10px] text-text-secondary py-1">{d}</span>)}
+            {DAYS.map((d, i) => <span key={i} className="text-[12px] text-text-secondary py-1">{d}</span>)}
             {cells.map((c) => {
               const inMonth = c.getMonth() === view.getMonth();
               const isSel = same(c, sel);
@@ -138,7 +138,7 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
                   key={c.getTime()}
                   type="button"
                   onClick={() => pickDay(c)}
-                  className={`h-7 rounded-md text-[11px] transition-colors ${
+                  className={`h-7 rounded-md text-[12px] transition-colors ${
                     isSel ? 'bg-accent text-white font-semibold'
                       : same(c, today) ? 'border border-accent/60 text-text-primary'
                       : inMonth ? 'text-text-primary hover:bg-bg-primary/60' : 'text-text-secondary/40 hover:bg-bg-primary/40'
@@ -155,8 +155,8 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
             <span className="text-text-secondary">:</span>
             <TimeField value={base.getMinutes()} min={0} max={59} onCommit={(m) => setTime(h12, m, pm)} />
             <div className="flex rounded-md overflow-hidden border border-border/30">
-              <button type="button" className={`px-2 h-7 text-[11px] ${!pm ? 'bg-accent text-white' : 'text-text-secondary hover:bg-bg-primary/60'}`} onClick={() => setTime(h12, base.getMinutes(), false)}>AM</button>
-              <button type="button" className={`px-2 h-7 text-[11px] ${pm ? 'bg-accent text-white' : 'text-text-secondary hover:bg-bg-primary/60'}`} onClick={() => setTime(h12, base.getMinutes(), true)}>PM</button>
+              <button type="button" className={`px-2 h-7 text-[12px] ${!pm ? 'bg-accent text-white' : 'text-text-secondary hover:bg-bg-primary/60'}`} onClick={() => setTime(h12, base.getMinutes(), false)}>AM</button>
+              <button type="button" className={`px-2 h-7 text-[12px] ${pm ? 'bg-accent text-white' : 'text-text-secondary hover:bg-bg-primary/60'}`} onClick={() => setTime(h12, base.getMinutes(), true)}>PM</button>
             </div>
           </div>
           <div className="mt-2 flex justify-between">

@@ -9,8 +9,8 @@
   --color-bg-activity: rgba(51, 51, 51, 0.50);
   --color-border: rgba(60, 60, 60, 0.50);
   --color-text-primary: #cccccc;
-  --color-text-secondary: #858585;
-  --color-text-muted: #6e7681;
+  --color-text-secondary: #b0b3b8;
+  --color-text-muted: #9a9fa6;
   --color-accent: #0078d4;
   --color-accent-hover: #3794ff;
   --color-success: #4ec9b0;
@@ -61,7 +61,7 @@
   --color-border: rgba(30, 41, 59, 0.14);
   --color-text-primary: #1f2328;
   --color-text-secondary: #57606a;
-  --color-text-muted: #8b949e;
+  --color-text-muted: #626b75;
   --color-accent: #0a66d4;
   --color-accent-hover: #0954ad;
   --color-success: #1a7f37;
@@ -263,6 +263,17 @@ input[type="number"] {
   opacity: 1;
   visibility: visible;
 }
+
+/* Native checkboxes follow the theme instead of glaring white */
+input[type='checkbox'] { accent-color: var(--color-accent); color-scheme: dark; }
+:root:is([data-app-theme='light'], [data-app-theme='paper']) input[type='checkbox'] { color-scheme: light; }
+
+/* Sign-in: the logo's rack lights */
+.serop-led { fill: #3794ff; transition: fill 0.2s ease-out; }
+[data-state='error'] > g > .serop-led { fill: #e5484d; }
+[data-state='waiting'] > g > .serop-led { animation: serop-led 1.5s infinite backwards; }
+@keyframes serop-led { 0%, 60%, 100% { opacity: 0.25; } 20%, 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { [data-state='waiting'] > g > .serop-led { animation: none; } }
 
 /* befui dialog/sheet motion */
 @theme {

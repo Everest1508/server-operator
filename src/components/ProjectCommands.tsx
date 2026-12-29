@@ -144,7 +144,7 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold flex items-center gap-2"><Terminal size={15} /> Commands <BranchLabel dir={currentServer.projectPath} /></h2>
-          <p className="text-[11px] text-text-secondary mt-0.5">
+          <p className="text-[12px] text-text-secondary mt-0.5">
             Shortcuts from <span className="font-mono">{SEROP_DIR}</span> in {currentServer.projectLock?.projectName ?? 'this project'}. Only a safe set can run here (inspection, git pull, docker compose with files in the project); the rest are locked.
           </p>
         </div>
@@ -152,7 +152,7 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="px-2.5 py-1.5 rounded-lg border border-border/30 text-[11px] inline-flex items-center gap-1.5 text-text-secondary hover:text-text-primary disabled:opacity-50"
+          className="px-2.5 py-1.5 rounded-lg border border-border/30 text-[12px] inline-flex items-center gap-1.5 text-text-secondary hover:text-text-primary disabled:opacity-50"
         >
           <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
         </button>
@@ -164,21 +164,21 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
         )}
         {files.map((f) => (
           <section key={f.file} className="rounded-xl border border-border/20 bg-bg-secondary/25 p-3">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-text-secondary mb-2">{f.file}</h3>
+            <h3 className="text-[12px] font-bold uppercase tracking-wider text-text-secondary mb-2">{f.file}</h3>
             <ul className="space-y-1">
               {f.commands.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3 rounded-lg bg-bg-primary/30 px-3 py-2">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-text-primary truncate">{c.name}</p>
-                    <p className="font-mono text-[10px] text-text-secondary truncate" title={c.command}>{c.command}</p>
-                    {c.blocked && <p className="text-[10px] text-warning truncate" title={c.blocked}>Locked: {c.blocked}</p>}
+                    <p className="font-mono text-[12px] text-text-secondary truncate" title={c.command}>{c.command}</p>
+                    {c.blocked && <p className="text-[12px] text-warning truncate" title={c.blocked}>Locked: {c.blocked}</p>}
                   </div>
                   <button
                     type="button"
                     disabled={running || !!c.blocked}
                     title={c.blocked ? `Not allowed: ${c.blocked}` : undefined}
                     onClick={() => void runCommand(c)}
-                    className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-[10px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
+                    className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-[12px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
                   >
                     {c.blocked ? <Lock size={11} /> : <Play size={11} />} {c.blocked ? 'Locked' : 'Run'}
                   </button>
@@ -190,16 +190,16 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
       </div>
       <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/20 bg-bg-primary/40">
         <div className="flex items-center justify-between px-3 py-2 border-b border-border/20">
-          <span className="text-[11px] font-semibold text-text-secondary">
+          <span className="text-[12px] font-semibold text-text-secondary">
             {run ? `${run.name} — ${run.status}` : 'Output'}
           </span>
           {running && (
-            <button type="button" onClick={stop} className="px-2 py-1 rounded-lg text-[10px] font-semibold text-error inline-flex items-center gap-1 hover:bg-error/10">
+            <button type="button" onClick={stop} className="px-2 py-1 rounded-lg text-[12px] font-semibold text-error inline-flex items-center gap-1 hover:bg-error/10">
               <Square size={10} /> Stop
             </button>
           )}
         </div>
-        <pre ref={outputRef} className="flex-1 min-h-0 overflow-auto p-3 font-mono text-[11px] text-text-primary whitespace-pre-wrap break-words">
+        <pre ref={outputRef} className="flex-1 min-h-0 overflow-auto p-3 font-mono text-[12px] text-text-primary whitespace-pre-wrap break-words">
           {run ? run.output || (running ? 'Starting…' : '') : 'Run a command to see its output here.'}
         </pre>
       </div>

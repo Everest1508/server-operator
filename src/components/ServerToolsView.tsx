@@ -545,7 +545,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                 </Button>
               </div>
               {cronAddError && <p className="text-xs text-error font-mono">{cronAddError}</p>}
-              <p className="text-[11px] text-text-muted leading-relaxed font-sans select-none">
+              <p className="text-[12px] text-text-muted leading-relaxed font-sans select-none">
                 Syntax helper: minute (0–59) hour (0–23) day (1–31) month (1–12) weekday (0–7). For instance, <code className="text-text-primary bg-bg-tertiary px-1 rounded font-mono">0 2 * * *</code> re-runs daily at 02:00.
               </p>
             </div>
@@ -683,7 +683,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                     placeholder="ops@organization.com"
                   />
                 </div>
-                <p className="text-[11px] text-text-muted leading-relaxed select-none">
+                <p className="text-[12px] text-text-muted leading-relaxed select-none">
                   Runs standard non-interactive standalone challenge. Please verify port <code className="text-text-primary">80</code> is temporarily freed (shut down Nginx if listening) prior to initiating standalone handshake.
                 </p>
                 <Button className="justify-center shrink-0"
@@ -739,7 +739,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                 <li key={c.name} className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 text-xs backdrop-blur-xs flex flex-col justify-between">
                   <div className="space-y-1">
                     <p className="font-bold text-text-primary truncate" title={c.name}>{c.name}</p>
-                    <p className="text-text-secondary truncate font-mono text-[11px]" title={c.domains.join(', ')}>Domains: {c.domains.join(', ') || '—'}</p>
+                    <p className="text-text-secondary truncate font-mono text-[12px]" title={c.domains.join(', ')}>Domains: {c.domains.join(', ') || '—'}</p>
                     <p className={`font-semibold ${c.valid ? 'text-success' : 'text-error'}`}>
                       Expiry: {c.expiryStr} {c.valid && c.daysLeft != null ? `(${c.daysLeft} days remaining)` : ''}
                     </p>

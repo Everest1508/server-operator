@@ -106,7 +106,7 @@ export function NotificationCenter() {
           {ICONS[toast.kind]}
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-semibold text-text-primary">{toast.title}</span>
-            {toast.message && <span className="block text-[11px] text-text-secondary mt-0.5 whitespace-pre-line break-words line-clamp-5">{toast.message}</span>}
+            {toast.message && <span className="block text-[12px] text-text-secondary mt-0.5 whitespace-pre-line break-words line-clamp-5">{toast.message}</span>}
           </span>
         </div>
       , document.body)}
@@ -116,7 +116,7 @@ export function NotificationCenter() {
             <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-border/30">
               <span className="text-xs font-semibold text-text-primary">Notifications</span>
               {items.length > 0 && (
-                <button type="button" onClick={() => clearNotifications()} className="text-[11px] text-text-muted hover:text-text-primary cursor-pointer">
+                <button type="button" onClick={() => clearNotifications()} className="text-[12px] text-text-muted hover:text-text-primary cursor-pointer">
                   Clear all
                 </button>
               )}
@@ -139,9 +139,9 @@ export function NotificationCenter() {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-text-primary truncate">{n.title}</span>
-                          <span className="text-[10px] text-text-muted shrink-0">{timeAgo(n.at)}</span>
+                          <span className="text-[12px] text-text-muted shrink-0">{timeAgo(n.at)}</span>
                         </span>
-                        {n.message && <span className="block text-[11px] text-text-secondary mt-0.5 line-clamp-3 whitespace-pre-line break-words">{n.message}</span>}
+                        {n.message && <span className="block text-[12px] text-text-secondary mt-0.5 line-clamp-3 whitespace-pre-line break-words">{n.message}</span>}
                       </span>
                     </button>
                   </li>

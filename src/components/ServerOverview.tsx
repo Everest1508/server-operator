@@ -158,7 +158,7 @@ export function ServerOverview({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5">
               <h1 className="text-lg font-semibold text-text-primary truncate">{currentServer.name}</h1>
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-bg-tertiary text-text-secondary shrink-0">{kind}</span>
+              <span className="text-[12px] font-medium px-2 py-0.5 rounded-full bg-bg-tertiary text-text-secondary shrink-0">{kind}</span>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
               <code className="text-xs text-text-secondary font-mono truncate select-text" title={address}>{address}</code>

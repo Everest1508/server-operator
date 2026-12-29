@@ -63,14 +63,14 @@ export function ScheduleToast() {
         {icon}
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-text-primary">{title}</p>
-          <p className="text-[11px] text-text-secondary mt-0.5 truncate" title={live.name}>{live.name}</p>
+          <p className="text-[12px] text-text-secondary mt-0.5 truncate" title={live.name}>{live.name}</p>
         </div>
         <button type="button" onClick={() => dismissLiveSchedule(live.rowId)} className="text-text-muted hover:text-text-primary cursor-pointer" aria-label="Dismiss">
           <X size={13} />
         </button>
       </div>
       {live.phase !== 'countdown' && (
-        <pre ref={outRef} className="mt-2.5 max-h-44 overflow-auto rounded-lg bg-black/40 px-2.5 py-2 text-[11px] leading-snug font-mono text-text-secondary whitespace-pre-wrap break-words">
+        <pre ref={outRef} className="mt-2.5 max-h-44 overflow-auto rounded-lg bg-black/40 px-2.5 py-2 text-[12px] leading-snug font-mono text-text-secondary whitespace-pre-wrap break-words">
           {live.output || (live.phase === 'running' ? 'Waiting for output…' : '(no output)')}
         </pre>
       )}

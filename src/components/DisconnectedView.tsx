@@ -118,7 +118,7 @@ export function DisconnectedView({ view, servers, connectingTo, onSelectServer, 
         {/* Connect */}
         <div className="rounded-2xl border border-border/30 bg-bg-secondary/35 p-5 w-full">
           <h2 className="text-sm font-bold text-text-primary">Connect to a server</h2>
-          <p className="text-[11px] text-text-secondary mt-0.5">{c.needs}</p>
+          <p className="text-[12px] text-text-secondary mt-0.5">{c.needs}</p>
 
           {servers.length === 0 ? (
             <div className="mt-5 flex flex-col items-center text-center py-6">
@@ -149,11 +149,11 @@ export function DisconnectedView({ view, servers, connectingTo, onSelectServer, 
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-xs font-semibold text-text-primary truncate">{s.name}</span>
-                          <span className="block text-[11px] text-text-muted font-mono truncate">
+                          <span className="block text-[12px] text-text-muted font-mono truncate">
                             {local ? 'This computer' : `${s.username}@${s.host}`}
                           </span>
                         </span>
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-accent shrink-0">
+                        <span className="flex items-center gap-1 text-[12px] font-semibold text-accent shrink-0">
                           {busy ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />}
                           {busy ? 'Connecting…' : local ? 'Open' : 'Connect'}
                         </span>
@@ -165,7 +165,7 @@ export function DisconnectedView({ view, servers, connectingTo, onSelectServer, 
               <button
                 type="button"
                 onClick={onManageServers}
-                className="mt-4 text-[11px] font-semibold text-text-secondary hover:text-accent cursor-pointer"
+                className="mt-4 text-[12px] font-semibold text-text-secondary hover:text-accent cursor-pointer"
               >
                 Add or edit servers →
               </button>

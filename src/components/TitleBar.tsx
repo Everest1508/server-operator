@@ -356,7 +356,7 @@ export function TitleBar({
                             {item.label}
                             {item.external && <ExternalLink className="h-3 w-3 opacity-70" />}
                           </span>
-                          {item.shortcut && <span className="text-[11px] text-text-muted">{item.shortcut}</span>}
+                          {item.shortcut && <span className="text-[12px] text-text-muted">{item.shortcut}</span>}
                         </button>
                       )
                     )}
@@ -389,7 +389,7 @@ export function TitleBar({
       <div className="flex items-center h-full" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         {currentServer?.production && (
           <span
-            className="mr-2 flex items-center gap-1 px-2 py-0.5 rounded-md bg-error/15 text-error text-[11px] font-semibold"
+            className="mr-2 flex items-center gap-1 px-2 py-0.5 rounded-md bg-error/15 text-error text-[12px] font-semibold"
             title={`${currentServer.name} is marked as production`}
           >
             <ShieldAlert size={12} />

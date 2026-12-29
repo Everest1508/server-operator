@@ -236,7 +236,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
         <div className="flex-1 overflow-y-auto px-2 pb-2">
           {grouped.map((g) => (
             <div key={g.k} className="mb-2">
-              <p className="text-[10px] uppercase tracking-wide text-text-muted px-2 pb-1">{KIND_LABEL[g.k]}</p>
+              <p className="text-[12px] uppercase tracking-wide text-text-muted px-2 pb-1">{KIND_LABEL[g.k]}</p>
               {g.items.map((s) => (
                 <label key={s.key} className="flex items-center gap-2 rounded-lg px-2 py-1 cursor-pointer hover:bg-bg-tertiary/50" title={s.name}>
                   <input type="checkbox" checked={!!live[s.key]} onChange={() => toggleSource(s)} className="accent-[var(--color-accent)]" />
@@ -246,8 +246,8 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
               ))}
             </div>
           ))}
-          {!grouped.length && !loadingSources && <p className="text-[11px] text-text-muted px-2 py-2">No sources yet.</p>}
-          {error && <p className="text-[11px] text-warning px-2 py-2 break-words">{error}</p>}
+          {!grouped.length && !loadingSources && <p className="text-[12px] text-text-muted px-2 py-2">No sources yet.</p>}
+          {error && <p className="text-[12px] text-warning px-2 py-2 break-words">{error}</p>}
         </div>
         <div className="p-3 border-t border-border/30 flex gap-2">
           <Input size="sm" placeholder="/path/to/app.log" value={customPath} onChange={(e) => setCustomPath(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustom()} className="font-mono" />
@@ -260,12 +260,12 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
         <div className="p-3 space-y-2 border-b border-border/30">
           <div className="flex items-center gap-2 flex-wrap">
             <Input size="sm" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
-            <button type="button" onClick={() => setRegex((r) => !r)} title="Treat the search as a regular expression" className={`text-[11px] font-mono px-2 py-1 rounded-lg ${regex ? 'bg-accent/20 text-accent' : 'text-text-muted hover:text-text-primary'}`}>.*</button>
+            <button type="button" onClick={() => setRegex((r) => !r)} title="Treat the search as a regular expression" className={`text-[12px] font-mono px-2 py-1 rounded-lg ${regex ? 'bg-accent/20 text-accent' : 'text-text-muted hover:text-text-primary'}`}>.*</button>
             <Input size="sm" placeholder="Hide lines matching (regex)" value={exclude} onChange={(e) => setExclude(e.target.value)} className="w-52" />
-            {badRegex && <span className="text-[11px] text-error">Invalid regex</span>}
+            {badRegex && <span className="text-[12px] text-error">Invalid regex</span>}
             <div className="flex gap-1 ml-1">
               {LEVELS.map((l) => (
-                <button key={l.id} type="button" onClick={() => setLevels((v) => ({ ...v, [l.id]: !v[l.id] }))} className={`text-[11px] px-2 py-1 rounded-lg font-medium ${levels[l.id] ? l.on : 'text-text-muted line-through'}`}>
+                <button key={l.id} type="button" onClick={() => setLevels((v) => ({ ...v, [l.id]: !v[l.id] }))} className={`text-[12px] px-2 py-1 rounded-lg font-medium ${levels[l.id] ? l.on : 'text-text-muted line-through'}`}>
                   {l.label}{l.id === 'error' && counts.error > 0 ? ` ${counts.error}` : l.id === 'warn' && counts.warn > 0 ? ` ${counts.warn}` : ''}
                 </button>
               ))}
@@ -278,7 +278,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           </div>
           <div className="flex items-center gap-2 flex-wrap min-h-[22px]">
             {trace && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] bg-accent/15 text-accent rounded-lg px-2 py-1">
+              <span className="inline-flex items-center gap-1.5 text-[12px] bg-accent/15 text-accent rounded-lg px-2 py-1">
                 <Crosshair size={11} /> Tracing <span className="font-mono">{trace.length > 28 ? `${trace.slice(0, 28)}…` : trace}</span> across all sources
                 <button type="button" onClick={() => setTrace('')}><X size={11} /></button>
               </span>
@@ -289,25 +289,25 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
                 type="button"
                 title="Show or hide this source"
                 onClick={() => setHidden((h) => { const x = new Set(h); if (x.has(n)) x.delete(n); else x.add(n); return x; })}
-                className={`inline-flex items-center gap-1.5 text-[11px] rounded-lg px-2 py-0.5 border border-border/30 ${hidden.has(n) ? 'opacity-40 line-through' : ''}`}
+                className={`inline-flex items-center gap-1.5 text-[12px] rounded-lg px-2 py-0.5 border border-border/30 ${hidden.has(n) ? 'opacity-40 line-through' : ''}`}
               >
                 <span className="size-2 rounded-full" style={{ background: color(n) }} />{n.replace(/^\/var\/log\//, '')}
               </button>
             ))}
-            {!trace && entries.length > 0 && <span className="text-[11px] text-text-muted ml-auto">Tip: click a highlighted ID or IP to follow it across every source.</span>}
+            {!trace && entries.length > 0 && <span className="text-[12px] text-text-muted ml-auto">Tip: click a highlighted ID or IP to follow it across every source.</span>}
           </div>
         </div>
 
         <div
           ref={listRef}
           onScroll={(e) => { const el = e.currentTarget; setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40); }}
-          className="flex-1 overflow-auto font-mono text-[11.5px] leading-[1.45] py-1"
+          className="flex-1 overflow-auto font-mono text-[12px] leading-[1.45] py-1"
         >
           {entries.length === 0 && (
             <EmptyState icon={ScrollText} title="Pick something to watch" message="Tick a container, service or log file on the left. Lines stream in here, colour-coded, and you can search and filter them live." />
           )}
           {entries.length > 0 && shown.length === 0 && <p className="p-4 text-xs text-text-muted font-sans">Nothing matches the filters.</p>}
-          {shownAll.length > SHOW && <p className="px-3 py-1 text-[11px] text-text-muted font-sans">Showing the latest {SHOW} of {shownAll.length} matching lines. Narrow the filters or export to see all.</p>}
+          {shownAll.length > SHOW && <p className="px-3 py-1 text-[12px] text-text-muted font-sans">Showing the latest {SHOW} of {shownAll.length} matching lines. Narrow the filters or export to see all.</p>}
           {shown.map((e) => {
             const open = openIds.has(e.id);
             return (
@@ -328,7 +328,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           })}
         </div>
         {!follow && entries.length > 0 && (
-          <button type="button" onClick={() => { setFollow(true); if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }} className="absolute bottom-4 right-6 text-[11px] bg-accent text-white rounded-full px-3 py-1 shadow">
+          <button type="button" onClick={() => { setFollow(true); if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }} className="absolute bottom-4 right-6 text-[12px] bg-accent text-white rounded-full px-3 py-1 shadow">
             Jump to latest
           </button>
         )}

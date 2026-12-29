@@ -39,23 +39,23 @@ export function AddServerModal({ onClose, onAdd }: AddServerModalProps) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">Display Name</label>
+            <label className="block text-[12px] font-semibold text-text-secondary mb-1.5">Display Name</label>
             <Input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Production API Server" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">Host address</label>
+            <label className="block text-[12px] font-semibold text-text-secondary mb-1.5">Host address</label>
             <Input type="text" value={host} onChange={(e) => setHost(e.target.value)} placeholder="e.g., 192.168.1.100 or ssh.example.com" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">Username</label>
+            <label className="block text-[12px] font-semibold text-text-secondary mb-1.5">Username</label>
             <Input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g., root, ubuntu, or deployer" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">SSH Private Key Path</label>
+            <label className="block text-[12px] font-semibold text-text-secondary mb-1.5">SSH Private Key Path</label>
             <Input type="text" value={privateKeyPath} onChange={(e) => setPrivateKeyPath(e.target.value)} placeholder="e.g., ~/.ssh/id_ed25519" />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">Remote CWD/Project Path (optional)</label>
+            <label className="block text-[12px] font-semibold text-text-secondary mb-1.5">Remote CWD/Project Path (optional)</label>
             <Input type="text" value={projectPath} onChange={(e) => setProjectPath(e.target.value)} placeholder="e.g., /var/www/my-app" />
           </div>
           <div className="flex justify-end gap-2 pt-2">

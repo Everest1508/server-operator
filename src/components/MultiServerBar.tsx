@@ -147,15 +147,15 @@ export function MultiServerBar({
                         <div className="min-w-0 flex-1 truncate">
                           <div className="flex items-center gap-1.5 font-medium text-text-primary group-hover:text-accent min-w-0">
                             <span className="truncate">{s.name}</span>
-                            {s.production && <span className="shrink-0 px-1 rounded bg-error/15 text-error text-[10px] font-semibold">Production</span>}
+                            {s.production && <span className="shrink-0 px-1 rounded bg-error/15 text-error text-[12px] font-semibold">Production</span>}
                           </div>
-                          <div className="text-[10px] text-text-muted font-mono truncate">
+                          <div className="text-[12px] text-text-muted font-mono truncate">
                             {s.host}
                           </div>
                         </div>
                       </div>
                       {isAlreadyOpen && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent/15 text-accent shrink-0 font-medium">
+                        <span className="text-[12px] px-1.5 py-0.5 rounded bg-accent/15 text-accent shrink-0 font-medium">
                           Active
                         </span>
                       )}

@@ -53,7 +53,7 @@ export function HostKeyPrompt() {
         {changed && current.previousFingerprint && (
           <div className="mb-2">
             <div className="text-xs font-medium text-text-secondary mb-1">Previously trusted</div>
-            <code className="block break-all rounded-lg bg-bg-primary px-3 py-2 text-[11px] text-text-secondary">
+            <code className="block break-all rounded-lg bg-bg-primary px-3 py-2 text-[12px] text-text-secondary">
               {current.previousFingerprint}
             </code>
           </div>
@@ -62,7 +62,7 @@ export function HostKeyPrompt() {
           <div className="text-xs font-medium text-text-secondary mb-1">
             {changed ? 'Now presented' : 'Fingerprint'}
           </div>
-          <code className="block break-all rounded-lg bg-bg-primary px-3 py-2 text-[11px] text-text-primary">
+          <code className="block break-all rounded-lg bg-bg-primary px-3 py-2 text-[12px] text-text-primary">
             {current.fingerprint}
           </code>
         </div>

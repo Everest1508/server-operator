@@ -148,11 +148,11 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
         <>
           <div className="flex flex-wrap items-center gap-2 select-none">
             {(['critical', 'warning', 'info'] as const).map((s) => (
-              <span key={s} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${SEVERITY_STYLE[s].chip}`}>
+              <span key={s} className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border ${SEVERITY_STYLE[s].chip}`}>
                 {counts[s]} {SEVERITY_STYLE[s].label.toLowerCase()}
               </span>
             ))}
-            <span className="text-[11px] text-text-muted ml-1">Last checked {new Date(scan.at).toLocaleString()}</span>
+            <span className="text-[12px] text-text-muted ml-1">Last checked {new Date(scan.at).toLocaleString()}</span>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -165,7 +165,7 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-semibold text-text-primary break-words">{f.title}</span>
-                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${st.chip}`}>{f.category}</span>
+                        <span className={`px-1.5 py-0.5 rounded-md text-[12px] font-semibold border ${st.chip}`}>{f.category}</span>
                       </div>
                       <p className="text-xs text-text-secondary mt-1.5 leading-relaxed whitespace-pre-wrap break-words select-text">{f.detail}</p>
                     </div>
@@ -173,7 +173,7 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
 
                   {f.fix && (
                     <div className="relative">
-                      <pre className="text-[11px] font-mono bg-bg-tertiary/60 border border-border/20 rounded-lg p-3 pr-10 whitespace-pre-wrap break-words text-text-secondary select-text">{f.fix}</pre>
+                      <pre className="text-[12px] font-mono bg-bg-tertiary/60 border border-border/20 rounded-lg p-3 pr-10 whitespace-pre-wrap break-words text-text-secondary select-text">{f.fix}</pre>
                       <button
                         type="button"
                         aria-label="Copy fix"
@@ -196,7 +196,7 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
                   )}
 
                   {fixMsg?.id === f.id && (
-                    <div role="status" className={`p-2.5 rounded-lg text-[11px] font-mono whitespace-pre-wrap select-text ${fixMsg.ok ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
+                    <div role="status" className={`p-2.5 rounded-lg text-[12px] font-mono whitespace-pre-wrap select-text ${fixMsg.ok ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
                       {fixMsg.text}
                     </div>
                   )}

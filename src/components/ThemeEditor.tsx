@@ -139,7 +139,7 @@ export function ThemeEditor({ initial, restoreChoice, onClose, onSaved }: Props)
       <div className="flex items-center justify-between px-4 py-3 border-b border-border/40">
         <div>
           <h3 className="text-sm font-bold text-text-primary">{initial ? 'Edit theme' : 'Create theme'}</h3>
-          <p className="text-[11px] text-text-secondary">Changes show live across the app.</p>
+          <p className="text-[12px] text-text-secondary">Changes show live across the app.</p>
         </div>
         <button onClick={close} title="Cancel" className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary">
           <X size={14} />
@@ -160,7 +160,7 @@ export function ThemeEditor({ initial, restoreChoice, onClose, onSaved }: Props)
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Short description (optional)"
           />
-          <div className="flex rounded-lg border border-border/40 overflow-hidden text-[11px] font-semibold">
+          <div className="flex rounded-lg border border-border/40 overflow-hidden text-[12px] font-semibold">
             {(['dark', 'light'] as const).map((b) => (
               <button
                 key={b}
@@ -190,13 +190,13 @@ export function ThemeEditor({ initial, restoreChoice, onClose, onSaved }: Props)
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-text-primary leading-tight">{label}</p>
-                      <p className="text-[10px] text-text-muted truncate">{hint}</p>
+                      <p className="text-[12px] text-text-muted truncate">{hint}</p>
                     </div>
                     <input
                       value={colors[key]}
                       onChange={(e) => setColors((c) => ({ ...c, [key]: e.target.value }))}
                       spellCheck={false}
-                      className={`w-[120px] px-2 py-1 rounded-md bg-bg-primary/50 border text-[11px] font-mono text-text-primary focus:outline-none ${
+                      className={`w-[120px] px-2 py-1 rounded-md bg-bg-primary/50 border text-[12px] font-mono text-text-primary focus:outline-none ${
                         valid ? 'border-border/40 focus:border-accent' : 'border-error'
                       }`}
                     />
@@ -209,7 +209,7 @@ export function ThemeEditor({ initial, restoreChoice, onClose, onSaved }: Props)
       </div>
 
       <div className="px-4 py-3 border-t border-border/40 space-y-2">
-        {error && <p className="text-[11px] text-error">{error}</p>}
+        {error && <p className="text-[12px] text-error">{error}</p>}
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm"
             onClick={() => setColors(startColors.current)}

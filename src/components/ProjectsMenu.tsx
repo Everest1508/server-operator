@@ -48,26 +48,26 @@ export function ProjectsMenu({ activeProjectId, onOpenProject }: ProjectsMenuPro
           onClick={() => setOpen((o) => !o)}
           aria-label="Projects"
           aria-expanded={open}
-          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors duration-150 ${
+          className={`w-10 h-[clamp(28px,4.7vh,36px)] flex items-center justify-center rounded-lg transition-colors duration-150 ${
             open || activeProjectId
               ? 'bg-accent/15 text-accent'
-              : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
+              : 'text-text-secondary hover:bg-bg-tertiary/60 hover:text-text-primary'
           }`}
         >
-          <FolderGit2 size={20} strokeWidth={1.8} />
+          <FolderGit2 size={19} strokeWidth={1.8} />
         </button>
       </Tooltip>
       {open && (
         <div className="absolute left-12 top-0 z-50 w-64 rounded-xl border border-border/30 bg-bg-secondary shadow-xl p-2">
-          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-text-secondary">Projects</p>
+          <p className="px-2 py-1 text-[12px] font-bold uppercase tracking-wider text-text-secondary">Projects</p>
           {!user || user.isGuest ? (
-            <p className="px-2 py-2 text-[11px] text-text-secondary">Sign in to your CRM account (Team view) to see your projects.</p>
+            <p className="px-2 py-2 text-[12px] text-text-secondary">Sign in to your CRM account (Team view) to see your projects.</p>
           ) : loading ? (
-            <p className="px-2 py-2 text-[11px] text-text-secondary">Loading…</p>
+            <p className="px-2 py-2 text-[12px] text-text-secondary">Loading…</p>
           ) : error ? (
-            <p className="px-2 py-2 text-[11px] text-error">{error}</p>
+            <p className="px-2 py-2 text-[12px] text-error">{error}</p>
           ) : projects.length === 0 ? (
-            <p className="px-2 py-2 text-[11px] text-text-secondary">No projects yet. Ask a team admin to give you access to one.</p>
+            <p className="px-2 py-2 text-[12px] text-text-secondary">No projects yet. Ask a team admin to give you access to one.</p>
           ) : (
             <ul className="max-h-72 overflow-y-auto">
               {projects.map((p) => (
@@ -80,7 +80,7 @@ export function ProjectsMenu({ activeProjectId, onOpenProject }: ProjectsMenuPro
                     }`}
                   >
                     <span className="block truncate">{p.name}</span>
-                    <span className="block truncate font-mono text-[10px] text-text-secondary" title={p.path}>{p.path}</span>
+                    <span className="block truncate font-mono text-[12px] text-text-secondary" title={p.path}>{p.path}</span>
                   </button>
                 </li>
               ))}

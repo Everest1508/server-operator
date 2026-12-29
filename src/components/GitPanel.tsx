@@ -24,7 +24,7 @@ function codeStyle(code: string) {
 
 function DiffView({ text }: { text: string }) {
   return (
-    <pre className="font-mono text-[11.5px] leading-[1.55] whitespace-pre select-text">
+    <pre className="font-mono text-[12px] leading-[1.55] whitespace-pre select-text">
       {text.split('\n').map((line, i) => {
         let cls = 'text-text-secondary';
         if (line.startsWith('+') && !line.startsWith('+++')) cls = 'text-success bg-success/8';
@@ -166,7 +166,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
               <GitBranch size={13} className="text-accent" />
               {status.branch !== 'HEAD' ? status.branch : status.commits?.[0] ? `no branch (${status.commits[0].hash})` : 'no commits yet'}
             </span>
-            <span className="text-[11px] text-text-secondary">
+            <span className="text-[12px] text-text-secondary">
               {status.upstream
                 ? [
                     status.upstream,
@@ -213,7 +213,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
         <div className="flex-1 flex min-h-0">
           {/* left: changes + commits */}
           <div className="w-80 max-w-[45%] shrink-0 border-r border-border/20 flex flex-col min-h-0 overflow-y-auto">
-            <p className="px-4 pt-3 pb-1.5 text-[11px] font-semibold text-text-secondary">
+            <p className="px-4 pt-3 pb-1.5 text-[12px] font-semibold text-text-secondary">
               Changes <span className="font-normal text-text-muted">{files.length}</span>
             </p>
             {files.length === 0 ? (
@@ -231,7 +231,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
                         className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 text-left cursor-pointer"
                         title={`${st.label}: ${f.path}`}
                       >
-                        <span className={`w-3 shrink-0 text-center font-mono text-[11px] font-bold ${st.className}`} aria-label={st.label}>{st.letter}</span>
+                        <span className={`w-3 shrink-0 text-center font-mono text-[12px] font-bold ${st.className}`} aria-label={st.label}>{st.letter}</span>
                         <span className="min-w-0 truncate text-xs text-text-primary font-mono">{f.path}</span>
                       </button>
                       <button
@@ -249,7 +249,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
                 })}
               </ul>
             )}
-            <p className="px-4 pt-3 pb-1.5 text-[11px] font-semibold text-text-secondary border-t border-border/20">Recent commits</p>
+            <p className="px-4 pt-3 pb-1.5 text-[12px] font-semibold text-text-secondary border-t border-border/20">Recent commits</p>
             <ul className="px-2 pb-3">
               {commits.map((c) => {
                 const isSel = selected?.kind === 'commit' && selected.hash === c.hash;
@@ -263,7 +263,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
                       <GitCommitHorizontal size={13} className="text-text-muted shrink-0 mt-0.5" />
                       <span className="min-w-0">
                         <span className="block text-xs text-text-primary truncate">{c.subject}</span>
-                        <span className="block text-[10px] text-text-muted"><span className="font-mono">{c.hash}</span> · {c.author} · {c.when}</span>
+                        <span className="block text-[12px] text-text-muted"><span className="font-mono">{c.hash}</span> · {c.author} · {c.when}</span>
                       </span>
                     </button>
                   </li>
@@ -276,7 +276,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
             {selected ? (
               <>
-                <div className="px-4 py-2 border-b border-border/20 text-[11px] text-text-secondary truncate shrink-0">
+                <div className="px-4 py-2 border-b border-border/20 text-[12px] text-text-secondary truncate shrink-0">
                   {selected.kind === 'file' ? `${codeStyle(selected.file.code).label}: ${selected.file.path}` : `Commit ${selected.hash}: ${selected.subject}`}
                 </div>
                 <div className="flex-1 min-h-0 overflow-auto py-2">
@@ -285,7 +285,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
                   ) : diff ? (
                     <>
                       <DiffView text={diff.text} />
-                      {diff.truncated && <p className="px-4 py-2 text-[11px] text-text-muted">The diff is very long, so only the first part is shown.</p>}
+                      {diff.truncated && <p className="px-4 py-2 text-[12px] text-text-muted">The diff is very long, so only the first part is shown.</p>}
                     </>
                   ) : null}
                 </div>

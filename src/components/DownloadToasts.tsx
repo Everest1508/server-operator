@@ -74,13 +74,13 @@ export function DownloadToasts() {
                 >
                   <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
                 </div>
-                <p className="mt-1.5 text-[11px] text-text-muted">
+                <p className="mt-1.5 text-[12px] text-text-muted">
                   {d.total ? `${percent}% · ${formatMB(d.done || 0)} of ${formatMB(d.total)}` : 'Starting…'}
                 </p>
               </>
             )}
-            {d.status === 'done' && <p className="mt-1 text-[11px] text-text-muted break-all">Saved to {d.savedTo}</p>}
-            {d.status === 'error' && <p className="mt-1 text-[11px] text-error break-words">{d.error}</p>}
+            {d.status === 'done' && <p className="mt-1 text-[12px] text-text-muted break-all">Saved to {d.savedTo}</p>}
+            {d.status === 'error' && <p className="mt-1 text-[12px] text-error break-words">{d.error}</p>}
           </div>
         );
       })}

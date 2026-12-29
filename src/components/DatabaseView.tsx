@@ -945,25 +945,25 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
               <h2 className="text-sm font-semibold text-text-primary">Database</h2>
               {status === 'connected' ? (
                 dbType === 'sqlite' ? (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
                     <Database size={11} /> SQLite file open
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
                     <Wifi size={11} /> Connected via local port {localPort}
                   </span>
                 )
               ) : status === 'connecting' ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-warning/10 text-warning border border-warning/20 px-2.5 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-warning/10 text-warning border border-warning/20 px-2.5 py-0.5 rounded-full">
                   <RefreshCw size={11} className="animate-spin" /> Connecting…
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-bg-tertiary border border-border/30 text-text-muted px-2.5 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-bg-tertiary border border-border/30 text-text-muted px-2.5 py-0.5 rounded-full">
                   <WifiOff size={11} /> Not connected
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-text-secondary mt-0.5">{currentServer.name}{currentServer.connectionType === 'local' ? '' : ` · ${currentServer.username}@${currentServer.host}`}</p>
+            <p className="text-[12px] text-text-secondary mt-0.5">{currentServer.name}{currentServer.connectionType === 'local' ? '' : ` · ${currentServer.username}@${currentServer.host}`}</p>
           </div>
         </div>
       </div>
@@ -988,15 +988,15 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                 </div>
 
                 {dockerDatabasesError ? (
-                  <div className="p-2.5 rounded-xl bg-error/10 border border-error/20 text-error text-[11px] leading-relaxed">
+                  <div className="p-2.5 rounded-xl bg-error/10 border border-error/20 text-error text-[12px] leading-relaxed">
                     {dockerDatabasesError}
                   </div>
                 ) : dockerDatabasesLoading && dockerDatabases.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[11px] text-text-muted text-center">
+                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[12px] text-text-muted text-center">
                     Looking for database containers…
                   </div>
                 ) : dockerDatabases.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[11px] text-text-muted text-center">
+                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[12px] text-text-muted text-center">
                     No database containers found. Start one, then rescan.
                   </div>
                 ) : (
@@ -1021,14 +1021,14 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-text-primary truncate">{target.name}</span>
-                            <span className="text-[11px]  font-semibold text-accent bg-accent/10 border border-accent/20 px-1.5 py-0.5 rounded-md">
+                            <span className="text-[12px]  font-semibold text-accent bg-accent/10 border border-accent/20 px-1.5 py-0.5 rounded-md">
                               {target.dbType}
                             </span>
                           </div>
-                          <div className="mt-1 text-[11px] font-mono text-text-muted truncate">
+                          <div className="mt-1 text-[12px] font-mono text-text-muted truncate">
                             {target.host}:{target.port} · {sourceLabel}
                           </div>
-                          <div className="mt-0.5 text-[11px] text-text-secondary truncate">
+                          <div className="mt-0.5 text-[12px] text-text-secondary truncate">
                             {target.image || 'unknown image'}
                           </div>
                         </button>
@@ -1153,7 +1153,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
             <div className="p-4 border-b border-border/20 flex flex-col gap-2 bg-bg-tertiary/20 select-text">
               <div className="flex justify-between items-center select-none">
                 <h3 className="text-xs font-semibold text-text-secondary">Connected</h3>
-                <span className="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold  bg-accent/15 text-accent border border-accent/20">
+                <span className="px-2.5 py-0.5 rounded-lg text-[12px] font-semibold  bg-accent/15 text-accent border border-accent/20">
                   {dbType}
                 </span>
               </div>
@@ -1249,7 +1249,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
               </span>
               <div className="flex items-center gap-2">
                 {cloudinaryBackups.length > 0 && (
-                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/20">
+                  <span className="text-[12px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/20">
                     {cloudinaryBackups.length}
                   </span>
                 )}
@@ -1267,11 +1267,11 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                 </Button>
 
                 {cloudinaryBackupsError && (
-                  <p className="text-[11px] text-error font-mono bg-error/10 p-2 rounded-lg">{cloudinaryBackupsError}</p>
+                  <p className="text-[12px] text-error font-mono bg-error/10 p-2 rounded-lg">{cloudinaryBackupsError}</p>
                 )}
 
                 {cloudinaryBackups.length === 0 && !cloudinaryBackupsLoading && !cloudinaryBackupsError && (
-                  <p className="text-[11px] text-text-muted text-center py-4 ">
+                  <p className="text-[12px] text-text-muted text-center py-4 ">
                     No Cloudinary backups found. Configure Cloudinary in Settings, then use "Back up to Cloudinary".
                   </p>
                 )}
@@ -1280,7 +1280,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                   {cloudinaryBackups.map((backup) => (
                     <div
                       key={backup.publicId}
-                      className="rounded-lg border border-border/20 bg-bg-primary/40 p-2.5 text-[11px]"
+                      className="rounded-lg border border-border/20 bg-bg-primary/40 p-2.5 text-[12px]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
@@ -1301,7 +1301,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                           type="button"
                           onClick={() => handleRestoreFromCloudinary(backup.publicId)}
                           disabled={cloudinaryRestoring === backup.publicId}
-                          className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-warning/15 text-warning text-[11px] font-semibold hover:bg-warning/25 disabled:opacity-50 cursor-pointer transition-colors"
+                          className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-warning/15 text-warning text-[12px] font-semibold hover:bg-warning/25 disabled:opacity-50 cursor-pointer transition-colors"
                         >
                           {cloudinaryRestoring === backup.publicId ? <RefreshCw size={9} className="animate-spin" /> : <Download size={9} />}
                           Restore
@@ -1312,7 +1312,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                 </div>
 
                 {cloudinaryMessage && (
-                  <div className={`p-2 rounded-lg text-[11px] font-mono ${
+                  <div className={`p-2 rounded-lg text-[12px] font-mono ${
                     cloudinaryMessage.type === 'success' ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
                   }`}>
                     {cloudinaryMessage.text}
@@ -1399,7 +1399,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                             type="button"
                             onClick={() => importFileInputRef.current?.click()}
                             disabled={importLoading || !!exportLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold border border-warning/35 bg-warning/10 text-warning hover:bg-warning/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-warning/35 bg-warning/10 text-warning hover:bg-warning/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
                           >
                             {importLoading ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} className="rotate-180" />}
                             Import SQL
@@ -1416,7 +1416,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                             type="button"
                             onClick={() => handleExportSql('schema')}
                             disabled={!!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
                           >
                             {exportLoading === 'schema' ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} />}
                             Export Schema
@@ -1425,7 +1425,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                             type="button"
                             onClick={() => handleExportSql('data')}
                             disabled={!!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
                           >
                             {exportLoading === 'data' ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} />}
                             Export Data
@@ -1441,7 +1441,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                             type="button"
                             onClick={handleBackupToCloudinary}
                             disabled={!!cloudinaryUploading || !!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold border border-sky-500/35 bg-sky-500/10 text-sky-400 hover:bg-sky-500/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-sky-500/35 bg-sky-500/10 text-sky-400 hover:bg-sky-500/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
                           >
                             {cloudinaryUploading ? <RefreshCw size={10} className="animate-spin" /> : <Cloud size={10} />}
                             Back up to Cloudinary
@@ -1452,7 +1452,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
 
                     {importLog.length > 0 && (
                       <div className="border border-border/20 bg-bg-tertiary/30 rounded-xl overflow-hidden shadow-sm mb-2">
-                        <div className="max-h-24 overflow-y-auto p-2 text-[11px] font-mono text-text-muted leading-relaxed select-text">
+                        <div className="max-h-24 overflow-y-auto p-2 text-[12px] font-mono text-text-muted leading-relaxed select-text">
                           {importLog.map((line, i) => (
                             <div key={i} className={line.startsWith('Error') ? 'text-error' : line.includes('complete') ? 'text-success' : ''}>{line}</div>
                           ))}
@@ -1549,11 +1549,11 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                   <div className="border-b border-border/20 px-4 py-2.5 bg-bg-secondary/35 flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
                     <div className="flex items-center gap-2">
                       <h4 className="text-xs font-bold text-text-primary">Results</h4>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 bg-bg-tertiary border border-border/30 rounded-xl text-text-secondary font-sans">
+                      <span className="text-[12px] font-semibold px-2 py-0.5 bg-bg-tertiary border border-border/30 rounded-xl text-text-secondary font-sans">
                         {filteredResults.length} row{filteredResults.length === 1 ? '' : 's'}
                       </span>
                       {isEditableTableView && activeTableName && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 bg-accent/10 border border-accent/20 rounded-xl text-accent font-sans">
+                        <span className="text-[12px] font-semibold px-2 py-0.5 bg-accent/10 border border-accent/20 rounded-xl text-accent font-sans">
                           Editable: {activeTableName}
                         </span>
                       )}
@@ -1576,7 +1576,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                           placeholder="Filter rows…"
                           value={resultsSearch}
                           onChange={(e) => setResultsSearch(e.target.value)}
- className="pl-6.5 pr-2.5 text-[11px] w-36"
+ className="pl-6.5 pr-2.5 text-[12px] w-36"
                         />
                       </div>
                       
@@ -1596,7 +1596,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                     <div className="h-full flex flex-col items-center justify-center text-text-secondary text-xs p-6 text-center font-sans select-none max-w-sm mx-auto gap-2">
                       <HelpCircle size={18} className="text-text-muted" />
                       <p className="font-semibold text-text-primary">Run a query</p>
-                      <p className="text-[11px] text-text-muted leading-relaxed">
+                      <p className="text-[12px] text-text-muted leading-relaxed">
                         Write a query in the editor above, or double-click a table in the sidebar to select from it.
                       </p>
                     </div>
@@ -1605,7 +1605,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                       The statement ran but returned no rows.
                     </div>
                   ) : (
-                    <table className="w-full border-collapse text-left font-mono text-[11px] leading-relaxed select-text">
+                    <table className="w-full border-collapse text-left font-mono text-[12px] leading-relaxed select-text">
                       <thead>
                         <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary sticky top-0 z-10 select-none">
                           <th className="px-3.5 py-2 font-bold border-r border-border/20">#</th>
@@ -1652,7 +1652,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                                   value={newRowValues[column.name] ?? ''}
                                   onChange={(e) => setNewRowValues((prev) => ({ ...prev, [column.name]: e.target.value }))}
                                   placeholder={column.nullable ? 'NULL' : column.type || column.name}
- className="px-2.5 text-[11px]"
+ className="px-2.5 text-[12px]"
                                 />
                               </td>
                             ))}
@@ -1732,7 +1732,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                                         value={editingRowValues[header] ?? ''}
                                         onChange={(e) => setEditingRowValues((prev) => ({ ...prev, [header]: e.target.value }))}
                                         placeholder="NULL"
- className="px-2.5 text-[11px]"
+ className="px-2.5 text-[12px]"
                                       />
                                     ) : renderVal}
                                   </td>

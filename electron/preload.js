@@ -131,6 +131,8 @@ contextBridge.exposeInMainWorld('serverOperator', {
   cloudinaryDeleteBackup: (opts) => ipcRenderer.invoke('cloudinary:delete-backup', opts),
   // ── CRM OAuth Sign-In ────────────────────────────────────────────────────
   crmLogin: (opts) => ipcRenderer.invoke('auth:crm-login', opts),
+  crmLoginCancel: () => ipcRenderer.invoke('auth:crm-login-cancel'),
+  crmLoginReopen: () => ipcRenderer.invoke('auth:crm-login-reopen'),
   // ── Updates ───────────────────────────────────────────────────────────────
   checkForUpdates: () => ipcRenderer.invoke('updates:check'),
   installUpdate: () => ipcRenderer.invoke('updates:install'),

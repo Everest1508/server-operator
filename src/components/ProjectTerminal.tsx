@@ -32,8 +32,11 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
   const [status, setStatus] = useState<'connecting' | 'connected' | 'closed'>('connecting');
 
   // Tracks whether a command is running: the prompt emits an invisible OSC marker when idle, Enter makes it busy.
+  // Shells that never send the marker (local, fish, cmd) never report busy, otherwise they'd be stuck on it.
   const idleRef = useRef(true);
+  const markerSeenRef = useRef(false);
   const setBusy = (busy: boolean) => {
+    if (busy && !markerSeenRef.current) return;
     if (idleRef.current === !busy) return;
     idleRef.current = !busy;
     window.dispatchEvent(new CustomEvent('deploy:terminal-busy', { detail: busy }));
@@ -47,6 +50,7 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
   const runCommand = useCallback((cmd: string) => {
     const id = shellIdRef.current;
     if (id && window.serverOperator && cmd.trim()) {
+      setBusy(true);
       window.serverOperator.shellWrite({ shellId: id, data: cmd.trim() + '\n' });
     }
   }, []);
@@ -119,14 +123,16 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
     void window.serverOperator?.shellResize?.({ shellId: sid, cols: term.cols, rows: term.rows });
     const handler = (e: CustomEvent<{ shellId: string; data: string }>) => {
       if (e.detail.shellId !== sid) return;
-      if (e.detail.data.includes('\x1b]777;i\x07')) setBusy(false);
+      if (e.detail.data.includes('\x1b]777;i\x07')) {
+        markerSeenRef.current = true;
+        setBusy(false);
+      }
       term.write(e.detail.data);
     };
     window.addEventListener('shell-output', handler as EventListener);
-    // ponytail: bash/zsh only; other shells just never report busy
-    void window.serverOperator?.shellWrite({ shellId: sid, data: ` _s(){ printf '\\033]777;i\\007';};PROMPT_COMMAND=_s;precmd(){ _s;}\n` });
     return () => {
       setBusy(false);
+      markerSeenRef.current = false;
       window.removeEventListener('shell-output', handler as EventListener);
       termRef.current = null;
       handle.dispose();
@@ -210,7 +216,7 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-bg-primary">
-      <div className="flex items-center gap-2 px-3 py-1 border-b border-border/20 bg-bg-secondary/40 text-[10px] font-mono select-none shrink-0">
+      <div className="flex items-center gap-2 px-3 py-1 border-b border-border/20 bg-bg-secondary/40 text-[12px] font-mono select-none shrink-0">
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
             status === 'connected'

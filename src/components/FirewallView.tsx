@@ -285,7 +285,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
         </div>
         <div>
           <h2 className="text-sm font-semibold text-text-primary">Security, firewall and ports</h2>
-          <p className="text-[11px] text-text-secondary mt-0.5">{currentServer.name} · {currentServer.username}@{currentServer.host}</p>
+          <p className="text-[12px] text-text-secondary mt-0.5">{currentServer.name} · {currentServer.username}@{currentServer.host}</p>
         </div>
       </div>
 
@@ -333,7 +333,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
             {openPorts.length > 0 && (
               <table className="w-full text-left text-xs font-mono border-collapse">
                 <thead>
-                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[11px] select-none">
+                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
                     {['Port', 'Protocol', 'Address', 'State', 'Process'].map(h => (
                       <th key={h} className="px-3 py-2 font-medium">{h}</th>
                     ))}
@@ -346,7 +346,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                       <td className="px-3 py-1.5 text-text-secondary">{p.proto}</td>
                       <td className="px-3 py-1.5 text-text-muted">{p.localAddress}</td>
                       <td className="px-3 py-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium  ${p.state === 'LISTEN' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${p.state === 'LISTEN' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
                           {p.state}
                         </span>
                       </td>
@@ -366,7 +366,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
               <div className="flex items-center gap-3">
                 <h3 className="text-sm font-semibold text-text-primary">Firewall (UFW)</h3>
                 {ufwEnabled !== null && (
-                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium  ${ufwEnabled ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${ufwEnabled ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
                     {ufwEnabled ? 'On' : 'Off'}
                   </span>
                 )}
@@ -440,7 +440,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
             {ufwRules.length > 0 && (
               <table className="w-full text-left text-xs font-mono border-collapse">
                 <thead>
-                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[11px] select-none">
+                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
                     <th className="px-3 py-2 font-medium">#</th>
                     <th className="px-3 py-2 font-medium">To</th>
                     <th className="px-3 py-2 font-medium">Action</th>
@@ -454,7 +454,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                       <td className="px-3 py-1.5 text-text-muted">{i + 1}</td>
                       <td className="px-3 py-1.5 font-bold text-text-primary">{r.to}</td>
                       <td className="px-3 py-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium  ${r.action.includes('ALLOW') ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${r.action.includes('ALLOW') ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
                           {r.action}
                         </span>
                       </td>
@@ -504,7 +504,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {group.rules.map((r, i) => (
-                      <span key={i} className="text-[11px] font-mono bg-bg-tertiary border border-border/20 px-2 py-0.5 rounded-lg text-text-secondary">
+                      <span key={i} className="text-[12px] font-mono bg-bg-tertiary border border-border/20 px-2 py-0.5 rounded-lg text-text-secondary">
                         {r.action ?? 'allow'} :{r.port}/{r.proto} {r.from !== 'any' ? `from ${r.from}` : ''}
                       </span>
                     ))}
@@ -593,11 +593,11 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2 select-none">
                   <span className="text-xs font-semibold text-text-secondary">Results</span>
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">{scanResults.length} host{scanResults.length !== 1 ? 's' : ''} with port {scanPort} open</span>
+                  <span className="text-[12px] font-medium px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">{scanResults.length} host{scanResults.length !== 1 ? 's' : ''} with port {scanPort} open</span>
                 </div>
                 <table className="w-full text-left text-xs font-mono border-collapse">
                   <thead>
-                    <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[11px] select-none">
+                    <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
                       <th className="px-3 py-2 font-medium">IP address</th>
                       <th className="px-3 py-2 font-medium">Port {scanPort}</th>
                       <th className="px-3 py-2 font-medium">Connect</th>
@@ -612,20 +612,20 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                         <tr key={i} className="hover:bg-bg-tertiary/20">
                           <td className="px-3 py-1.5 font-bold text-text-primary">{r.ip}</td>
                           <td className="px-3 py-1.5">
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium  bg-success/10 text-success">open</span>
+                            <span className="px-2 py-0.5 rounded-full text-[12px] font-medium  bg-success/10 text-success">open</span>
                           </td>
                           <td className="px-3 py-1.5">
                             {tunnel ? (
                               <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[11px] font-mono text-success bg-success/10 border border-success/20 px-2 py-0.5 rounded-lg">
+                                  <span className="text-[12px] font-mono text-success bg-success/10 border border-success/20 px-2 py-0.5 rounded-lg">
                                     127.0.0.1:{tunnel.localPort}
                                   </span>
                                   <Button variant="softDestructive" size="sm" onClick={() => handleTunnelToggle(r.ip)} disabled={loading}>
                                     Close
                                   </Button>
                                 </div>
-                                <span className="text-[11px] text-text-muted select-text">{connectHint(tunnel.localPort)}</span>
+                                <span className="text-[12px] text-text-muted select-text">{connectHint(tunnel.localPort)}</span>
                               </div>
                             ) : (
                               <Button variant="soft" size="sm" onClick={() => handleTunnelToggle(r.ip)} disabled={loading}>

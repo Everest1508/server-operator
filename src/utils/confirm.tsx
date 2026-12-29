@@ -73,12 +73,12 @@ function ConfirmDialog({
             <DialogTitle className="text-sm flex items-center gap-2 flex-wrap">
               {opts.title ?? 'Are you sure?'}
               {typeToConfirm && !opts.typeToConfirm && (
-                <span className="px-1.5 py-0.5 rounded-md bg-error/15 text-error text-[10px] font-semibold">Production</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-error/15 text-error text-[12px] font-semibold">Production</span>
               )}
             </DialogTitle>
             <DialogDescription className="mt-1.5 text-xs leading-relaxed whitespace-pre-line break-words">{message}</DialogDescription>
             {typeToConfirm && (
-              <label className="block mt-4 text-[11px] text-text-secondary">
+              <label className="block mt-4 text-[12px] text-text-secondary">
                 {opts.typeToConfirm ? '' : 'This is a production server. '}Type <span className="font-mono font-semibold text-text-primary">{typeToConfirm}</span> to continue.
                 <Input
                   size="sm"

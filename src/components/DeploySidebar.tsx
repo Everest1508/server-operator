@@ -599,7 +599,7 @@ export function DeploySidebar({
         <div className="flex items-center justify-between gap-2">
           <SectionLabel>Projects</SectionLabel>
           {loadingContext && (
-            <span className="flex items-center gap-1 text-[11px] text-text-secondary">
+            <span className="flex items-center gap-1 text-[12px] text-text-secondary">
               <Loader2 size={11} className="animate-spin text-accent" />
               Loading
             </span>
@@ -630,7 +630,7 @@ export function DeploySidebar({
             );
           })}
         </div>
-        {currentServer && <p className="text-text-muted text-[11px]">On {currentServer.name}</p>}
+        {currentServer && <p className="text-text-muted text-[12px]">On {currentServer.name}</p>}
       </Card>
 
       <div className="rounded-lg border border-border bg-bg-primary overflow-hidden">
@@ -657,7 +657,7 @@ export function DeploySidebar({
             />
             {hiddenFiles.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-text-muted">Hidden from dropdown:</span>
+                <span className="text-[12px] text-text-muted">Hidden from dropdown:</span>
                 {hiddenFiles.map((name) => (
                   <Button variant="outline" size="sm"
                     key={name}
@@ -716,7 +716,7 @@ export function DeploySidebar({
               {shortcutsWarning && !shortcutsError && (
                 <div className="border border-dashed border-border/50 px-3 py-3 space-y-1" style={{ borderRadius: 4 }}>
                   <p className="text-xs font-medium text-text-primary">No shortcuts yet</p>
-                  <p className="text-[11px] text-text-muted leading-relaxed">{shortcutsWarning}</p>
+                  <p className="text-[12px] text-text-muted leading-relaxed [overflow-wrap:anywhere]">{shortcutsWarning}</p>
                 </div>
               )}
             </div>
@@ -741,7 +741,7 @@ export function DeploySidebar({
         </button>
         {scheduleOpen && (
           <div className="border-t border-border/20 p-3 space-y-3">
-            <p className="text-[11px] text-text-muted leading-relaxed">
+            <p className="text-[12px] text-text-muted leading-relaxed">
               Runs once at the time you pick, on the server's own clock. Serop doesn't need to stay open.
             </p>
             <Select
@@ -762,7 +762,7 @@ export function DeploySidebar({
                 rows={2}
               />
             ) : (
-              <p className="text-[11px] font-mono text-text-secondary bg-bg-secondary/40 rounded-lg px-2.5 py-1.5 break-all">
+              <p className="text-[12px] font-mono text-text-secondary bg-bg-secondary/40 rounded-lg px-2.5 py-1.5 break-all">
                 {seropShortcuts.find((s) => s.id === scheduleSource)?.command}
               </p>
             )}
@@ -778,11 +778,11 @@ export function DeploySidebar({
               <div className="max-h-56 overflow-auto space-y-2 pr-1 pt-1">
                 {scheduledCommands.map((row) => (
                   <div key={row.id} className="rounded-xl border border-border/20 bg-bg-secondary/35 px-3 py-2.5 space-y-1">
-                    <p className="text-[11px] font-mono text-text-primary truncate" title={row.command}>{row.command}</p>
+                    <p className="text-[12px] font-mono text-text-primary truncate" title={row.command}>{row.command}</p>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-text-muted">{formatScheduledTime(row.runAt)}</span>
+                      <span className="text-[12px] text-text-muted">{formatScheduledTime(row.runAt)}</span>
                       <span
-                        className={`text-[11px] font-medium capitalize px-1.5 py-0.5 rounded-full ${
+                        className={`text-[12px] font-medium capitalize px-1.5 py-0.5 rounded-full ${
                           row.status === 'scheduled'
                             ? 'bg-accent/15 text-accent'
                             : row.status === 'running'
@@ -810,7 +810,7 @@ export function DeploySidebar({
                           type="button"
                           disabled={scheduleActionId === row.id}
                           onClick={() => handleStopScheduledCommand(row)}
-                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[11px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[12px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
                         >
                           <Square size={10} />Stop
                         </button>
@@ -819,7 +819,7 @@ export function DeploySidebar({
                           type="button"
                           disabled={scheduleActionId === row.id}
                           onClick={() => handleDeleteScheduledCommand(row)}
-                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[11px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[12px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
                         >
                           <Trash2 size={10} />Remove
                         </button>
@@ -840,7 +840,7 @@ export function DeploySidebar({
         </button>
         {contextOpen && (
           <div className="border-t border-border/20 p-3 space-y-3">
-            <div className="flex items-center gap-2 text-[11px] text-text-secondary">
+            <div className="flex items-center gap-2 text-[12px] text-text-secondary">
               <FolderTree size={12} className="text-accent shrink-0" />
               <span className="truncate" title={activeProjectPath}>{activeProjectPath}</span>
             </div>

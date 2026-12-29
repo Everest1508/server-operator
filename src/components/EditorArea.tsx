@@ -36,7 +36,7 @@ function FileBreadcrumb({ filePath, basePath }: { filePath: string; basePath: st
     });
   };
   return (
-    <nav aria-label="File path" className="flex items-center gap-1 px-4 py-1 border-b border-border/20 text-[11px] text-text-muted min-w-0 select-none">
+    <nav aria-label="File path" className="flex items-center gap-1 px-4 py-1 border-b border-border/20 text-[12px] text-text-muted min-w-0 select-none">
       <div className="flex items-center gap-0.5 min-w-0 overflow-hidden">
         {relative && (
           <button
@@ -499,7 +499,7 @@ export function EditorArea({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {activeTabPath && activeTabUsesSudo && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-error/10 text-error border border-error/20 mr-1" title="This file opens and saves with sudo">
+                    <span className="px-2 py-0.5 rounded-full text-[12px] font-medium bg-error/10 text-error border border-error/20 mr-1" title="This file opens and saves with sudo">
                       Editing as sudo
                     </span>
                   )}
@@ -608,7 +608,7 @@ export function EditorArea({
                     </div>
                     <div className="max-w-md">
                       <h3 className="text-sm font-semibold text-text-primary mb-1">Couldn't open this file</h3>
-                      <p className="text-[11px] text-text-muted mb-4 font-mono whitespace-pre-wrap break-all bg-bg-tertiary/50 p-2.5 rounded-xl border border-border/40">{fileLoadError}</p>
+                      <p className="text-[12px] text-text-muted mb-4 font-mono whitespace-pre-wrap break-all bg-bg-tertiary/50 p-2.5 rounded-xl border border-border/40">{fileLoadError}</p>
                       <Button
                         onClick={() => activeTabPath && onOpenFileByPath?.(activeTabPath, { useSudo: activeTabUsesSudo })}
                       >
@@ -826,7 +826,7 @@ export function EditorArea({
                     <div className="flex items-center gap-2">
                       <span
                         style={{ color: active.color, backgroundColor: `${active.color}15`, borderColor: `${active.color}30` }}
-                        className="text-[11px] font-medium px-2.5 py-0.5 rounded-full border"
+                        className="text-[12px] font-medium px-2.5 py-0.5 rounded-full border"
                       >
                         {active.badge}
                       </span>
@@ -860,7 +860,7 @@ export function EditorArea({
                     <ol className="space-y-3">
                       {active.steps.map((step, i) => (
                         <li key={i} className="flex gap-3 text-xs leading-relaxed text-text-secondary align-top">
-                          <span className="flex items-center justify-center w-5 h-5 rounded-full bg-bg-primary border border-border/40 text-[9px] font-bold text-text-primary shrink-0 mt-0.5 select-none">
+                          <span className="flex items-center justify-center w-5 h-5 rounded-full bg-bg-primary border border-border/40 text-[10px] font-bold text-text-primary shrink-0 mt-0.5 select-none">
                             {i + 1}
                           </span>
                           <span className="pt-0.5">{step}</span>

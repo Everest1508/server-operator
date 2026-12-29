@@ -73,14 +73,20 @@ function shortName(path: string): string {
 }
 
 
+function containerTone(c: DockerContainer): 'running' | 'paused' | 'stopped' {
+  const status = (c.Status || c.State || '').toLowerCase();
+  if (status.includes('paused')) return 'paused';
+  return status.startsWith('up') || status === 'running' ? 'running' : 'stopped';
+}
+
 type RowAction = { id: string; label: string; icon: ReactNode; run: () => void; danger?: boolean };
 type Tone = 'running' | 'paused' | 'stopped' | 'unknown';
 
-const TONE_STYLE: Record<Tone, { dot: string; chip: string }> = {
-  running: { dot: 'bg-success', chip: 'text-success bg-success/10' },
-  paused: { dot: 'bg-warning', chip: 'text-warning bg-warning/10' },
-  stopped: { dot: 'bg-text-muted/60', chip: 'text-text-secondary bg-bg-tertiary' },
-  unknown: { dot: 'bg-text-muted/40', chip: 'text-text-secondary bg-bg-tertiary' },
+const TONE_STYLE: Record<Tone, { dot: string; text: string }> = {
+  running: { dot: 'bg-success', text: 'text-success' },
+  paused: { dot: 'bg-warning', text: 'text-warning' },
+  stopped: { dot: 'bg-text-muted/60', text: 'text-text-secondary' },
+  unknown: { dot: 'bg-text-muted/40', text: 'text-text-secondary' },
 };
 
 const iconBtn = 'p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer';
@@ -125,7 +131,7 @@ function LogPanel({ title, content, preRef, onClose }: { title: string; content:
       </div>
       <pre
         ref={preRef}
-        className="p-3 font-mono text-[11px] leading-relaxed text-text-primary whitespace-pre-wrap break-words overflow-auto max-h-[320px] min-h-[120px] select-text"
+        className="p-3 font-mono text-[12px] leading-relaxed text-text-primary whitespace-pre-wrap break-words overflow-auto max-h-[320px] min-h-[120px] select-text"
       >
         {shown}
       </pre>
@@ -136,7 +142,7 @@ function LogPanel({ title, content, preRef, onClose }: { title: string; content:
 /** One container or compose service: status, the common actions inline, the rest in a menu, logs underneath. */
 function DockerRow({
   name, subtitle, tone, statusText, primary, menu, busyId, disabled,
-  logsOpen, logsLoading, onToggleLogs, menuId, openKey, setOpenKey, menuRef, logs,
+  logsOpen, logsLoading, onToggleLogs, menuId, openKey, setOpenKey, menuRef, logs, selected, onSelect,
 }: {
   name: string;
   subtitle?: string;
@@ -154,20 +160,22 @@ function DockerRow({
   setOpenKey: (fn: (k: string | null) => string | null) => void;
   menuRef: RefObject<HTMLDivElement>;
   logs: ReactNode;
+  selected?: boolean;
+  /** Shows a checkbox for bulk actions. */
+  onSelect?: (on: boolean) => void;
 }) {
   const open = openKey === menuId;
   const style = TONE_STYLE[tone];
   const spinner = <Loader2 size={14} className="animate-spin text-accent" />;
   return (
-    <div className="rounded-xl border border-border/30 bg-bg-secondary/40 overflow-hidden hover:border-border/60 transition-colors">
-      <div className="flex items-center gap-3 p-3">
+    <div className={selected ? 'bg-accent/10' : 'bg-bg-secondary/40'}>
+      <div className="flex items-center gap-3 px-3 py-1.5 hover:bg-bg-tertiary/40 transition-colors">
+        {onSelect && <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${name}`} className="size-3.5 shrink-0 cursor-pointer" />}
         <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-text-primary truncate" title={name}>{name}</p>
-          {subtitle && <p className="text-xs font-mono text-text-muted truncate mt-0.5" title={subtitle}>{subtitle}</p>}
-        </div>
-        {statusText && <span className={`hidden sm:inline-block shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium ${style.chip}`}>{statusText}</span>}
-        <div className="flex items-center gap-0.5 shrink-0">
+        <p className="min-w-0 flex-1 text-[13px] font-medium text-text-primary truncate" title={name}>{name}</p>
+        {subtitle && <p className="hidden md:block min-w-0 flex-1 text-xs font-mono text-text-muted truncate" title={subtitle}>{subtitle}</p>}
+        {statusText && <span className={`hidden sm:block w-44 shrink-0 truncate text-xs ${style.text}`} title={statusText}>{statusText}</span>}
+        <div className="flex w-[116px] items-center justify-end gap-0.5 shrink-0">
           {primary.map((a) => (
             <Tooltip key={a.id} content={a.label} position="top">
               <button type="button" aria-label={a.label} disabled={disabled} onClick={a.run} className={iconBtn}>
@@ -282,6 +290,12 @@ export function DockerView({
   }, [openActionsKey]);
 
   const containers = containersProp;
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'running' | 'stopped'>('all');
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkAction, setBulkAction] = useState<string | null>(null);
+  useEffect(() => { setSelected(new Set()); }, [currentServer?.id]);
+
   const loading = loadingProp;
   const error = errorProp;
   const setError = setErrorProp ?? (() => {});
@@ -543,10 +557,34 @@ export function DockerView({
   );
   const busyOf = (current: string | null, key: string) => (current && current.startsWith(`${key}-`) ? current.slice(key.length + 1) : null);
   const confirmThen = (message: string, confirmLabel: string, run: () => void) => async () => { if (await confirmDialog(message, { confirmLabel })) run(); };
-  const runningCount = containers.filter((c) => {
-    const st = (c.Status || c.State || '').toLowerCase();
-    return st.startsWith('up') && !st.includes('paused');
-  }).length;
+  const runningCount = containers.filter((c) => containerTone(c) === 'running').length;
+  const idOf = (c: DockerContainer) => c.ID || c.Names || '';
+  const q = search.trim().toLowerCase();
+  // Running first, then by name
+  const shown = containers
+    .filter((c) => (filter === 'all' || (filter === 'running') === (containerTone(c) === 'running')) && (!q || `${c.Names} ${c.Image} ${c.ID}`.toLowerCase().includes(q)))
+    .sort((a, b) => Number(containerTone(b) === 'running') - Number(containerTone(a) === 'running') || (a.Names || '').localeCompare(b.Names || ''));
+  // Only what is on screen, so a filter never hides something a bulk action would touch
+  const picked = shown.filter((c) => selected.has(idOf(c)));
+
+  const runBulk = async (action: 'start' | 'stop' | 'restart') => {
+    if (!window.serverOperator || !picked.length) return;
+    setBulkAction(action);
+    try {
+      const win = usesWindowsShell(currentServer);
+      const res = await window.serverOperator.runCommand({
+        connection: currentServer,
+        command: `docker ${action} ${picked.map((c) => quoteShellArg(idOf(c), win)).join(' ')}`,
+        proxy,
+      });
+      if (!res.ok) setError(res.error || res.stderr || `${action} failed`);
+      else setSelected(new Set());
+      onRefresh?.();
+    } finally {
+      setBulkAction(null);
+    }
+  };
+  const pickedLabel = `${picked.length} container${picked.length === 1 ? '' : 's'}`;
 
   const tabCls = (active: boolean) =>
     `shrink-0 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors truncate max-w-[180px] ${
@@ -612,7 +650,7 @@ export function DockerView({
                     <AlertCircle size={18} className="text-error shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold text-text-primary text-sm">Docker permission denied</h3>
-                      <p className="text-text-secondary mt-1 font-mono text-[11px] whitespace-pre-wrap break-all bg-bg-primary/50 p-3 rounded-lg border border-border/30 select-text">{error}</p>
+                      <p className="text-text-secondary mt-1 font-mono text-[12px] whitespace-pre-wrap break-all bg-bg-primary/50 p-3 rounded-lg border border-border/30 select-text">{error}</p>
                     </div>
                   </div>
                   <div className="border-t border-border/30 pt-4">
@@ -623,7 +661,7 @@ export function DockerView({
                     <div className="space-y-2">
                       {[['sudo usermod -aG docker $USER', 'cmd1'], ['newgrp docker', 'cmd2']].map(([cmd, id]) => (
                         <div key={id} className="flex items-center justify-between gap-3 p-2 bg-bg-tertiary/40 rounded-lg border border-border/20">
-                          <code className="text-[11px] font-mono text-text-primary select-all">{cmd}</code>
+                          <code className="text-[12px] font-mono text-text-primary select-all">{cmd}</code>
                           <button type="button" aria-label={`Copy ${cmd}`} onClick={() => copyToClipboard(cmd, id)} className={iconBtn}>
                             {copiedCmd === id ? <Check size={13} className="text-success" /> : <Copy size={13} />}
                           </button>
@@ -658,16 +696,51 @@ export function DockerView({
             )}
             {!error && containers.length > 0 && (
               <>
-                <p className="text-xs text-text-secondary">
-                  {runningCount} running, {containers.length - runningCount} stopped
-                </p>
-                <div className="space-y-2">
-                  {containers.map((c: DockerContainer, i: number) => {
+                <div className="flex flex-wrap items-center gap-2 min-h-9">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all shown"
+                    className="ml-3 size-3.5 shrink-0 cursor-pointer"
+                    checked={picked.length > 0 && picked.length === shown.length}
+                    ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < shown.length; }}
+                    onChange={(e) => setSelected(e.target.checked ? new Set(shown.map(idOf)) : new Set())}
+                  />
+                  {picked.length > 0 ? (
+                    <>
+                      <span className="text-xs text-text-primary mr-1">{picked.length} selected</span>
+                      <Button size="sm" variant="secondary" loading={bulkAction === 'start'} disabled={!!bulkAction} onClick={() => runBulk('start')}>Start</Button>
+                      <Button size="sm" variant="secondary" loading={bulkAction === 'restart'} disabled={!!bulkAction} onClick={confirmThen(`Restart ${pickedLabel}?`, 'Restart', () => runBulk('restart'))}>Restart</Button>
+                      <Button size="sm" variant="softDestructive" loading={bulkAction === 'stop'} disabled={!!bulkAction} onClick={confirmThen(`Stop ${pickedLabel}?`, 'Stop', () => runBulk('stop'))}>Stop</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+                    </>
+                  ) : (
+                    <>
+                      <div role="group" aria-label="Filter by status" className="flex items-center gap-0.5">
+                        {([['all', 'All', containers.length], ['running', 'Running', runningCount], ['stopped', 'Not running', containers.length - runningCount]] as const).map(([id, label, n]) => (
+                          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={tabCls(filter === id)}>
+                            {label} <span className="tabular-nums opacity-75">{n}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative ml-auto w-60 max-w-full">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+                        <Input size="sm" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or image" aria-label="Search containers" className="w-full pl-8" />
+                      </div>
+                    </>
+                  )}
+                </div>
+                {shown.length === 0 && (
+                  <p className="py-10 text-center text-xs text-text-secondary">
+                    No containers match. <button type="button" className="text-accent hover:underline" onClick={() => { setSearch(''); setFilter('all'); }}>Show all</button>
+                  </p>
+                )}
+                <div className={`rounded-xl border border-border/50 divide-y divide-border/40 overflow-hidden ${shown.length ? '' : 'hidden'}`}>
+                  {shown.map((c: DockerContainer, i: number) => {
                     const containerId = c.ID || c.Names || '';
-                    const containerKey = `all-${containerId}-${i}`;
-                    const status = (c.Status || c.State || '').toLowerCase();
-                    const isPaused = status.includes('paused');
-                    const isRunning = status.startsWith('up') && !isPaused;
+                    const containerKey = `all-${containerId}`;
+                    const tone = containerTone(c);
+                    const isPaused = tone === 'paused';
+                    const isRunning = tone === 'running';
                     const label = c.Names || c.ID || 'container';
                     const act = (action: ContainerActionType) => () => runContainerAction(containerId, containerKey, action);
                     const idQ = quoteShellArg(containerId, usesWindowsShell(currentServer));
@@ -702,7 +775,9 @@ export function DockerView({
                         key={c.ID || c.Names || i}
                         name={label}
                         subtitle={image || undefined}
-                        tone={isRunning ? 'running' : isPaused ? 'paused' : 'stopped'}
+                        tone={tone}
+                        selected={selected.has(containerId)}
+                        onSelect={(on) => setSelected((prev) => { const next = new Set(prev); if (on) next.add(containerId); else next.delete(containerId); return next; })}
                         statusText={c.Status || c.State || 'unknown'}
                         primary={primary}
                         menu={menu}
@@ -741,7 +816,7 @@ export function DockerView({
                     <p className="text-xs text-text-secondary mt-1 max-w-sm">Check that this folder has a docker-compose.yml or compose.yaml.</p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="rounded-xl border border-border/50 divide-y divide-border/40 overflow-hidden">
                     {currentServices.map((svc: string) => {
                       const key = logKey(activeTab, svc);
                       const win = usesWindowsShell(currentServer);

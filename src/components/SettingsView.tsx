@@ -314,7 +314,7 @@ function ChangelogView() {
                     </div>
                     <span className="text-sm font-semibold text-text-primary flex-1">{group.label}</span>
                     <span
-                      className="text-[11px] font-medium px-1.5 py-0.5 rounded border"
+                      className="text-[12px] font-medium px-1.5 py-0.5 rounded border"
                       style={{ color: group.color, borderColor: `${group.color}30`, background: `${group.color}10` }}
                     >
                       {group.items.length} changes
@@ -333,7 +333,7 @@ function ChangelogView() {
                         return (
                           <li key={i} className="flex items-start gap-3 px-4 py-2.5 hover:bg-bg-tertiary/30 transition-colors">
                             <span
-                              className="mt-0.5 shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded tracking-wider"
+                              className="mt-0.5 shrink-0 text-[12px] font-bold px-1.5 py-0.5 rounded tracking-wider"
                               style={{ color: badge.color, background: badge.bg }}
                             >
                               {badge.label}
@@ -551,7 +551,7 @@ function ModulesView() {
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-border/20">
             <div>
               <h2 className="text-sm font-bold text-text-primary">Appearance</h2>
-              <p className="text-[11px] text-text-secondary mt-0.5">Pick a theme and tune window transparency.</p>
+              <p className="text-[12px] text-text-secondary mt-0.5">Pick a theme and tune window transparency.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -643,7 +643,7 @@ function ModulesView() {
                 })}
               </div>
               {themeMessage && (
-                <p className={`text-[11px] mt-3 ${themeMessage.ok ? 'text-success' : 'text-error'}`}>{themeMessage.text}</p>
+                <p className={`text-[12px] mt-3 ${themeMessage.ok ? 'text-success' : 'text-error'}`}>{themeMessage.text}</p>
               )}
             </div>
 
@@ -662,40 +662,40 @@ function ModulesView() {
                       <span className="block h-2 w-1/2 rounded" style={{ backgroundColor: sw[3] }} />
                       <span className="block h-1.5 w-3/4 rounded" style={{ backgroundColor: sw[3], opacity: 0.4 }} />
                       <div className="flex items-center gap-2 pt-1">
-                        <span className="h-4 px-2 rounded text-[11px] font-bold flex items-center" style={{ backgroundColor: sw[1], color: sw[0] }}>Button</span>
+                        <span className="h-4 px-2 rounded text-[12px] font-bold flex items-center" style={{ backgroundColor: sw[1], color: sw[0] }}>Button</span>
                         <span className="w-2 h-2 rounded-full" style={{ backgroundColor: sw[2] }} />
                       </div>
                     </div>
                   </div>
                 </div>
                 <p className="text-xs font-semibold text-text-primary mt-2">{selectedTheme.label}</p>
-                <p className="text-[11px] text-text-secondary leading-relaxed">{selectedTheme.desc}</p>
+                <p className="text-[12px] text-text-secondary leading-relaxed">{selectedTheme.desc}</p>
               </div>
 
               <div className="space-y-3 pt-1">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-text-primary">Window opacity</label>
-                    <span className="text-[11px] text-text-secondary font-mono tabular-nums">{Math.round(opacity * 100)}%</span>
+                    <span className="text-[12px] text-text-secondary font-mono tabular-nums">{Math.round(opacity * 100)}%</span>
                   </div>
                   <input
                     type="range" min="0.6" max="1" step="0.01" value={opacity}
                     onChange={(e) => setOpacity(parseFloat(e.target.value))}
                     className="w-full h-1.5 accent-accent cursor-pointer"
                   />
-                  <div className="flex justify-between text-[11px] text-text-muted mt-0.5"><span>60% (see-through)</span><span>100% (solid)</span></div>
+                  <div className="flex justify-between text-[12px] text-text-muted mt-0.5"><span>60% (see-through)</span><span>100% (solid)</span></div>
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-text-primary">Background blur</label>
-                    <span className="text-[11px] text-text-secondary font-mono tabular-nums">{blur}px</span>
+                    <span className="text-[12px] text-text-secondary font-mono tabular-nums">{blur}px</span>
                   </div>
                   <input
                     type="range" min="4" max="40" step="1" value={blur}
                     onChange={(e) => setBlur(parseInt(e.target.value, 10))}
                     className="w-full h-1.5 accent-accent cursor-pointer"
                   />
-                  <div className="flex justify-between text-[11px] text-text-muted mt-0.5"><span>Sharp</span><span>Frosted</span></div>
+                  <div className="flex justify-between text-[12px] text-text-muted mt-0.5"><span>Sharp</span><span>Frosted</span></div>
                 </div>
               </div>
             </div>
@@ -710,7 +710,7 @@ function ModulesView() {
           <div className="flex items-center justify-between gap-4 px-5 py-4">
             <div>
               <p className="text-xs font-semibold text-text-primary">Activity bar for disabled modules</p>
-              <p className="text-[11px] text-text-secondary mt-0.5">Choose whether turned-off modules are hidden from the sidebar or shown greyed out.</p>
+              <p className="text-[12px] text-text-secondary mt-0.5">Choose whether turned-off modules are hidden from the sidebar or shown greyed out.</p>
             </div>
             <Select
               value={flags.sidebarUx}
@@ -734,7 +734,7 @@ function ModulesView() {
                 <div className="w-32 bg-bg-tertiary/40 rounded-full h-1.5 overflow-hidden border border-border/10">
                   <div className="bg-gradient-to-r from-accent to-accent-hover h-1.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${percentEnabled}%` }} />
                 </div>
-                <span className="text-[11px] font-semibold text-accent">{enabledCount} of {totalCount} active</span>
+                <span className="text-[12px] font-semibold text-accent">{enabledCount} of {totalCount} active</span>
               </div>
             </div>
             <div className="relative w-64 max-w-full">
@@ -802,7 +802,7 @@ function ModulesView() {
               <div key={catKey} className="space-y-4">
                 <div>
                   <h2 className="text-sm font-semibold text-text-primary">{CATEGORIES[catKey].name}</h2>
-                  <p className="text-[11px] text-text-secondary mt-0.5">{CATEGORIES[catKey].desc}</p>
+                  <p className="text-[12px] text-text-secondary mt-0.5">{CATEGORIES[catKey].desc}</p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {catFeatures.map((item) => {
@@ -828,12 +828,12 @@ function ModulesView() {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h3 className="text-xs font-semibold text-text-primary">{item.title}</h3>
                             {isDisabled && (
-                              <span className="flex items-center gap-1 text-[11px] font-medium bg-bg-tertiary/60 text-text-muted px-2 py-0.5 rounded-full border border-border/20" title="Needs the Deploy module">
+                              <span className="flex items-center gap-1 text-[12px] font-medium bg-bg-tertiary/60 text-text-muted px-2 py-0.5 rounded-full border border-border/20" title="Needs the Deploy module">
                                 <Lock size={10} /> Needs Deploy
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-text-secondary leading-relaxed mt-1">{item.description}</p>
+                          <p className="text-[12px] text-text-secondary leading-relaxed mt-1">{item.description}</p>
                         </div>
                         <div className="shrink-0 flex items-center">
                           <button
@@ -959,7 +959,7 @@ function ModulesView() {
                         Close Logs
                       </button>
                     </div>
-                    <pre className="font-mono text-[11px] text-text-secondary max-h-60 overflow-y-auto whitespace-pre-wrap break-all p-2 rounded bg-bg-primary">
+                    <pre className="font-mono text-[12px] text-text-secondary max-h-60 overflow-y-auto whitespace-pre-wrap break-all p-2 rounded bg-bg-primary">
                       {logsContent}
                     </pre>
                   </div>
@@ -1053,7 +1053,7 @@ function CloudinarySettingsView() {
         </div>
         <div>
           <h2 className="text-sm font-bold text-text-primary">Cloudinary Backup</h2>
-          <p className="text-[11px] text-text-secondary mt-0.5">
+          <p className="text-[12px] text-text-secondary mt-0.5">
             Connect Cloudinary to push and pull database backups across any SSH server.
           </p>
         </div>
@@ -1113,7 +1113,7 @@ function CloudinarySettingsView() {
 
       <Card tone="secondary" className="p-5 space-y-3">
         <h3 className="text-sm font-semibold text-text-primary">How it works</h3>
-        <ul className="text-[11px] text-text-secondary space-y-2 leading-relaxed">
+        <ul className="text-[12px] text-text-secondary space-y-2 leading-relaxed">
           <li>1. Enter your Cloudinary credentials above and save them once.</li>
           <li>2. Open the <strong className="text-text-primary">Database</strong> tab and connect to any remote database.</li>
           <li>3. Click <strong className="text-text-primary">Get Backup</strong> to export and upload the database SQL to Cloudinary.</li>
@@ -1180,7 +1180,7 @@ export function SettingsView() {
           <div className="flex items-center gap-4 shrink-0">
             <div className="text-right leading-tight hidden sm:block" style={{ fontFamily: 'var(--font-mono)' }}>
               <p className="text-[13px] text-text-primary">v{packageJson.version}</p>
-              <p className="text-[10.5px] text-text-muted">{CHANGELOG[0].codename}</p>
+              <p className="text-[12px] text-text-muted">{CHANGELOG[0].codename}</p>
             </div>
             <button
               type="button"

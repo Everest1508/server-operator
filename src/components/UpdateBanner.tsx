@@ -193,7 +193,7 @@ function UpdateBannerInner({ info, onDismiss, progress, setProgress, error, setE
           Serop <span className="text-text-muted">→</span>{' '}
           <span className="font-semibold text-accent">{info.version}</span>
         </p>
-        <span className="text-[10px] text-text-muted" style={mono}>{error ? 'failed' : running ? STEPS[step].label : 'ready'}</span>
+        <span className="text-[12px] text-text-muted" style={mono}>{error ? 'failed' : running ? STEPS[step].label : 'ready'}</span>
       </div>
 
       <div className="flex items-baseline gap-1.5 pl-5 pr-4 pt-3">
@@ -201,7 +201,7 @@ function UpdateBannerInner({ info, onDismiss, progress, setProgress, error, setE
           {progress ? String(shown).padStart(2, '0') : '--'}
         </span>
         <span className="text-[13px] text-text-muted" style={mono}>%</span>
-        <span className="ml-auto text-right text-[11px] leading-snug text-text-secondary" style={mono} aria-live="polite">
+        <span className="ml-auto text-right text-[12px] leading-snug text-text-secondary" style={mono} aria-live="polite">
           {running && stats.left !== null ? (
             <>
               <span className="block text-[15px] text-text-primary">{fmtTime(stats.left)} left</span>
@@ -233,7 +233,7 @@ function UpdateBannerInner({ info, onDismiss, progress, setProgress, error, setE
           return (
             <div key={id} className="flex items-center flex-1 last:flex-none">
               <span
-                className="flex items-center gap-1.5 text-[9.5px]"
+                className="flex items-center gap-1.5 text-[10px]"
                 style={{ ...mono, color: done ? 'var(--color-accent)' : active ? 'var(--color-text-primary)' : 'var(--color-text-muted)' }}
               >
                 <span
@@ -257,7 +257,7 @@ function UpdateBannerInner({ info, onDismiss, progress, setProgress, error, setE
       </div>
 
       {running && stats.elapsed > 0 && (
-        <p className="pl-5 pr-4 pb-3 text-[10px] text-text-muted" style={mono}>
+        <p className="pl-5 pr-4 pb-3 text-[12px] text-text-muted" style={mono}>
           {stats.left !== null ? `total ≈ ${fmtTime(stats.elapsed + stats.left)} · ` : ''}elapsed {fmtTime(stats.elapsed)}
         </p>
       )}
@@ -275,7 +275,7 @@ function UpdateBannerInner({ info, onDismiss, progress, setProgress, error, setE
       </div>
 
       {notesOpen && info.releaseNotes && (
-        <pre className="text-[11px] leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto p-3 border-t border-border text-text-secondary scrollbar-vs" style={mono}>
+        <pre className="text-[12px] leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto p-3 border-t border-border text-text-secondary scrollbar-vs" style={mono}>
           {info.releaseNotes}
         </pre>
       )}
@@ -373,7 +373,7 @@ export function UpdateBanner() {
         {updateInfo && dismissed && (
           <button
             onClick={() => setDismissed(false)}
-            className="flex items-center gap-2.5 px-3 py-1.5 text-[11px] border-b border-accent/50 popover-surface text-text-primary"
+            className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] border-b border-accent/50 popover-surface text-text-primary"
             style={{ fontFamily: 'var(--font-mono)', borderRadius: 2 }}
             title="Show update"
           >

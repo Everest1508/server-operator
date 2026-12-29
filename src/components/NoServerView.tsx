@@ -36,9 +36,9 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
       <label htmlFor={id} className="block text-xs font-semibold text-text-primary mb-1.5">{label}</label>
       {children}
       {error ? (
-        <p className="text-[11px] text-error mt-1 flex items-center gap-1"><AlertCircle size={11} />{error}</p>
+        <p className="text-[12px] text-error mt-1 flex items-center gap-1"><AlertCircle size={11} />{error}</p>
       ) : hint ? (
-        <p className="text-[11px] text-text-muted mt-1">{hint}</p>
+        <p className="text-[12px] text-text-muted mt-1">{hint}</p>
       ) : null}
     </div>
   );
@@ -127,7 +127,7 @@ function ServerDrawer({
         <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
           <div>
             <h3 className="text-sm font-bold text-text-primary">{editing ? `Edit ${server!.name}` : 'Add a server'}</h3>
-            <p className="text-[11px] text-text-secondary mt-0.5">
+            <p className="text-[12px] text-text-secondary mt-0.5">
               {editing ? 'Changes apply the next time you connect.' : 'Choose how you connect, then fill in the details.'}
             </p>
           </div>
@@ -156,7 +156,7 @@ function ServerDrawer({
                       <Icon size={14} className={active ? 'text-accent' : 'text-text-secondary'} />
                       {label}
                     </span>
-                    <span className="block text-[10px] text-text-muted mt-1 leading-snug">{hint}</span>
+                    <span className="block text-[12px] text-text-muted mt-1 leading-snug">{hint}</span>
                   </button>
                 );
               })}
@@ -181,7 +181,7 @@ function ServerDrawer({
             )}
 
             {d.type === 'cloudflare' && (
-              <div className="flex rounded-lg border border-border/40 overflow-hidden text-[11px] font-semibold">
+              <div className="flex rounded-lg border border-border/40 overflow-hidden text-[12px] font-semibold">
                 {(['key', 'password'] as const).map((a) => (
                   <button
                     key={a}
@@ -258,7 +258,7 @@ function ServerDrawer({
             >
               <span>
                 <span className="block text-xs font-semibold text-text-primary">Route through SOCKS proxy</span>
-                <span className="block text-[11px] text-text-muted mt-0.5">Uses the proxy from the SOCKS Proxy tab.</span>
+                <span className="block text-[12px] text-text-muted mt-0.5">Uses the proxy from the SOCKS Proxy tab.</span>
               </span>
               <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${d.useProxy ? 'bg-accent border-transparent' : 'bg-bg-tertiary border-border/30'}`}>
                 <span className={`absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${d.useProxy ? 'translate-x-4' : ''}`} />
@@ -268,12 +268,12 @@ function ServerDrawer({
 
           <div className="rounded-xl border border-border/30 px-3.5 py-3">
             <span className="block text-xs font-semibold text-text-primary">Border colour</span>
-            <span className="block text-[11px] text-text-muted mt-0.5">Outlines this server's card and marks it in the sidebar. Overrides the production red.</span>
+            <span className="block text-[12px] text-text-muted mt-0.5">Outlines this server's card and marks it in the sidebar. Overrides the production red.</span>
             <div className="flex items-center flex-wrap gap-2 mt-2.5" role="radiogroup" aria-label="Border colour">
               <button
                 type="button" role="radio" aria-checked={!d.color} aria-label="No colour" title="None"
                 onClick={() => set('color', '')}
-                className={`w-6 h-6 rounded-md border text-[10px] text-text-muted cursor-pointer ${!d.color ? 'border-text-primary' : 'border-border/50'}`}
+                className={`w-6 h-6 rounded-md border text-[12px] text-text-muted cursor-pointer ${!d.color ? 'border-text-primary' : 'border-border/50'}`}
               >–</button>
               {SERVER_COLORS.map((c) => (
                 <button
@@ -302,7 +302,7 @@ function ServerDrawer({
               <ShieldAlert size={15} className={`shrink-0 mt-0.5 ${d.production ? 'text-error' : 'text-text-muted'}`} />
               <span>
                 <span className="block text-xs font-semibold text-text-primary">Production server</span>
-                <span className="block text-[11px] text-text-muted mt-0.5">
+                <span className="block text-[12px] text-text-muted mt-0.5">
                   Marks it red everywhere. Deploys, deletes and other risky actions ask you to type its name.
                 </span>
               </span>
@@ -314,7 +314,7 @@ function ServerDrawer({
         </div>
 
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-border/40">
-          {tried && hasErrors ? <span className="text-[11px] text-error">Fix the highlighted fields.</span> : <span />}
+          {tried && hasErrors ? <span className="text-[12px] text-error">Fix the highlighted fields.</span> : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
               Cancel
@@ -491,11 +491,11 @@ export function NoServerView({
                         <div className={`p-2 rounded-xl border shrink-0 ${meta.tone}`}><meta.Icon size={16} /></div>
                         <div className="min-w-0 flex-1">
                           <h3 className="text-sm font-semibold text-text-primary truncate" title={s.name}>{s.name}</h3>
-                          <p className="text-[11px] font-mono text-text-secondary truncate select-text" title={`${s.username}@${s.host}`}>
+                          <p className="text-[12px] font-mono text-text-secondary truncate select-text" title={`${s.username}@${s.host}`}>
                             {t === 'local' ? 'This computer' : `${s.username}@${s.host}`}
                           </p>
                           {s.production && (
-                            <span className="inline-flex items-center gap-1 mt-1.5 px-1.5 py-px rounded-md bg-error/15 text-error text-[10px] font-semibold">
+                            <span className="inline-flex items-center gap-1 mt-1.5 px-1.5 py-px rounded-md bg-error/15 text-error text-[12px] font-semibold">
                               <ShieldAlert size={10} /> Production
                             </span>
                           )}
@@ -524,15 +524,15 @@ export function NoServerView({
                         </div>
                       </div>
 
-                      <dl className="mt-3 space-y-1 text-[11px]">
+                      <dl className="mt-3 space-y-1 text-[12px]">
                         <div className="flex gap-2"><dt className="w-12 text-text-muted shrink-0">Auth</dt><dd className="text-text-secondary truncate font-mono" title={authSummary(s)}>{authSummary(s)}</dd></div>
                         <div className="flex gap-2"><dt className="w-12 text-text-muted shrink-0">Folder</dt><dd className="text-text-secondary truncate font-mono" title={s.projectPath || ''}>{s.projectPath || '—'}</dd></div>
                       </dl>
 
                       <div className="mt-4 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${meta.tone}`}>{meta.short}</span>
-                          {proxyLabel && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-border/30 text-text-muted">{proxyLabel}</span>}
+                          <span className={`text-[12px] font-medium px-2 py-0.5 rounded-full border ${meta.tone}`}>{meta.short}</span>
+                          {proxyLabel && <span className="text-[12px] font-medium px-2 py-0.5 rounded-full border border-border/30 text-text-muted">{proxyLabel}</span>}
                         </div>
                         <Button
                           onClick={() => onSelectServer(s)}

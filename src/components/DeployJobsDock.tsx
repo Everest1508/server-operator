@@ -121,7 +121,7 @@ function JobCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="font-semibold truncate" title={job.cmd}>{job.name}</span>
-            {job.production && <span className="shrink-0 px-1.5 py-px rounded-md bg-error/15 text-error text-[10px] font-semibold">Production</span>}
+            {job.production && <span className="shrink-0 px-1.5 py-px rounded-md bg-error/15 text-error text-[12px] font-semibold">Production</span>}
           </div>
           <div className="text-text-secondary truncate">
             {statusLabel(job)} · {elapsed((job.finishedAt ?? now) - job.startedAt)}
@@ -167,7 +167,7 @@ function JobCard({
           const el = e.currentTarget;
           stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
-        className={`mx-3 mb-3 rounded-lg border border-border/20 bg-bg-primary/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-text-secondary whitespace-pre-wrap break-all select-text ${
+        className={`mx-3 mb-3 rounded-lg border border-border/20 bg-bg-primary/80 px-2.5 py-2 font-mono text-[12px] leading-relaxed text-text-secondary whitespace-pre-wrap break-all select-text ${
           expanded ? 'max-h-72 overflow-auto' : 'overflow-hidden'
         }`}
       >

@@ -63,7 +63,7 @@ export function MenuDropdown({ label, items, open, onOpenChange }: MenuDropdownP
               }`}
             >
               <span>{item.label}</span>
-              {item.shortcut && <span className="text-[10px] text-text-muted">{item.shortcut}</span>}
+              {item.shortcut && <span className="text-[12px] text-text-muted">{item.shortcut}</span>}
             </button>
           </div>
         );

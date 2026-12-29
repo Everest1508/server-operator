@@ -218,8 +218,8 @@ export const SEROP_EDITOR_THEME = 'serop';
 export function defineSeropTheme(monaco: MonacoApi) {
   const c = (name: string, fallback: string) => toHex(cssVar(name, fallback), fallback);
   const text = c('--color-text-primary', '#cccccc');
-  const secondary = c('--color-text-secondary', '#858585');
-  const muted = c('--color-text-muted', '#6e7681');
+  const secondary = c('--color-text-secondary', '#b0b3b8');
+  const muted = c('--color-text-muted', '#9a9fa6');
   const accent = c('--color-accent', '#0078d4');
   const border = c('--color-border', '#3c3c3c');
   const success = c('--color-success', '#4ec9b0');

@@ -215,7 +215,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
             </span>
             <div className="flex items-center gap-2">
               <Tooltip content="All changes are automatically saved to your computer's local storage" position="top">
-                <span className="text-[11px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
+                <span className="text-[12px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
                   {generalSaved ? (
                     <>
                       <CheckCircle size={10} className="text-success shrink-0" /> Saved
@@ -241,7 +241,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
           <Textarea
             value={generalNotes}
             onChange={(e) => handleGeneralNotesChange(e.target.value)}
-            placeholder="Type general notes, server passwords, or terminal commands you use often..." className="h-44 font-sans resize-y min-h-[96px] select-text"
+            placeholder="Notes and terminal commands you use often. Saved as plain text, so keep passwords out." className="h-44 font-sans resize-y min-h-[96px] select-text"
           />
         </div>
 
@@ -255,7 +255,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
             <div className="flex items-center gap-1.5 shrink-0">
               {currentServer && (
                 <Tooltip content="Changes are auto-saved specifically for this connected server" position="top">
-                  <span className="text-[11px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
+                  <span className="text-[12px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
                     {serverSaved ? (
                       <>
                         <CheckCircle size={10} className="text-success shrink-0" /> Saved
@@ -282,7 +282,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
 
           {currentServer ? (
             <div>
-              <p className="text-[11px] text-text-secondary mb-2 truncate">
+              <p className="text-[12px] text-text-secondary mb-2 truncate">
                 Server: <span className="font-mono text-accent font-semibold">{currentServer.name}</span>
               </p>
               <Textarea
@@ -297,7 +297,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
               <p className="text-xs text-text-secondary text-center font-medium">
                 No server connected
               </p>
-              <p className="text-[11px] text-text-muted text-center mt-1">
+              <p className="text-[12px] text-text-muted text-center mt-1">
                 Connect to a server to write notes for it.
               </p>
             </div>
@@ -359,7 +359,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
                 <button
                   type="button"
                   onClick={handleClearLogs}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-error/30 hover:bg-error/10 text-text-secondary hover:text-error text-[11px] font-semibold transition-all duration-200 cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-error/30 hover:bg-error/10 text-text-secondary hover:text-error text-[12px] font-semibold transition-all duration-200 cursor-pointer"
                 >
                   <Trash2 size={12} />
                   Clear Log File
@@ -369,12 +369,12 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
               {/* Log path info */}
               {logPath && (
                 <div className="pt-2.5 border-t border-border/15 mt-3 select-text">
-                  <span className="text-[11px] text-text-muted block mb-1">
+                  <span className="text-[12px] text-text-muted block mb-1">
                     App Log Path
                   </span>
                   <Tooltip content="Click to copy this path to clipboard" position="top">
                     <span
-                      className="text-[11px] font-mono text-text-secondary break-all select-all hover:text-text-primary block cursor-pointer transition-colors"
+                      className="text-[12px] font-mono text-text-secondary break-all select-all hover:text-text-primary block cursor-pointer transition-colors"
                       onClick={() => {
                         navigator.clipboard.writeText(logPath);
                         showStatus('Log path copied');
@@ -384,7 +384,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
                     </span>
                   </Tooltip>
                   {logsStatusMessage && (
-                    <span className="text-[11px] text-success font-semibold mt-1 block">
+                    <span className="text-[12px] text-success font-semibold mt-1 block">
                       ✓ {logsStatusMessage}
                     </span>
                   )}
@@ -488,7 +488,7 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
             </div>
 
             {/* Modal Footer */}
-            <div className="px-4 py-2 border-t border-border/20 bg-bg-secondary/45 flex items-center justify-between shrink-0 font-mono text-[11px]">
+            <div className="px-4 py-2 border-t border-border/20 bg-bg-secondary/45 flex items-center justify-between shrink-0 font-mono text-[12px]">
               <span className="text-text-muted truncate max-w-md select-text">
                 Log path: {logPath || 'Unknown'}
               </span>

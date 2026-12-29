@@ -134,7 +134,7 @@ function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; labe
           className={`px-3 py-1.5 text-xs font-medium -mb-px border-b-2 ${value === t.id ? 'border-accent text-text-primary' : 'border-transparent text-text-muted hover:text-text-primary'}`}
         >
           {t.label}
-          {!!t.count && <span className="ml-1.5 text-[10px] text-accent">{t.count}</span>}
+          {!!t.count && <span className="ml-1.5 text-[12px] text-accent">{t.count}</span>}
         </button>
       ))}
     </div>
@@ -399,7 +399,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           style={pad}
           onClick={() => { setReq(n); setExec(null); setRun(null); }}
         >
-          <span className="text-[9px] font-bold text-accent w-9 shrink-0">{n.method}</span>
+          <span className="text-[10px] font-bold text-accent w-9 shrink-0">{n.method}</span>
           <span className="text-xs text-text-primary truncate flex-1">{n.name}</span>
           <button type="button" title="Remove request" onClick={(e) => { e.stopPropagation(); removeRequest(n.id, n.name); }} className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-error">
             <Trash2 size={11} />
@@ -431,7 +431,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           <input ref={fileInput} type="file" accept=".json,application/json" multiple hidden onChange={(e) => e.target.files && importFiles(e.target.files)} />
         </div>
         {note && (
-          <p className="mx-3 mb-2 text-[11px] text-text-secondary bg-bg-tertiary/50 rounded-lg px-2 py-1.5 flex gap-2">
+          <p className="mx-3 mb-2 text-[12px] text-text-secondary bg-bg-tertiary/50 rounded-lg px-2 py-1.5 flex gap-2">
             <span className="flex-1">{note}</span>
             <button type="button" onClick={() => setNote('')} className="text-text-muted hover:text-text-primary"><X size={12} /></button>
           </p>
@@ -441,11 +441,11 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
             <Button size="sm" variant="outline" className="w-full" onClick={findApis} loading={finding}>
               <Radar size={12} /> Find APIs on {currentServer.name}
             </Button>
-            {findError && <p className="text-[11px] text-error mt-2 break-words">Could not look at the server: {findError}</p>}
-            {found && found.length === 0 && <p className="text-[11px] text-text-muted mt-2">No web apps found. Nothing on this server answered over HTTP.</p>}
+            {findError && <p className="text-[12px] text-error mt-2 break-words">Could not look at the server: {findError}</p>}
+            {found && found.length === 0 && <p className="text-[12px] text-text-muted mt-2">No web apps found. Nothing on this server answered over HTTP.</p>}
             {found && found.length > 0 && (
               <div className="mt-2 space-y-0.5 max-h-56 overflow-y-auto">
-                <p className="text-[10px] text-text-muted mb-1">Click one to test it.</p>
+                <p className="text-[12px] text-text-muted mb-1">Click one to test it.</p>
                 {found.map((f) => (
                   <button
                     key={f.port}
@@ -454,9 +454,9 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
                     title={f.exposed ? 'Open to the internet' : 'Only reachable from inside the server (not from your computer)'}
                     className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-bg-tertiary/50"
                   >
-                    <span className="text-[11px] font-mono text-accent shrink-0">:{f.port}</span>
+                    <span className="text-[12px] font-mono text-accent shrink-0">:{f.port}</span>
                     <span className="text-xs text-text-primary truncate flex-1">{f.name}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded shrink-0 ${f.exposed ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>{f.exposed ? 'Public' : 'Private'}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${f.exposed ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>{f.exposed ? 'Public' : 'Private'}</span>
                   </button>
                 ))}
               </div>
@@ -488,15 +488,15 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
               </div>
             );
           })}
-          {cols.length === 0 && saved.length === 0 && <p className="text-[11px] text-text-muted px-2 py-3">Import a Postman collection (and its environment) to test it here, or build a request and press Save.</p>}
-          {saved.length > 0 && <p className="text-[10px] uppercase tracking-wide text-text-muted px-2 pt-3 pb-1">Saved requests</p>}
+          {cols.length === 0 && saved.length === 0 && <p className="text-[12px] text-text-muted px-2 py-3">Import a Postman collection (and its environment) to test it here, or build a request and press Save.</p>}
+          {saved.length > 0 && <p className="text-[12px] uppercase tracking-wide text-text-muted px-2 pt-3 pb-1">Saved requests</p>}
           {saved.map((s) => (
             <div
               key={s.id}
               className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 cursor-pointer ${s.id === req.id ? 'bg-accent/15' : 'hover:bg-bg-tertiary/50'}`}
               onClick={() => { setReq(s); setExec(null); setRun(null); }}
             >
-              <span className="text-[10px] font-bold text-accent w-10 shrink-0">{s.method}</span>
+              <span className="text-[12px] font-bold text-accent w-10 shrink-0">{s.method}</span>
               <span className="text-xs text-text-primary truncate flex-1">{s.name}</span>
               <button
                 type="button"
@@ -538,7 +538,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           </Button>
         </div>
         {(missing.length > 0 || resolvedUrl) && (
-          <div className="-mt-1 text-[11px] space-y-0.5">
+          <div className="-mt-1 text-[12px] space-y-0.5">
             {resolvedUrl && <p className="font-mono text-text-muted truncate">→ {resolvedUrl}</p>}
             {missing.length > 0 && (
               <p className="text-warning">
@@ -563,13 +563,13 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
         <div className="min-h-[120px]">
           {tab === 'params' && (
             <>
-              <p className="text-[11px] text-text-muted mb-2">Added to the end of the URL as ?name=value. Use {'{{name}}'} to insert a variable.</p>
+              <p className="text-[12px] text-text-muted mb-2">Added to the end of the URL as ?name=value. Use {'{{name}}'} to insert a variable.</p>
               <RowEditor rows={req.params} onChange={(params) => update({ params })} keyHint="name" valueHint="value" />
             </>
           )}
           {tab === 'headers' && (
             <>
-              <p className="text-[11px] text-text-muted mb-2">Extra information sent with the request, such as Accept or X-Api-Key.</p>
+              <p className="text-[12px] text-text-muted mb-2">Extra information sent with the request, such as Accept or X-Api-Key.</p>
               <RowEditor rows={req.headers} onChange={(headers) => update({ headers })} keyHint="Header name" valueHint="value" />
             </>
           )}
@@ -587,12 +587,12 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
                     Tidy up JSON
                   </Button>
                 )}
-                {req.method === 'GET' && req.bodyKind !== 'none' && <span className="text-[11px] text-warning">GET requests do not send a body. Pick POST or PUT.</span>}
+                {req.method === 'GET' && req.bodyKind !== 'none' && <span className="text-[12px] text-warning">GET requests do not send a body. Pick POST or PUT.</span>}
               </div>
               {req.bodyKind !== 'none' && (
                 <Textarea rows={8} value={req.body} onChange={(e) => update({ body: e.target.value })} placeholder={req.bodyKind === 'json' ? '{\n  "name": "Serop"\n}' : 'Text to send'} />
               )}
-              {jsonError && !req.body.includes('{{') && <p className="text-[11px] text-error">This is not valid JSON yet: {jsonError}</p>}
+              {jsonError && !req.body.includes('{{') && <p className="text-[12px] text-error">This is not valid JSON yet: {jsonError}</p>}
             </div>
           )}
           {tab === 'auth' && (
@@ -610,7 +610,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
                   <Input size="sm" type="password" placeholder="Password" value={req.pass} onChange={(e) => update({ pass: e.target.value })} />
                 </>
               )}
-              <label className="flex items-center gap-2 text-[11px] text-text-secondary pt-2 cursor-pointer">
+              <label className="flex items-center gap-2 text-[12px] text-text-secondary pt-2 cursor-pointer">
                 <input type="checkbox" checked={req.allowInsecure} onChange={(e) => update({ allowInsecure: e.target.checked })} className="accent-[var(--color-accent)]" />
                 Allow untrusted certificate (for self-signed HTTPS on your own server)
               </label>
@@ -618,15 +618,15 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           )}
           {tab === 'scripts' && (
             <div className="space-y-3">
-              <p className="text-[11px] text-text-muted">
+              <p className="text-[12px] text-text-muted">
                 Postman scripts work here: pm.test, pm.expect, pm.response.json(), pm.environment.set, pm.collectionVariables.set. They run in a sandbox. Imported collection and folder scripts are already merged in.
               </p>
               <div>
-                <p className="text-[11px] font-semibold text-text-secondary mb-1">Before sending</p>
+                <p className="text-[12px] font-semibold text-text-secondary mb-1">Before sending</p>
                 <Textarea rows={5} className="font-mono" value={req.pre || ''} onChange={(e) => update({ pre: e.target.value })} placeholder="pm.collectionVariables.set('id', Date.now());" />
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-text-secondary mb-1">After the answer (tests)</p>
+                <p className="text-[12px] font-semibold text-text-secondary mb-1">After the answer (tests)</p>
                 <Textarea rows={5} className="font-mono" value={req.test || ''} onChange={(e) => update({ test: e.target.value })} placeholder="pm.test('is OK', () => pm.response.to.have.status(200));" />
               </div>
             </div>
@@ -658,15 +658,15 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
                   return (
                     <div key={it.req.id} className="border-b border-border/20">
                       <div className="flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-bg-tertiary/40" onClick={() => setExpanded(isOpen ? null : i)}>
-                        {!x ? <span className="w-3.5 text-[10px] text-text-muted">{run.running ? '…' : '–'}</span> : failed ? <XCircle size={14} className="text-error shrink-0" /> : <CheckCircle2 size={14} className="text-success shrink-0" />}
-                        <span className="text-[10px] font-bold text-accent w-10 shrink-0">{it.req.method}</span>
+                        {!x ? <span className="w-3.5 text-[12px] text-text-muted">{run.running ? '…' : '–'}</span> : failed ? <XCircle size={14} className="text-error shrink-0" /> : <CheckCircle2 size={14} className="text-success shrink-0" />}
+                        <span className="text-[12px] font-bold text-accent w-10 shrink-0">{it.req.method}</span>
                         <span className="text-xs text-text-primary truncate flex-1">{it.req.name}</span>
-                        {r?.ok && <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${statusColor(r.status)}`}>{r.status}</span>}
-                        {r?.ok && <span className="text-[11px] text-text-muted w-16 text-right">{r.ms} ms</span>}
-                        {x && x.tests.length > 0 && <span className="text-[11px] text-text-secondary w-12 text-right">{x.tests.filter((t) => t.pass).length}/{x.tests.length}</span>}
+                        {r?.ok && <span className={`text-[12px] px-1.5 py-0.5 rounded font-bold ${statusColor(r.status)}`}>{r.status}</span>}
+                        {r?.ok && <span className="text-[12px] text-text-muted w-16 text-right">{r.ms} ms</span>}
+                        {x && x.tests.length > 0 && <span className="text-[12px] text-text-secondary w-12 text-right">{x.tests.filter((t) => t.pass).length}/{x.tests.length}</span>}
                       </div>
                       {isOpen && x && (
-                        <div className="px-9 pb-2 space-y-1 text-[11px]">
+                        <div className="px-9 pb-2 space-y-1 text-[12px]">
                           <p className="font-mono text-text-muted break-all">{it.req.method} {x.url}</p>
                           {r && !r.ok && <p className="text-error">{r.error}</p>}
                           {x.warnings.map((w) => <p key={w} className="text-warning">{w}</p>)}
@@ -709,7 +709,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
                   {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
                 </Button>
               </div>
-              {exec.warnings.length > 0 && <div className="px-3 py-1.5 text-[11px] text-warning border-b border-border/30">{exec.warnings.join(' · ')}</div>}
+              {exec.warnings.length > 0 && <div className="px-3 py-1.5 text-[12px] text-warning border-b border-border/30">{exec.warnings.join(' · ')}</div>}
               <Tabs
                 value={resTab}
                 onChange={setResTab}
@@ -723,7 +723,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
               <div className="flex-1 overflow-auto p-3">
                 {resTab === 'body' && (
                   <>
-                    {result.truncated && <p className="text-[11px] text-warning mb-2">Response is large, showing the first 5 MB.</p>}
+                    {result.truncated && <p className="text-[12px] text-warning mb-2">Response is large, showing the first 5 MB.</p>}
                     <pre className="text-xs font-mono text-text-primary whitespace-pre-wrap break-all">{shown || '(empty response)'}</pre>
                   </>
                 )}

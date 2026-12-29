@@ -12,6 +12,9 @@ interface PanelProps {
   currentServer: ServerConnection | null;
   proxy: ProxySettings;
   panelTab: 'logs' | 'terminal';
+  /** Closed shows only the tab bar. */
+  open: boolean;
+  onToggleOpen: () => void;
   onTabChange: (tab: 'logs' | 'terminal') => void;
   composePaths?: string[];
   onAddComposePath?: (path: string) => void;
@@ -32,7 +35,7 @@ interface TerminalTab {
   pendingCommand?: string;
 }
 
-export function Panel({ currentServer, proxy, panelTab, onTabChange, composePaths = [], onAddComposePath, onRemoveComposePath, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
+export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTabChange, composePaths = [], onAddComposePath, onRemoveComposePath, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
   const appTheme = useThemeKey();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const xtermTheme = useMemo(() => xtermThemeFromApp(), [appTheme]);
@@ -579,15 +582,15 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
 
   return (
     <div className="flex-1 flex flex-col min-h-0 border-t border-border/20 bg-bg-secondary/35 select-none">
-      <div className="flex items-center justify-between border-b border-border/20 bg-bg-secondary/45 px-3 py-1.5 gap-1 shrink-0">
+      <div className="flex items-center justify-between border-b border-border/20 bg-bg-secondary/45 px-3 h-10 gap-1 shrink-0">
         <div role="tablist" className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => onTabChange('logs')}
             role="tab"
-            aria-selected={panelTab === 'logs'}
+            aria-selected={open && panelTab === 'logs'}
             className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              panelTab === 'logs'
+              open && panelTab === 'logs'
                 ? 'bg-bg-primary text-text-primary shadow-sm'
                 : 'text-text-secondary hover:bg-bg-tertiary/40 hover:text-text-primary'
             }`}
@@ -600,9 +603,9 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
             type="button"
             onClick={() => onTabChange('terminal')}
             role="tab"
-            aria-selected={panelTab === 'terminal'}
+            aria-selected={open && panelTab === 'terminal'}
             className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              panelTab === 'terminal'
+              open && panelTab === 'terminal'
                 ? 'bg-bg-primary text-text-primary shadow-sm'
                 : 'text-text-secondary hover:bg-bg-tertiary/40 hover:text-text-primary'
             }`}
@@ -612,7 +615,8 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
           </button>
           )}
         </div>
-        {panelTab === 'logs' && currentServer && composePaths && composePaths.length > 0 && (
+        <div className="flex items-center gap-3 ml-auto">
+        {open && panelTab === 'logs' && currentServer && composePaths && composePaths.length > 0 && (
           <div className="flex items-center gap-2">
             <label htmlFor="log-tail" className="text-xs text-text-secondary">Start with last</label>
             <Input
@@ -655,8 +659,18 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
             {currentServer.connectionType === 'local' ? 'Local shell' : currentServer.projectLock ? currentServer.projectLock.projectName : `${currentServer.username}@${currentServer.host}`}
           </div>
         )}
+          <button
+            type="button"
+            onClick={onToggleOpen}
+            aria-label={open ? 'Close bottom panel' : 'Open bottom panel'}
+            aria-expanded={open}
+            className="p-1.5 rounded-lg text-text-secondary hover:bg-bg-tertiary/60 hover:text-text-primary transition-colors"
+          >
+            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </button>
+        </div>
       </div>
-      <div className="flex-1 overflow-auto min-h-0 flex flex-col">
+      <div className={`flex-1 overflow-auto min-h-0 flex flex-col ${open ? '' : 'invisible'}`}>
         {panelTab === 'logs' && (
           <>
             {currentServer && (
@@ -705,7 +719,7 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
                           >
                             <div className="min-w-0">
                               <p className="text-[13px] font-semibold text-text-primary truncate" title={p}>{shortName}</p>
-                              <p className="text-[11px] text-text-muted truncate font-mono" title={p}>
+                              <p className="text-[12px] text-text-muted truncate font-mono" title={p}>
                                 {shortName !== p ? `${p} · ` : ''}{isLoading ? 'loading…' : `${services.length} service${services.length !== 1 ? 's' : ''}`}
                               </p>
                             </div>
@@ -928,7 +942,7 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
                                   aria-label="Find in terminal"
                                   className="w-40 bg-transparent text-xs text-text-primary placeholder-text-muted focus:outline-none"
                                 />
-                                <span className="text-[10px] text-text-muted tabular-nums min-w-[3.5rem] text-right" aria-live="polite">
+                                <span className="text-[12px] text-text-muted tabular-nums min-w-[3.5rem] text-right" aria-live="polite">
                                   {search.query ? (search.count ? `${search.index + 1} of ${search.count}` : 'No results') : ''}
                                 </span>
                                 <button
@@ -964,7 +978,7 @@ export function Panel({ currentServer, proxy, panelTab, onTabChange, composePath
                               </div>
                             ) : null}
                             {t.status === 'closed' && !t.connecting && !t.error && (
-                              <div className="flex items-center gap-2 px-3 py-1.5 mb-1 rounded-lg bg-error/10 border border-error/25 text-[11px] font-mono shrink-0">
+                              <div className="flex items-center gap-2 px-3 py-1.5 mb-1 rounded-lg bg-error/10 border border-error/25 text-[12px] font-mono shrink-0">
                                 <span className="text-error font-semibold">Session ended — connection is closed</span>
                                 <button
                                   type="button"

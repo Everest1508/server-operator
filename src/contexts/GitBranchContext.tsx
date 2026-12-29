@@ -115,7 +115,7 @@ export function BranchLabel({ dir, className = '' }: { dir: string | null | unde
       ? [`no branch (${info.commit})`, `No branch is checked out. This folder is on commit ${info.commit}.`]
       : ['branch unavailable', info.error];
   return (
-    <span title={title} className={`inline-flex items-center gap-1 min-w-0 font-mono text-[11px] font-normal ${info.branch ? 'text-text-secondary' : 'text-warning'} ${className}`}>
+    <span title={title} className={`inline-flex items-center gap-1 min-w-0 font-mono text-[12px] font-normal ${info.branch ? 'text-text-secondary' : 'text-warning'} ${className}`}>
       <GitBranch size={11} className="shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
     </span>

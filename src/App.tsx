@@ -84,7 +84,7 @@ function loadComposePathsByServer(): Record<string, string[]> {
   }
 }
 
-const VIEW_IDS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'notes', 'database', 'firewall', 'logs', 'commands', 'api', 'guide', 'settings'];
+const VIEW_IDS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'notes', 'database', 'firewall', 'logs', 'commands', 'api', 'team', 'guide', 'settings'];
 const HASH_PREFIX = '#/';
 
 function viewFromHash(): ViewId {
@@ -231,7 +231,8 @@ export default function App() {
     const iv = setInterval(poll, 3000);
     return () => clearInterval(iv);
   }, []);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('serop-panel-open') === '1');
+  useEffect(() => { localStorage.setItem('serop-panel-open', panelOpen ? '1' : '0'); }, [panelOpen]);
   const [panelHeight, setPanelHeight] = useState(PANEL_DEFAULT);
   const [panelTab, setPanelTab] = useState<'logs' | 'terminal'>('logs');
   const [pendingTerminalCommand, setPendingTerminalCommand] = useState<string | null>(null);
@@ -1750,6 +1751,11 @@ export default function App() {
 
   // Views a project connection may open. Everything else falls back to Docker.
   const PROJECT_LOCK_VIEWS: ViewId[] = ['docker', 'files', 'commands', 'servers', 'team', 'settings'];
+  // Docker lists its containers in the main area; only a locked project still needs the sidebar for its details.
+  const sidebarAvailable = !['settings', 'api', 'logs', 'commands', 'team'].includes(activeView) && !(activeView === 'docker' && currentServer && !projectLock);
+  const sidebarVisible = sidebarOpen && sidebarAvailable;
+  // Logs and terminals have no use on these screens. The panel stays mounted, so running shells survive.
+  const panelAvailable = !['settings', 'team', 'api', 'servers'].includes(activeView);
   const setActiveViewAndRoute = (view: ViewId) => {
     if (projectLock && !PROJECT_LOCK_VIEWS.includes(view)) view = 'docker';
     setActiveView(view);
@@ -2005,6 +2011,8 @@ export default function App() {
           onViewChange={setActiveViewAndRoute}
           sidebarOpen={sidebarOpen}
           onSidebarToggle={() => setSidebarOpen((o) => !o)}
+          sidebarAvailable={sidebarAvailable}
+          panelAvailable={panelAvailable && !!currentServer}
           panelOpen={panelOpen}
           onPanelToggle={() => setPanelOpen((o) => !o)}
           currentServer={currentServer}
@@ -2016,7 +2024,7 @@ export default function App() {
         />
       <div
         style={{
-          width: sidebarOpen && activeView !== 'settings' && activeView !== 'api' && activeView !== 'logs' && activeView !== 'commands' ? `${sidebarWidth}px` : '0px',
+          width: sidebarVisible ? `${sidebarWidth}px` : '0px',
           transition: resizeDrag === 'sidebar' ? 'none' : 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
         className="flex flex-col shrink-0 bg-bg-secondary overflow-hidden"
@@ -2082,9 +2090,9 @@ export default function App() {
       <div
         role="separator"
         style={{
-          opacity: sidebarOpen && activeView !== 'settings' && activeView !== 'api' && activeView !== 'logs' && activeView !== 'commands' ? 1 : 0,
-          pointerEvents: sidebarOpen && activeView !== 'settings' && activeView !== 'api' && activeView !== 'logs' && activeView !== 'commands' ? 'auto' : 'none',
-          width: sidebarOpen && activeView !== 'settings' && activeView !== 'api' && activeView !== 'logs' && activeView !== 'commands' ? '3px' : '0px',
+          opacity: sidebarVisible ? 1 : 0,
+          pointerEvents: sidebarVisible ? 'auto' : 'none',
+          width: sidebarVisible ? '3px' : '0px',
           transition: resizeDrag === 'sidebar' ? 'none' : 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
         className="shrink-0 cursor-col-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors duration-150"
@@ -2103,7 +2111,7 @@ export default function App() {
                 <p className="text-xs text-text-secondary mt-0.5">{connectingToServer.host} ({connectingToServer.username})</p>
               )}
               {proxy?.enabled && connectingToServer.useProxy !== false && (
-                <p className="text-[11px] text-text-muted mt-0.5 bg-bg-tertiary/60 border border-border/40 px-2 py-0.5 rounded-full">Via SOCKS5 proxy</p>
+                <p className="text-[12px] text-text-muted mt-0.5 bg-bg-tertiary/60 border border-border/40 px-2 py-0.5 rounded-full">Via SOCKS5 proxy</p>
               )}
               <Button variant="outline" className="mt-3"
                 onClick={cancelConnect}
@@ -2295,7 +2303,7 @@ export default function App() {
         </div>
         {currentServer && (
           <>
-            {panelOpen && (
+            {panelOpen && panelAvailable && (
               <div
                 role="separator"
                 className="h-[3px] shrink-0 cursor-row-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors duration-150"
@@ -2307,16 +2315,19 @@ export default function App() {
             )}
             <div
               style={{
-                height: panelOpen ? `${panelHeight}px` : '0px',
+                // Closed: just the tab bar, so it is easy to find again
+                height: !panelAvailable ? '0px' : panelOpen ? `${panelHeight}px` : '41px',
                 transition: resizeDrag === 'panel' ? 'none' : 'height 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
               }}
-              className="shrink-0 flex flex-col min-h-0 overflow-hidden"
+              className={`shrink-0 flex flex-col min-h-0 overflow-hidden ${panelAvailable ? '' : 'invisible'}`}
             >
               <Panel
                 currentServer={currentServer}
                 proxy={proxy}
                 panelTab={panelTab}
-                onTabChange={setPanelTab}
+                open={panelOpen}
+                onToggleOpen={() => setPanelOpen((o) => !o)}
+                onTabChange={(tab) => { setPanelTab(tab); setPanelOpen(true); }}
                 composePaths={composePaths}
                 onAddComposePath={addComposePath}
                 onRemoveComposePath={removeComposePath}

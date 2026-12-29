@@ -1,6 +1,5 @@
-import { useState, useRef, useEffect, Fragment } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
-  ChevronRight,
   Folder,
   FileCode,
   Loader2,
@@ -16,7 +15,8 @@ import {
   CopyPlus,
 } from 'lucide-react';
 import type { ServerConnection, FileTreeClipboard } from '../types';
-import { parseLsLine } from '../utils/parseLs';
+import { buildFileNodes } from '../utils/fileNodes';
+import { FileTree } from './ui/file-tree';
 import { Tooltip } from './Tooltip';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
@@ -31,11 +31,6 @@ interface RepoFileTreeMenuState {
   path?: string;
   isDir?: boolean;
   targetDir?: string;
-}
-
-function buildPath(prefix: string, name: string): string {
-  const p = (prefix || '.').trim() || '.';
-  return p === '.' ? name : `${p}/${name}`;
 }
 
 interface RepoSidebarProps {
@@ -195,6 +190,7 @@ export function RepoSidebar({
     setCreatingTargetDir(key);
     setCreatingType(type);
     const relative =
+      key === selectedRepoPath ? '.' :
       selectedRepoPath !== '.' && key.startsWith(`${selectedRepoPath}/`)
         ? key.slice(selectedRepoPath.length + 1)
         : key;
@@ -206,170 +202,73 @@ export function RepoSidebar({
   const repoListingKey = (repoPath: string, relativePath: string) => `${repoPath}:${relativePath}`;
   const canCreate = selectedRepoPath && (onCreateFile || onCreateFolder || onCreateFileAt || onCreateFolderAt);
 
-  const renderRepoTree = (repoPath: string, pathKey: string, depth: number): React.ReactNode => {
-    const listKey = repoListingKey(repoPath, pathKey);
-    const listing = repoTreeListings[listKey];
-    const loading = repoLoadingPaths.has(listKey);
-    const openSet = repoOpenFolders[repoPath] ?? new Set(['.']);
-    const isOpen = openSet.has(pathKey);
-    if (pathKey === '.' && loading && !listing) {
-      return (
-        <div className="flex items-center gap-2 py-1.5 rounded-lg" style={{ paddingLeft: 8 }}>
-          <Loader2 size={13} className="animate-spin shrink-0 text-text-secondary" />
-          <span className="text-text-secondary text-xs">Loading…</span>
-        </div>
-      );
-    }
-    const lines = (listing || '').trim().split('\n').filter(Boolean);
-    const sortedEntries = lines
-      .map((line) => parseLsLine(line))
-      .filter((p): p is NonNullable<typeof p> => p != null);
-    sortedEntries.sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    });
+  const repoOpen = repoOpenFolders[selectedRepoPath ?? ''] ?? new Set(['.']);
+  const toFullPath = (path: string) => (!selectedRepoPath || selectedRepoPath === '.' ? path : path === '.' ? selectedRepoPath : `${selectedRepoPath}/${path}`);
 
+  /** Loading row and the inline "new file/folder" input shown under a folder. */
+  const renderUnder = (path: string, depth: number) => {
+    const key = path || '.';
+    const indent = (depth + 1) * 14 + 6;
+    const creating = creatingTargetDir === toFullPath(key) && creatingType;
+    const loading = !!selectedRepoPath && repoLoadingPaths.has(repoListingKey(selectedRepoPath, key)) && !repoTreeListings[repoListingKey(selectedRepoPath, key)] && (key === '.' || repoOpen.has(key));
+    if (!creating && !loading) return null;
     return (
-      <>
-        {pathKey !== '.' && (
-          <div
-            data-repo-tree-row
-            className="group flex items-center gap-0.5 rounded-lg min-w-0 w-full"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const fullFolderPath = repoPath === '.' ? pathKey : `${repoPath}/${pathKey}`;
-              setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path: fullFolderPath, isDir: true });
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => onToggleRepoFolder(repoPath, pathKey)}
-              className="flex-1 min-w-0 text-left rounded-lg hover:bg-bg-tertiary/50 text-text-primary truncate flex items-center gap-2 transition-colors duration-150"
-              style={{ paddingLeft: depth * 12 + 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4 }}
-              title={pathKey}
-            >
-              <ChevronRight size={13} className={`shrink-0 transition-transform text-text-muted ${isOpen ? 'rotate-90 text-text-primary' : ''}`} />
-              <Folder size={13} className="shrink-0 text-accent" />
-              <span className="truncate text-xs">{pathKey.split('/').pop() || pathKey}</span>
-            </button>
-            {onDeleteEntry && (
-              <button
-                type="button"
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  const fullPath = repoPath === '.' ? pathKey : `${repoPath}/${pathKey}`;
-                  const name = pathKey.split('/').pop() || pathKey;
-                  if (await confirmDialog(`Delete folder "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) {
-                    onDeleteEntry(fullPath);
-                  }
-                }}
-                className="p-1 rounded-md text-text-secondary opacity-0 group-hover:opacity-100 hover:bg-error/15 hover:text-error transition-all shrink-0 cursor-pointer"
-                title={`Delete folder "${pathKey}"`}
-              >
-                <Trash2 size={13} />
-              </button>
+      <li role="none">
+        {creating && (
+          <div className="flex items-center gap-1.5 py-1 pe-2" style={{ paddingInlineStart: indent + 20 }}>
+            {creatingType === 'folder' ? (
+              <Folder size={16} className="shrink-0 text-primary" />
+            ) : (
+              <FileCode size={16} className="shrink-0 text-muted-foreground" />
             )}
+            <Input
+              ref={createInputRef}
+              type="text"
+              value={creatingName}
+              onChange={(e) => setCreatingName(e.target.value)}
+              onKeyDown={handleCreateKeyDown}
+              placeholder={creatingType === 'folder' ? 'Folder name' : 'File name'}
+              className="flex-1 min-w-0"
+              aria-label={creatingType === 'folder' ? 'Folder name' : 'File name'}
+            />
           </div>
         )}
-        {creatingTargetDir === (repoPath === '.' ? pathKey : `${repoPath}/${pathKey}`) && creatingType && (
-          <>
-            <div className="flex items-center gap-2 rounded-lg min-w-0 w-full py-1" style={{ paddingLeft: (depth + 1) * 12 + 8 }}>
-              <span className="w-[13px] shrink-0" />
-              {creatingType === 'folder' ? (
-                <Folder size={13} className="shrink-0 text-accent" />
-              ) : (
-                <FileCode size={13} className="shrink-0 text-text-secondary" />
-              )}
-              <Input
-                ref={createInputRef}
-                type="text"
-                value={creatingName}
-                onChange={(e) => setCreatingName(e.target.value)}
-                onKeyDown={handleCreateKeyDown}
-                placeholder={creatingType === 'folder' ? 'Folder name' : 'File name'} className="flex-1 min-w-0"
-                aria-label={creatingType === 'folder' ? 'Folder name' : 'File name'}
-              />
-            </div>
-            {createError && (
-              <p className="text-error text-xs" style={{ paddingLeft: (depth + 1) * 12 + 40 }}>
-                {createError}
-              </p>
-            )}
-          </>
+        {creating && createError && (
+          <p className="text-error text-xs" style={{ paddingInlineStart: indent + 42 }}>{createError}</p>
         )}
-        {isOpen &&
-          (loading && !listing ? (
-            <div className="flex items-center gap-2 py-1.5 rounded-lg" style={{ paddingLeft: (pathKey === '.' ? 0 : depth + 1) * 12 + 8 }}>
-              <Loader2 size={13} className="animate-spin shrink-0 text-text-secondary" />
-              <span className="text-text-secondary text-xs">Loading…</span>
-            </div>
-          ) : (
-            sortedEntries.map((parsed) => {
-              const name = parsed.name;
-              const isDir = parsed.isDir;
-              const fullPath = buildPath(pathKey, name);
-              const fullFilePath = repoPath === '.' ? fullPath : `${repoPath}/${fullPath}`;
-              if (isDir) {
-                return (
-                  <Fragment key={`${repoPath}-${fullPath}`}>{renderRepoTree(repoPath, fullPath, depth + 1)}</Fragment>
-                );
-              }
-              return (
-                <div
-                  key={`${repoPath}-${fullPath}`}
-                  data-repo-tree-row
-                  className="group flex items-center gap-0.5 rounded-lg min-w-0 w-full"
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path: fullFilePath, isDir: false });
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile?.(fullFilePath)}
-                    className="flex-1 min-w-0 text-left rounded-lg hover:bg-bg-tertiary/50 text-text-primary truncate flex items-center gap-2 transition-colors duration-150"
-                    style={{
-                      paddingLeft: (pathKey === '.' ? depth + 1 : depth + 1) * 12 + 8,
-                      paddingRight: 6,
-                      paddingTop: 4,
-                      paddingBottom: 4,
-                    }}
-                    title={fullFilePath}
-                  >
-                    <span className="w-[13px] shrink-0" />
-                    <FileCode size={13} className="shrink-0 text-text-muted" />
-                    <span className="truncate text-xs">{name}</span>
-                  </button>
-                  {onDeleteEntry && (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (await confirmDialog(`Delete file "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) {
-                          onDeleteEntry(fullFilePath);
-                        }
-                      }}
-                      className="p-1 rounded-md text-text-secondary opacity-0 group-hover:opacity-100 hover:bg-error/15 hover:text-error transition-all shrink-0 cursor-pointer"
-                      title={`Delete file "${name}"`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          ))}
-      </>
+        {loading && (
+          <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground" style={{ paddingInlineStart: indent }}>
+            <Loader2 size={14} className="animate-spin shrink-0" /> Loading…
+          </div>
+        )}
+      </li>
     );
-  }
+  };
+
+  const renderDelete = (path: string, isDir: boolean) => {
+    if (!onDeleteEntry) return null;
+    const kind = isDir ? 'folder' : 'file';
+    const name = path.split('/').pop() || path;
+    return (
+      <button
+        type="button"
+        onClick={async () => {
+          if (await confirmDialog(`Delete ${kind} "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) onDeleteEntry(toFullPath(path));
+        }}
+        className="p-0.5 rounded text-text-secondary hover:bg-error/20 hover:text-error cursor-pointer"
+        title={`Delete ${kind} "${name}"`}
+        aria-label={`Delete ${kind} ${name}`}
+      >
+        <Trash2 size={14} />
+      </button>
+    );
+  };
 
   if (repos.length === 0) {
     return (
       <div className="w-full h-full bg-bg-secondary/30 border-r border-border/20 flex flex-col min-w-0">
         <div className="flex items-center justify-between px-4 py-3 shrink-0">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Projects</span>
+          <span className="text-[12px] font-bold uppercase tracking-widest text-text-muted">Projects</span>
         </div>
         <div className="flex-1 overflow-y-auto py-8 px-4 text-text-muted text-xs text-center leading-relaxed">
           Right-click a folder in the remote file explorer and select &quot;Add as project&quot; to begin tracking directories here.
@@ -381,7 +280,7 @@ export function RepoSidebar({
   return (
     <div className="w-full h-full bg-bg-secondary/30 border-r border-border/20 flex flex-col min-w-0 select-none">
       <div className="flex items-center justify-between px-4 py-3 shrink-0">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Projects</span>
+        <span className="text-[12px] font-bold uppercase tracking-widest text-text-muted">Projects</span>
       </div>
       <div className="shrink-0 flex overflow-x-auto bg-bg-secondary/40 border-b border-border/20 p-1.5 gap-1.5">
         {repos.map((path) => {
@@ -477,7 +376,23 @@ export function RepoSidebar({
               });
             }}
           >
-            {renderRepoTree(selectedRepoPath, '.', 0)}
+            <FileTree
+              key={selectedRepoPath}
+              nodes={buildFileNodes((p) => repoTreeListings[repoListingKey(selectedRepoPath, p)], repoOpen)}
+              open={repoOpen}
+              onToggle={(p) => onToggleRepoFolder(selectedRepoPath, p)}
+              onSelect={(p) => onOpenFile?.(toFullPath(p))}
+              rowProps={(path, isDir) => ({
+                'data-repo-tree-row': true,
+                onContextMenu: (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path: toFullPath(path), isDir });
+                },
+              })}
+              renderActions={onDeleteEntry && renderDelete}
+              renderUnder={renderUnder}
+            />
           </div>
         ) : (
           <div className="py-8 px-2 text-text-muted text-xs text-center italic">Select a project tab above to browse folders.</div>

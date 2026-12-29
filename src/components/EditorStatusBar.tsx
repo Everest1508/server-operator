@@ -35,7 +35,7 @@ const INDENT_CHOICES = [
 const itemClass =
   'flex items-center gap-2 w-full px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer';
 const segmentClass =
-  'h-full flex items-center gap-1 px-2 text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/60 transition-colors cursor-pointer whitespace-nowrap';
+  'h-full flex items-center gap-1 px-2 text-[12px] text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/60 transition-colors cursor-pointer whitespace-nowrap';
 
 /** A status bar item that opens a small menu above it. */
 function StatusMenu({ label, title, children }: { label: ReactNode; title: string; children: (close: () => void) => ReactNode }) {
@@ -134,7 +134,7 @@ export function EditorStatusBar({
     >
       <div className="flex items-stretch min-w-0">
         <BranchLabel dir={fileDir} className="pl-2.5 max-w-[220px]" />
-        <span className="flex items-center px-2.5 text-[11px] text-text-secondary whitespace-nowrap tabular-nums">
+        <span className="flex items-center px-2.5 text-[12px] text-text-secondary whitespace-nowrap tabular-nums">
           Ln {pos.line}, Col {pos.col}
           {pos.selected > 0 && <span className="ml-1.5 text-text-muted">({pos.selected} selected)</span>}
           {pos.cursors > 1 && <span className="ml-1.5 text-text-muted">{pos.cursors} cursors</span>}
@@ -144,7 +144,7 @@ export function EditorStatusBar({
             type="button"
             onClick={() => setEol(false)}
             title="Windows (CRLF) line endings can break this file on a Linux server. Click to convert to LF."
-            className="flex items-center gap-1 px-2 text-[11px] font-medium text-warning bg-warning/10 hover:bg-warning/20 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1 px-2 text-[12px] font-medium text-warning bg-warning/10 hover:bg-warning/20 transition-colors cursor-pointer whitespace-nowrap"
           >
             <AlertTriangle size={11} />
             CRLF can break this on Linux. Convert to LF

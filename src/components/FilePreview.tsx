@@ -72,7 +72,7 @@ export function FilePreview({
             className="max-w-full max-h-full object-contain shadow-lg"
           />
         </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-border/30 text-[11px] text-text-secondary">
+        <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-border/30 text-[12px] text-text-secondary">
           <span>{dims ? `${dims.w} × ${dims.h} px · ` : ''}{formatSize(bytes)} · read-only preview</span>
           {downloadButton}
         </div>
@@ -84,7 +84,7 @@ export function FilePreview({
     return (
       <div className="h-full flex flex-col min-h-0">
         <iframe src={pdfUrl} title={name} className="flex-1 min-h-0 w-full border-0 bg-white" />
-        <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-border/30 text-[11px] text-text-secondary">
+        <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-border/30 text-[12px] text-text-secondary">
           <span>{formatSize(bytes)} · read-only preview</span>
           {downloadButton}
         </div>

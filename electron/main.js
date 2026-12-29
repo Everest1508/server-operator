@@ -1081,6 +1081,13 @@ const SHELL_COLOR_INIT = [
   "if [ -n \"$ZSH_VERSION\" ]; then case \"$PROMPT\" in *'%F'*|*'%{'*) ;; *) PROMPT='%B%F{cyan}%n%f%b@%B%F{yellow}%m%f%b %B%F{blue}%~%f%b %F{red}%#%f ';; esac; fi",
 ].join('; ');
 
+// Prints an invisible marker at every prompt so the app knows a command has finished (see ProjectTerminal).
+// Runs alongside the user's own prompt hooks and keeps $? intact for them.
+const SHELL_IDLE_MARKER_INIT = [
+  "_s(){ _r=$?; printf '\\033]777;i\\007'; return $_r; }",
+  "if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions+=(_s)'; else PROMPT_COMMAND=\"_s${PROMPT_COMMAND:+;$PROMPT_COMMAND}\"; fi",
+].join('; ');
+
 function registerShellHandlers() {
   ipcMain.handle('server:open-shell', async (_, { connection, proxy, cols, rows }) => {
     try {
@@ -1164,6 +1171,7 @@ function registerShellHandlers() {
           if (cwd) parts.push('cd "' + String(cwd).replace(/"/g, '\\"') + '" 2>/dev/null || true');
           if (dockerAlias) parts.push(dockerAlias);
           parts.push(SHELL_COLOR_INIT);
+          parts.push(SHELL_IDLE_MARKER_INIT);
           parts.push('clear');
           stream.write(parts.join('; ') + '\n');
           resolve({ ok: true, shellId });
@@ -4521,7 +4529,12 @@ ipcMain.handle('app:quit', async () => {
 // catch the redirect on a temporary local HTTP server, then exchange the
 // code for a token server-to-server. Same pattern gcloud/AWS CLI/VS Code use —
 // no OS protocol-handler registration needed, identical on all 3 platforms.
+let crmLoginAttempt = null; // { cancel, url } while a sign-in is waiting for the browser
+ipcMain.handle('auth:crm-login-cancel', () => { crmLoginAttempt?.cancel(); });
+ipcMain.handle('auth:crm-login-reopen', () => { if (crmLoginAttempt?.url) return shell.openExternal(crmLoginAttempt.url); });
+
 ipcMain.handle('auth:crm-login', async (_event, { baseUrl }) => {
+  crmLoginAttempt?.cancel();
   return new Promise((resolve, reject) => {
     const state = crypto.randomBytes(16).toString('hex');
     let settled = false;
@@ -4532,8 +4545,11 @@ ipcMain.handle('auth:crm-login', async (_event, { baseUrl }) => {
       settled = true;
       clearTimeout(timeoutId);
       server.close();
+      if (crmLoginAttempt === attempt) crmLoginAttempt = null;
       fn(value);
     };
+    const attempt = { cancel: () => finish(reject, new Error('CRM sign-in cancelled.')), url: null };
+    crmLoginAttempt = attempt;
 
     const server = http.createServer(async (req, res) => {
       const url = new URL(req.url, 'http://127.0.0.1');
@@ -4565,12 +4581,24 @@ ipcMain.handle('auth:crm-login', async (_event, { baseUrl }) => {
           return;
         }
         finish(resolve, { token: data.token, user: data.user });
+        // Bring Serop back in front of the browser.
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          app.focus({ steal: true });
+        }
       } catch (e) {
         finish(reject, new Error(`Could not reach CRM at ${baseUrl}: ${String(e.message || e)}`));
       }
     });
 
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(0, '127.0.0.1', async () => {
+      // Any HTTP answer will do. Without this a CRM that is down leaves the user on a dead browser page.
+      try {
+        await fetch(baseUrl, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+      } catch (e) {
+        finish(reject, new Error(`Could not reach CRM at ${baseUrl}: ${String(e.message || e)}`));
+      }
+      if (settled) return;
       const { port } = server.address();
       const redirectUri = `http://127.0.0.1:${port}/callback`;
       const authorizeUrl = `${baseUrl.replace(/\/$/, '')}/oauth/authorize/?${new URLSearchParams({
@@ -4578,7 +4606,8 @@ ipcMain.handle('auth:crm-login', async (_event, { baseUrl }) => {
         redirect_uri: redirectUri,
         state,
       })}`;
-      shell.openExternal(authorizeUrl);
+      attempt.url = authorizeUrl;
+      shell.openExternal(authorizeUrl).catch((e) => finish(reject, e));
     });
 
     timeoutId = setTimeout(() => {

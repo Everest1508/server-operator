@@ -1,28 +1,30 @@
+import { Fragment } from 'react';
 import StackIcon from './icons/StackIcon';
 import FolderIcon from './icons/FolderIcon';
 import DockerIcon from './icons/DockerIcon';
 import CloudUploadIcon from './icons/CloudUploadIcon';
 import FileDescriptionIcon from './icons/FileDescriptionIcon';
-import { PanelLeftClose, PanelBottomClose, LogOut, Activity, Database, Terminal, Lock, Settings, BookOpen, ShieldCheck, Send, ScrollText, Users } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, PanelBottomClose, PanelBottomOpen, Unplug, Database, Terminal, Lock, Settings, BookOpen, ShieldCheck, Send, ScrollText, Users } from 'lucide-react';
 import type { ViewId, ServerConnection, FeatureFlags } from '../types';
 import { Tooltip } from './Tooltip';
 import { ProjectsMenu } from './ProjectsMenu';
 import { useAuth } from '../contexts/AuthContext';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 
-const items = [
-  { id: 'servers' as const, icon: StackIcon, label: 'Servers' },
-  { id: 'files' as const, icon: FolderIcon, label: 'Files' },
-  { id: 'docker' as const, icon: DockerIcon, label: 'Docker' },
-  { id: 'database' as const, icon: Database, label: 'Database' },
-  { id: 'firewall' as const, icon: ShieldCheck, label: 'Security & Firewall' },
-  { id: 'logs' as const, icon: ScrollText, label: 'Logs' },
-  { id: 'api' as const, icon: Send, label: 'API Tester' },
-  { id: 'commands' as const, icon: Terminal, label: 'Commands' },
-  { id: 'deploy' as const, icon: CloudUploadIcon, label: 'Deploy' },
-  { id: 'notes' as const, icon: FileDescriptionIcon, label: 'Notes & Debug' },
-  { id: 'team' as const, icon: Users, label: 'Teams' },
-  { id: 'guide' as const, icon: BookOpen, label: 'Feature Guide' },
+// Order is unchanged; `startsGroup` draws a line above: server work, then run/ship, then notes and people.
+const items: { id: ViewId; icon: React.ElementType; label: string; startsGroup?: boolean }[] = [
+  { id: 'servers', icon: StackIcon, label: 'Servers' },
+  { id: 'files', startsGroup: true, icon: FolderIcon, label: 'Files' },
+  { id: 'docker', icon: DockerIcon, label: 'Docker' },
+  { id: 'database', icon: Database, label: 'Database' },
+  { id: 'firewall', icon: ShieldCheck, label: 'Security & Firewall' },
+  { id: 'logs', icon: ScrollText, label: 'Logs' },
+  { id: 'api', startsGroup: true, icon: Send, label: 'API Tester' },
+  { id: 'commands', icon: Terminal, label: 'Commands' },
+  { id: 'deploy', icon: CloudUploadIcon, label: 'Deploy' },
+  { id: 'notes', startsGroup: true, icon: FileDescriptionIcon, label: 'Notes & Debug' },
+  { id: 'team', icon: Users, label: 'Teams' },
+  { id: 'guide', icon: BookOpen, label: 'Feature Guide' },
 ];
 
 const flagMapping: Record<string, keyof FeatureFlags> = {
@@ -41,10 +43,40 @@ interface ActivityBarProps {
   sidebarOpen: boolean;
   onSidebarToggle: () => void;
   panelOpen: boolean;
+  /** False on screens without a sidebar. */
+  sidebarAvailable?: boolean;
+  /** False on screens without the bottom panel. */
+  panelAvailable?: boolean;
   onPanelToggle: () => void;
   currentServer?: ServerConnection | null;
   onDisconnect?: () => void;
   onOpenProject?: (connection: ServerConnection) => void;
+}
+
+const btn = 'relative flex w-10 h-[clamp(28px,4.7vh,36px)] shrink-0 items-center justify-center rounded-lg transition-colors duration-150';
+const idle = 'text-text-secondary hover:bg-bg-tertiary/60 hover:text-text-primary';
+const divider = <span aria-hidden className="my-1.5 h-px w-6 shrink-0 bg-text-secondary/35" />;
+
+function ViewButton({ active, label, icon: Icon, onClick, badge = 0 }: { active: boolean; label: string; icon: React.ElementType; onClick: () => void; badge?: number }) {
+  return (
+    <Tooltip content={label} position="right">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={badge ? `${label}, ${badge} pending` : label}
+        aria-current={active ? 'page' : undefined}
+        className={`${btn} ${active ? 'bg-accent/15 text-accent' : idle}`}
+      >
+        {active && <span className="absolute -left-2 inset-y-2 w-[3px] rounded-r-full bg-accent" />}
+        <Icon size={19} strokeWidth={1.8} />
+        {badge > 0 && (
+          <span className="absolute top-0 right-0.5 min-w-4 h-4 px-1 rounded-full bg-error text-white text-[10px] font-bold leading-none flex items-center justify-center">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        )}
+      </button>
+    </Tooltip>
+  );
 }
 
 export function ActivityBar({
@@ -53,6 +85,8 @@ export function ActivityBar({
   sidebarOpen,
   onSidebarToggle,
   panelOpen,
+  sidebarAvailable = true,
+  panelAvailable = true,
   onPanelToggle,
   currentServer,
   onDisconnect,
@@ -61,122 +95,66 @@ export function ActivityBar({
   const { flags } = useFeatureFlags();
   const { notifications } = useAuth();
   const pendingInvites = notifications.filter((n) => n.type === 'team_invitation' && !n.readAt).length;
+  const isEnabled = (id: string) => (flagMapping[id] ? !!flags[flagMapping[id]] : true);
+
+  const visible = items.filter(({ id }) => {
+    if (id === 'commands' && !currentServer?.projectLock) return false;
+    // A project connection only gets Files and Docker (and the Servers list to leave it).
+    if (currentServer?.projectLock && !['servers', 'docker', 'files', 'commands', 'team'].includes(id)) return false;
+    return isEnabled(id) || flags.sidebarUx !== 'hidden';
+  });
 
   return (
-    <div className="flex flex-col w-14 bg-bg-activity/40 border-r border-border/25 shrink-0">
-      <div className="flex flex-col items-center py-3 gap-1.5">
-        {onOpenProject && (
+    <div className="flex flex-col w-14 min-h-0 bg-bg-activity/40 border-r border-border/25 shrink-0">
+      {/* Outside the scroll area: its popover would be clipped inside it */}
+      {onOpenProject && (
+        <div className="flex justify-center pt-2 shrink-0">
           <ProjectsMenu activeProjectId={currentServer?.projectLock?.projectId} onOpenProject={onOpenProject} />
-        )}
-        {items.map(({ id, icon: Icon, label }) => {
-          if (id === 'commands' && !currentServer?.projectLock) return null;
-          // A project connection only gets Files and Docker (and the Servers list to leave it).
-          if (currentServer?.projectLock && id !== 'servers' && id !== 'docker' && id !== 'files' && id !== 'commands' && id !== 'team') return null;
-          const flagKey = flagMapping[id];
-          const isEnabled = flagKey ? !!flags[flagKey] : true;
-
-          if (!isEnabled) {
-            if (flags.sidebarUx === 'hidden') {
-              return null;
-            }
-            // 'disabled' behavior: show grayed out, locked
-            return (
-              <Tooltip key={id} content={`[Locked] ${label} (Enable in Settings)`} position="right">
-                <button
-                  type="button"
-                  disabled
-                  className="w-10 h-10 flex items-center justify-center rounded-lg text-text-muted opacity-30 cursor-not-allowed relative"
-                >
-                  <Icon size={20} strokeWidth={1.8} />
-                  <div className="absolute bottom-0 right-0 bg-bg-activity border border-border/40 rounded-full p-[2px] text-error flex items-center justify-center">
-                    <Lock size={7} strokeWidth={2.5} />
-                  </div>
+        </div>
+      )}
+      <nav aria-label="Views" className="flex flex-1 min-h-0 flex-col items-center gap-0.5 overflow-y-auto pt-0.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {visible.map(({ id, icon: Icon, label, startsGroup }) => (
+          <Fragment key={id}>
+            {startsGroup && divider}
+            {isEnabled(id) ? (
+              <ViewButton
+                active={activeView === id}
+                label={label}
+                icon={Icon}
+                onClick={() => onViewChange(id)}
+                badge={id === 'team' ? pendingInvites : 0}
+              />
+            ) : (
+              <Tooltip content={`${label} is off. Turn it on in Settings.`} position="right">
+                <button type="button" aria-disabled aria-label={`${label}, off`} className={`${btn} text-text-muted cursor-not-allowed`}>
+                  <Icon size={19} strokeWidth={1.8} className="opacity-40" />
+                  <Lock size={9} strokeWidth={2.5} className="absolute bottom-1 right-1.5" />
                 </button>
               </Tooltip>
-            );
-          }
-
-          return (
-            <Tooltip key={id} content={label} position="right">
-              <button
-                type="button"
-                onClick={() => onViewChange(id)}
-                aria-label={label}
-                aria-current={activeView === id ? 'page' : undefined}
-                className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors duration-150 relative ${
-                  activeView === id
-                    ? 'bg-accent/15 text-accent'
-                    : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
-                }`}
-              >
-                {activeView === id && (
-                  <span className="absolute -left-2 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-accent" />
-                )}
-                <Icon size={20} strokeWidth={1.8} />
-                {id === 'team' && pendingInvites > 0 && (
-                  <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-error text-white text-[8px] font-bold flex items-center justify-center">
-                    {pendingInvites}
-                  </span>
-                )}
-              </button>
-            </Tooltip>
-          );
-        })}
-      </div>
-      <div className="mt-auto flex flex-col items-center pb-3 border-t border-border/20 pt-3 gap-1.5">
+            )}
+          </Fragment>
+        ))}
+      </nav>
+      <div className="flex flex-col items-center gap-0.5 border-t border-text-secondary/25 py-2 shrink-0">
         {currentServer && onDisconnect && (
           <Tooltip content={`Disconnect from ${currentServer.name}`} position="right">
-            <button
-              type="button"
-              onClick={onDisconnect}
-              className="w-10 h-10 flex items-center justify-center rounded-lg text-error/80 hover:bg-error/8 hover:text-error transition-all duration-200"
-            >
-              <LogOut size={18} />
+            <button type="button" onClick={onDisconnect} aria-label={`Disconnect from ${currentServer.name}`} className={`${btn} text-text-secondary hover:bg-error/15 hover:text-error`}>
+              <Unplug size={18} strokeWidth={1.8} />
             </button>
           </Tooltip>
         )}
-        <Tooltip content={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} position="right">
-          <button
-            type="button"
-            onClick={onSidebarToggle}
-            className="w-9 h-9 flex items-center justify-center text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary rounded-lg transition-colors"
-          >
-            <PanelLeftClose size={18} />
+        {sidebarAvailable && <Tooltip content={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} position="right">
+          <button type="button" onClick={onSidebarToggle} aria-label="Sidebar" aria-pressed={sidebarOpen} className={`${btn} ${idle}`}>
+            {sidebarOpen ? <PanelLeftClose size={18} strokeWidth={1.8} /> : <PanelLeftOpen size={18} strokeWidth={1.8} />}
           </button>
-        </Tooltip>
-        <Tooltip content={panelOpen ? 'Close panel' : 'Open panel'} position="right">
-          <button
-            type="button"
-            onClick={onPanelToggle}
-            className="w-9 h-9 flex items-center justify-center text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary rounded-lg transition-colors"
-          >
-            <PanelBottomClose size={18} />
+        </Tooltip>}
+        {panelAvailable && <Tooltip content={panelOpen ? 'Hide bottom panel' : 'Show bottom panel'} position="right">
+          <button type="button" onClick={onPanelToggle} aria-label="Bottom panel" aria-pressed={panelOpen} className={`${btn} ${idle}`}>
+            {panelOpen ? <PanelBottomClose size={18} strokeWidth={1.8} /> : <PanelBottomOpen size={18} strokeWidth={1.8} />}
           </button>
-        </Tooltip>
-        <Tooltip content="Settings" position="right">
-          <button
-            type="button"
-            onClick={() => onViewChange('settings')}
-            aria-label="Settings"
-            aria-current={activeView === 'settings' ? 'page' : undefined}
-            className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors duration-150 relative ${
-              activeView === 'settings'
-                ? 'bg-accent/15 text-accent'
-                : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
-            }`}
-          >
-            {activeView === 'settings' && (
-              <span className="absolute -left-2 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-accent" />
-            )}
-            <Settings size={18} strokeWidth={1.8} />
-          </button>
-        </Tooltip>
-
-        {/* Forged branding and copyright */}
-        <div className="flex flex-col items-center justify-center pt-2 mt-1 border-t border-border/20 w-full select-none pointer-events-none opacity-25">
-          <span className="text-[6.5px] font-bold tracking-widest text-text-secondary uppercase scale-90 origin-center leading-none">Forged</span>
-          <span className="text-[6.5px] font-extrabold text-accent tracking-wider leading-none mt-0.5">BeForth</span>
-        </div>
+        </Tooltip>}
+        <ViewButton active={activeView === 'settings'} label="Settings" icon={Settings} onClick={() => onViewChange('settings')} />
+        <span className="mt-1.5 select-none text-[10px] leading-none text-text-secondary [@media(max-height:760px)]:hidden" title="Forged by BeForth">BeForth</span>
       </div>
     </div>
   );
