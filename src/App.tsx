@@ -422,7 +422,12 @@ export default function App() {
   const [reposByServer, setReposByServer] = useState<Record<string, string[]>>(() => loadReposByServer());
   const [composePathsByServer, setComposePathsByServer] = useState<Record<string, string[]>>(() => loadComposePathsByServer());
   const [selectedRepoPath, setSelectedRepoPath] = useState<string | null>(null);
-  const [deploySelectedProjectPath, setDeploySelectedProjectPath] = useState('');
+  // Kept per server: the deploy terminals stay open across switches, and a changed path makes them cd.
+  const [deployPathByServer, setDeployPathByServer] = useState<Record<string, string>>({});
+  const deploySelectedProjectPath = (currentServer && deployPathByServer[currentServer.id]) || '';
+  const setDeploySelectedProjectPath = (path: string) => {
+    if (currentServer) setDeployPathByServer((prev) => ({ ...prev, [currentServer.id]: path }));
+  };
   const [deployContextText, setDeployContextText] = useState('');
   const [deployContextLoading, setDeployContextLoading] = useState(false);
   const [deployContextError, setDeployContextError] = useState<string | null>(null);
@@ -498,7 +503,6 @@ export default function App() {
       setLoadingPaths(new Set());
       setLoadingPath(null);
       setFileLoadError(null);
-      setDeploySelectedProjectPath('');
       setDeployContextText('');
       setDeployContextError(null);
       setRepoLoadingPaths(new Set());
@@ -758,7 +762,7 @@ export default function App() {
   }, [currentServer?.id, repoBasePath]);
 
   useEffect(() => {
-    setDeploySelectedProjectPath((prev) => (prev && deployProjectPaths.includes(prev) ? prev : (deployProjectPaths[0] ?? '')));
+    if (!deployProjectPaths.includes(deploySelectedProjectPath)) setDeploySelectedProjectPath(deployProjectPaths[0] ?? '');
   }, [currentServer?.id, deployProjectPathsKey]);
 
   useEffect(() => {
@@ -2149,6 +2153,7 @@ export default function App() {
               <EditorArea
                 currentServer={currentServer}
                 servers={servers}
+                openServers={serverTabs.map((t) => t.server)}
                 onSelectServer={setCurrentServer}
                 activeView={activeView}
                 proxy={proxy}

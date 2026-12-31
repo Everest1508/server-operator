@@ -428,6 +428,8 @@ interface DeployChatMessage {
 interface DeployViewProps {
   currentServer: ServerConnection;
   servers?: ServerConnection[];
+  /** Servers with an open tab; their terminals stay connected while another server is shown. */
+  openServers?: ServerConnection[];
   onSelectServer?: (server: ServerConnection) => void;
   proxy: ProxySettings;
   onOpenPanel: () => void;
@@ -457,6 +459,7 @@ type DeploySubTab = 'deploy' | 'creators' | 'server' | 'pipeline' | 'git';
 export function DeployView({
   currentServer,
   servers = [],
+  openServers = [],
   onSelectServer,
   proxy,
   onOpenPanel: _onOpenPanel,
@@ -498,7 +501,17 @@ export function DeployView({
   const [deploySplitPercent, setDeploySplitPercent] = useState(65);
   const [deployResizing, setDeployResizing] = useState(false);
   const deployResizeStartRef = useRef({ x: 0, percent: 65 });
-  const runCommandInTerminalRef = useRef<((cmd: string) => void) | null>(null);
+  // One live terminal per server, so switching servers doesn't close the shell.
+  const [terminals, setTerminals] = useState<Record<string, { run: (cmd: string) => void; shellId: string } | null>>({});
+  const terminal = terminals[currentServer.id] ?? null;
+  const isTerminalReady = !!terminal;
+  // Connect a server's terminal the first time it is shown; closing its tab drops it.
+  const shownServerIdsRef = useRef(new Set<string>());
+  shownServerIdsRef.current.add(currentServer.id);
+  const terminalServers = [
+    ...openServers.filter((s) => s.id !== currentServer.id && shownServerIdsRef.current.has(s.id)),
+    currentServer,
+  ];
   const [aiRequest, setAiRequest] = useState('');
   const [aiSuggesting, setAiSuggesting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -506,7 +519,9 @@ export function DeployView({
   const [groqModel, setGroqModel] = useState(loadGroqModel);
 
   // Pipeline form states
-  const [pipelineProjDir, setPipelineProjDir] = useState(currentServer?.projectPath || currentServer?.cwd || '');
+  const [pipelineDirByServer, setPipelineDirByServer] = useState<Record<string, string>>({});
+  const pipelineProjDir = pipelineDirByServer[currentServer.id] ?? (currentServer.projectPath || currentServer.cwd || '');
+  const setPipelineProjDir = (dir: string) => setPipelineDirByServer((prev) => ({ ...prev, [currentServer.id]: dir }));
   const [typedBranch, setTypedBranch] = useState<string | null>(null); // null: follow what the folder has checked out
   const checkedOut = useGitBranch(pipelineProjDir);
   const pipelineBranch = (typedBranch ?? checkedOut?.branch ?? '').trim();
@@ -515,11 +530,9 @@ export function DeployView({
   const [pipelineMigType, setPipelineMigType] = useState<'auto' | 'npm' | 'pip' | 'none'>('auto');
   const [pipelineRestartType, setPipelineRestartType] = useState<'pm2' | 'systemd' | 'none'>('none');
   const [pipelineServiceName, setPipelineServiceName] = useState('');
-  const [isTerminalReady, setIsTerminalReady] = useState(false);
   const [deploying, setDeploying] = useState(false);
   const [deployHistory, setDeployHistory] = useState<any[]>([]);
   const [expandedDeployId, setExpandedDeployId] = useState<number | null>(null);
-  const terminalShellIdRef = useRef<string | null>(null);
 
   const fetchDeployHistory = async () => {
     if (!pipelineProjDir.trim() || !window.serverOperator) return;
@@ -535,7 +548,6 @@ export function DeployView({
   };
 
   useEffect(() => {
-    setPipelineProjDir(currentServer?.projectPath || currentServer?.cwd || '');
     setTypedBranch(null);
   }, [currentServer?.id]);
 
@@ -593,12 +605,12 @@ export function DeployView({
   const executeInLeftTerminal = (cmd?: string) => {
     const toRun = (cmd ?? command).trim();
     if (!toRun) return;
-    runCommandInTerminalRef.current?.(toRun);
+    terminal?.run(toRun);
   };
 
   const handleStartDeployment = async () => {
     const dir = pipelineProjDir.trim();
-    if (!dir || !pipelineBranch || !window.serverOperator || !terminalShellIdRef.current) return;
+    if (!dir || !pipelineBranch || !window.serverOperator || !terminal) return;
     // Read the branch again: the one on screen can be a few seconds old.
     const now = await window.serverOperator.gitBranches?.({ connection: currentServer, proxy: proxy?.enabled ? proxy : undefined, dirs: [dir] });
     const on = now?.branches?.[dir];
@@ -613,7 +625,7 @@ export function DeployView({
     try {
       const res = await window.serverOperator.runDeployPipeline({
         connection: currentServer,
-        shellId: terminalShellIdRef.current,
+        shellId: terminal.shellId,
         projectDir: pipelineProjDir.trim(),
         branch: pipelineBranch,
         depType: pipelineDepType,
@@ -634,14 +646,14 @@ export function DeployView({
   };
 
   const handleRollback = async (commitHash: string) => {
-    if (!pipelineProjDir.trim() || !window.serverOperator || !terminalShellIdRef.current) return;
+    if (!pipelineProjDir.trim() || !window.serverOperator || !terminal) return;
     if (!await confirmDialog(`Roll ${currentServer.name} back to commit ${commitHash.slice(0, 7)}?\n\nThe server will check out that commit and restart the service.`)) return;
 
     setDeploying(true);
     try {
       await window.serverOperator.rollbackDeploy({
         connection: currentServer,
-        shellId: terminalShellIdRef.current,
+        shellId: terminal.shellId,
         projectDir: pipelineProjDir.trim(),
         commitHash,
         restartType: pipelineRestartType,
@@ -716,17 +728,17 @@ export function DeployView({
         })
         .catch(() => {
           // fallback to terminal if bg fails
-          runCommandInTerminalRef.current?.(toRun);
+          terminal?.run(toRun);
         });
-      if (!runCommandInTerminalRef.current) { runBg(); return; }
+      if (!terminal) { runBg(); return; }
       window.serverOperator.deployList?.().then((r) => {
         const busy = r.ok && (r.jobs || []).some((j: any) => j.status === 'running');
-        if (busy) runBg(); else runCommandInTerminalRef.current?.(toRun);
-      }).catch(() => runCommandInTerminalRef.current?.(toRun));
+        if (busy) runBg(); else terminal.run(toRun);
+      }).catch(() => terminal.run(toRun));
     };
     window.addEventListener('deploy-run-command', handler as EventListener);
     return () => window.removeEventListener('deploy-run-command', handler as EventListener);
-  }, [currentServer, activeProjectPath, runCwd, proxy]);
+  }, [currentServer, activeProjectPath, runCwd, proxy, terminal]);
 
   const loadLogs = async (jobId?: string, logPath?: string, reset = true) => {
     if (!window.serverOperator?.deployReadLog) return;
@@ -862,22 +874,22 @@ export function DeployView({
               <BranchLabel dir={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd} className="ml-2 max-w-[50%] align-bottom" />
             </div>
    
-            <ProjectTerminal
-              currentServer={currentServer}
-              proxy={proxy}
-              projectPath={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}
-              disabled={deploying}
-              onReady={(runCommand, shellId) => {
-                runCommandInTerminalRef.current = runCommand;
-                terminalShellIdRef.current = shellId;
-                setIsTerminalReady(true);
-              }}
-              onUnready={() => {
-                runCommandInTerminalRef.current = null;
-                terminalShellIdRef.current = null;
-                setIsTerminalReady(false);
-              }}
-            />
+            {terminalServers.map((server) => {
+              const active = server.id === currentServer.id;
+              return (
+                <div key={server.id} className={active ? 'flex-1 flex flex-col min-h-0' : 'hidden'}>
+                  <ProjectTerminal
+                    currentServer={server}
+                    proxy={proxy}
+                    active={active}
+                    projectPath={!active ? '' : deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}
+                    disabled={deploying}
+                    onReady={(run, shellId) => setTerminals((prev) => ({ ...prev, [server.id]: { run, shellId } }))}
+                    onUnready={() => setTerminals((prev) => (prev[server.id] ? { ...prev, [server.id]: null } : prev))}
+                  />
+                </div>
+              );
+            })}
           </div>
   
           {/* Resize Handle */}
@@ -1360,7 +1372,7 @@ export function DeployView({
                 <ServerToolsView
                   currentServer={currentServer}
                   proxy={proxy}
-                  onRunInTerminal={(cmd: string) => runCommandInTerminalRef.current?.(cmd)}
+                  onRunInTerminal={(cmd: string) => terminal?.run(cmd)}
                 />
               </div>
             </div>

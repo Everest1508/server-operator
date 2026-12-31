@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.20.1 "Stay Connected" - 2026-12-31
+
+### Deploy
+- The Deploy terminal no longer reconnects when you switch servers. Its output and running commands are still there when you switch back.
+- The project you picked in Deploy is remembered for each server while its tab is open.
+- Shortcuts and deploys run on the server you started them on, even if you switch right after clicking.
+
 ## 2.20.0 "Clear Deck" - 2026-12-29
 
 ### Sign-in

@@ -23,6 +23,25 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.20.1',
+    codename: 'Stay Connected',
+    date: '2026-12-31',
+    summary:
+      "The Deploy terminal stays connected when you switch between servers.",
+    groups: [
+      {
+        label: 'Deploy',
+        icon: TerminalSquare,
+        color: '#fbbf24',
+        items: [
+          { type: 'fix', text: "The Deploy terminal no longer reconnects when you switch servers. Its output and running commands are still there when you switch back." },
+          { type: 'fix', text: "The project you picked in Deploy is remembered for each server while its tab is open." },
+          { type: 'fix', text: "Shortcuts and deploys run on the server you started them on, even if you switch right after clicking." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.20.0',
     codename: 'Clear Deck',
     date: '2026-12-29',

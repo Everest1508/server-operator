@@ -10,7 +10,9 @@ import { Button } from './ui/Button';
 export interface ProjectTerminalProps {
   currentServer: ServerConnection | null;
   proxy: ProxySettings;
-  /** Project path to cd into when shell opens (e.g. selected project from dropdown) */
+  /** False while another server is shown: the shell keeps running, hidden. */
+  active: boolean;
+  /** Project path to cd into when shell opens (e.g. selected project from dropdown). Empty: stay put. */
   projectPath: string;
   /** Called when terminal is ready; pass a function that sends a command to this terminal */
   onReady: (runCommand: (cmd: string) => void, shellId: string) => void;
@@ -19,7 +21,7 @@ export interface ProjectTerminalProps {
   disabled?: boolean;
 }
 
-export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, onUnready, disabled = false }: ProjectTerminalProps) {
+export function ProjectTerminal({ currentServer, proxy, active, projectPath, onReady, onUnready, disabled = false }: ProjectTerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const shellIdRef = useRef<string | null>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -39,8 +41,14 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
     if (busy && !markerSeenRef.current) return;
     if (idleRef.current === !busy) return;
     idleRef.current = !busy;
-    window.dispatchEvent(new CustomEvent('deploy:terminal-busy', { detail: busy }));
+    if (activeRef.current) window.dispatchEvent(new CustomEvent('deploy:terminal-busy', { detail: busy }));
   };
+  // The busy pill follows the terminal of the server on screen.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    if (active) window.dispatchEvent(new CustomEvent('deploy:terminal-busy', { detail: !idleRef.current }));
+  }, [active]);
 
   const onReadyRef = useRef(onReady);
   const onUnreadyRef = useRef(onUnready);
@@ -64,9 +72,15 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
     setError(null);
     setStatus('connecting');
     const api = window.serverOperator;
+    let cancelled = false;
     api
       .openShell({ connection: currentServer, proxy })
       .then((res) => {
+        if (cancelled) {
+          // closed while still connecting: don't leave the shell running
+          if (res.shellId) void api.closeShell({ shellId: res.shellId });
+          return;
+        }
         setConnecting(false);
         if (!res.ok || !res.shellId) {
           setStatus('closed');
@@ -80,12 +94,14 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
         onReadyRef.current(runCommand, res.shellId);
       })
       .catch((e) => {
+        if (cancelled) return;
         setConnecting(false);
         setStatus('closed');
         setError(e?.message || 'Failed to open shell');
         onUnreadyRef.current();
       });
     return () => {
+      cancelled = true;
       const id = shellIdRef.current;
       if (id) {
         try {
@@ -99,8 +115,13 @@ export function ProjectTerminal({ currentServer, proxy, projectPath, onReady, on
   }, [currentServer?.id, proxy?.enabled, runCommand]);
 
   // When projectPath changes and we already have a shell, cd to the new path
+  const lastCdRef = useRef('');
   useEffect(() => {
     if (!shellId || !projectPath.trim()) return;
+    // Coming back to this server with the same path: leave whatever is running alone.
+    const cdKey = `${shellId}:${projectPath}`;
+    if (lastCdRef.current === cdKey) return;
+    lastCdRef.current = cdKey;
     const pathEsc = `"${String(projectPath).replace(/"/g, '\\"')}"`;
     window.serverOperator?.shellWrite({ shellId, data: `cd ${pathEsc}\n` });
   }, [projectPath, shellId]);

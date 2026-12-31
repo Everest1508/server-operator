@@ -97,6 +97,8 @@ function loadEditorPrefs(): { wordWrap: boolean; minimap: boolean } {
 interface EditorAreaProps {
   currentServer: ServerConnection | null;
   servers: ServerConnection[];
+  /** Servers with an open tab; their deploy terminals stay connected. */
+  openServers?: ServerConnection[];
   onSelectServer?: (server: ServerConnection) => void;
   activeView: ViewId;
   proxy: ProxySettings;
@@ -156,6 +158,7 @@ function basename(path: string): string {
 export function EditorArea({
   currentServer,
   servers,
+  openServers,
   onSelectServer,
   activeView,
   proxy,
@@ -368,6 +371,7 @@ export function EditorArea({
           <DeployView
             currentServer={currentServer}
             servers={servers}
+            openServers={openServers}
             onSelectServer={onSelectServer}
             proxy={proxy}
             onOpenPanel={onPanelOpen}
