@@ -241,6 +241,7 @@ const secrets = require('./secrets');
 const { registerThemeHandlers } = require('./themes');
 const { registerFileOps } = require('./fileOps');
 const { registerDbOps } = require('./dbOps');
+const { registerDbExport } = require('./dbExport');
 const { shellInit, understandsInit } = require('./shellInit');
 
 let mainWindow;
@@ -3314,6 +3315,14 @@ ipcMain.handle('database:disconnect', async (_, { serverId }) => {
   return { ok: true };
 });
 
+registerDbExport({
+  ipcMain, dialog, isLocalWorkspace, getOrCreateConnection, log,
+  getWindow: () => BrowserWindow.getFocusedWindow() || mainWindow,
+  keepAlive: (connection, proxy) => {
+    const entry = connectionPool.get(poolKey(connection, proxy));
+    if (entry) entry.lastUsed = Date.now();
+  },
+});
 const dbOps = registerDbOps({ ipcMain, connections: activeDbConnections, splitSqlStatements, isNoop: isSqlImportNoop, openSftp, log });
 
 function sqlComment(text) {
@@ -3343,7 +3352,7 @@ function sqlValue(value, dialect) {
   if (typeof value === 'bigint') return String(value);
   if (typeof value === 'boolean') return dialect === 'postgres' ? (value ? 'TRUE' : 'FALSE') : (value ? '1' : '0');
   const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return `'${str.replace(/'/g, "''")}'`;
+  return `'${(dialect === 'mysql' ? str.replace(/\\/g, '\\\\') : str).replace(/'/g, "''")}'`;
 }
 
 async function mysqlTables(dbClient) {
@@ -3630,19 +3639,7 @@ async function exportPostgresData(dbClient, tables) {
   return chunks.join('');
 }
 
-function buildDockerDumpCommand(images, dumpTool, mode, dbName, user, pass) {
-  const modeFlag = dumpTool === 'pg_dump'
-    ? (mode === 'schema' ? '--schema-only' : mode === 'data' ? '--data-only' : '')
-    : (mode === 'schema' ? '--no-data' : mode === 'data' ? '--no-create-info' : '');
-  const escape = (s) => String(s || '').replace(/'/g, "'\\''");
-  const imgFilter = images.split(',').map((i) => `--filter "ancestor=${i.trim()}"`).join(' ');
-  if (dumpTool === 'pg_dump') {
-    return `C=$(docker ps -q ${imgFilter} --filter "status=running" --format "{{.Names}}" 2>/dev/null | head -1); if [ -n "$C" ]; then docker exec "$C" pg_dump -U '${escape(user)}' -d '${escape(dbName)}' --no-owner --no-acl ${modeFlag} 2>/dev/null; fi`;
-  } else {
-    return `C=$(docker ps -q ${imgFilter} --filter "status=running" --format "{{.Names}}" 2>/dev/null | head -1); if [ -n "$C" ]; then docker exec "$C" mysqldump -u '${escape(user)}' -p'${escape(pass)}' '${escape(dbName)}' --skip-comments --no-tablespaces --skip-add-drop-table --skip-add-locks ${modeFlag} 2>/dev/null; fi`;
-  }
-}
-
+/** Reads every table through the open connection. Only for when the database's own tool is missing (see dbExport.js): it is slow and, on Postgres, leaves out views, functions, triggers and other schemas. */
 ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
   const connInfo = activeDbConnections.get(serverId);
   if (!connInfo) {
@@ -3665,7 +3662,7 @@ ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
           const rows = await dbAll(`SELECT * FROM "${name.replace(/"/g, '""')}"`);
           for (const row of rows) {
             const cols = Object.keys(row).map(c => `"${c.replace(/"/g, '""')}"`).join(', ');
-            const vals = Object.values(row).map(v => v === null ? 'NULL' : typeof v === 'number' ? v : `'${String(v).replace(/'/g, "''")}'`).join(', ');
+            const vals = Object.values(row).map((v) => sqlValue(v, 'sqlite')).join(', ');
             dataSql += `INSERT INTO "${name.replace(/"/g, '""')}" (${cols}) VALUES (${vals});\n`;
           }
         }
@@ -3685,7 +3682,7 @@ ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
   }
 
   try {
-    const { dbClient, dbType, databaseName, localPort, username, password } = connInfo;
+    const { dbClient, dbType, databaseName } = connInfo;
     if (dbType === 'redis') {
       return { ok: false, error: 'Redis does not support .sql schema or data exports.' };
     }
@@ -3703,107 +3700,37 @@ ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
     ].join('\n');
 
     let body = '';
-    let toolOk = false;
-
-    // 1. Try remote docker exec dump via SSH
-    try {
-      const dumpCmd = dbType === 'postgres'
-        ? buildDockerDumpCommand('postgres', 'pg_dump', mode, databaseName, username, password)
-        : buildDockerDumpCommand('mysql,mariadb', 'mysqldump', mode, databaseName, username, password);
-      if (dumpCmd) {
-        const sshConn = await getOrCreateConnection(connection, proxy);
-        if (sshConn) {
-          const execResult = await execCommand(sshConn, dumpCmd, '');
-          if (execResult.code === 0 && execResult.stdout && execResult.stdout.trim().length > 100) {
-            body = execResult.stdout;
-            toolOk = true;
-            log('Export via SSH docker exec succeeded', { serverId, dbType });
-          }
-        }
+    const tables = dbType === 'mysql' ? await mysqlTables(dbClient) : await pgTables(dbClient);
+    if (dbType === 'mysql') {
+      if (mode === 'schema') {
+        body = await exportMysqlSchema(dbClient, tables);
+      } else if (mode === 'data') {
+        body = await exportMysqlData(dbClient, tables);
+      } else {
+        body = [
+          await exportMysqlSchema(dbClient, tables),
+          '\n',
+          '-- Data export\n',
+          await exportMysqlData(dbClient, tables),
+        ].join('');
       }
-    } catch (e) {
-      log('SSH docker export failed, trying local tools', { serverId, error: e.message });
-    }
-
-    // 2. Try local pg_dump / mysqldump
-    if (!toolOk && dbType === 'postgres') {
-      try {
-        const pgDumpArgs = [
-          '-h', '127.0.0.1',
-          '-p', String(localPort),
-          '-U', username,
-          '-d', databaseName,
-          '--no-owner',
-          '--no-acl',
-        ];
-        if (mode === 'schema') pgDumpArgs.push('--schema-only');
-        else if (mode === 'data') pgDumpArgs.push('--data-only');
-        const env = { ...process.env, PGPASSWORD: password || '' };
-        const out = execSync('pg_dump', pgDumpArgs, { env, encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
-        body = out;
-        toolOk = true;
-      } catch (e) {
-        log('pg_dump not available locally', { serverId, error: e.message });
-      }
-    }
-    if (!toolOk && dbType === 'mysql') {
-      try {
-        const myArgs = [
-          '-h', '127.0.0.1',
-          '-P', String(localPort),
-          '-u', username,
-          `-p${password || ''}`,
-          databaseName,
-          '--skip-comments',
-          '--no-tablespaces',
-          '--skip-add-drop-table',
-          '--skip-add-locks',
-          '--skip-set-charset',
-        ];
-        if (mode === 'schema') myArgs.push('--no-data');
-        else if (mode === 'data') myArgs.push('--no-create-info');
-        const out = execSync('mysqldump', myArgs, { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
-        body = out;
-        toolOk = true;
-      } catch (e) {
-        log('mysqldump not available locally', { serverId, error: e.message });
-      }
-    }
-
-    // 3. Fallback to manual export
-    if (!toolOk) {
-      const tables = dbType === 'mysql' ? await mysqlTables(dbClient) : await pgTables(dbClient);
-      if (dbType === 'mysql') {
-        if (mode === 'schema') {
-          body = await exportMysqlSchema(dbClient, tables);
-        } else if (mode === 'data') {
-          body = await exportMysqlData(dbClient, tables);
-        } else {
-          body = [
-            await exportMysqlSchema(dbClient, tables),
-            '\n',
-            '-- Data export\n',
-            await exportMysqlData(dbClient, tables),
-          ].join('');
-        }
-      } else if (dbType === 'postgres') {
-        if (mode === 'schema') {
-          body = [
-            await exportPostgresSequences(dbClient),
-            await exportPostgresSchema(dbClient, tables),
-          ].join('');
-        } else if (mode === 'data') {
-          body = await exportPostgresData(dbClient, tables);
-        } else {
-          body = [
-            await exportPostgresSequences(dbClient),
-            '\n',
-            await exportPostgresSchema(dbClient, tables),
-            '\n',
-            '-- Data export\n',
-            await exportPostgresData(dbClient, tables),
-          ].join('');
-        }
+    } else if (dbType === 'postgres') {
+      if (mode === 'schema') {
+        body = [
+          await exportPostgresSequences(dbClient),
+          await exportPostgresSchema(dbClient, tables),
+        ].join('');
+      } else if (mode === 'data') {
+        body = await exportPostgresData(dbClient, tables);
+      } else {
+        body = [
+          await exportPostgresSequences(dbClient),
+          '\n',
+          await exportPostgresSchema(dbClient, tables),
+          '\n',
+          '-- Data export\n',
+          await exportPostgresData(dbClient, tables),
+        ].join('');
       }
     }
 
@@ -3818,6 +3745,9 @@ ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
   }
 });
 
+/** Newer pg_dump versions put `\\restrict` lines around the SQL. Only psql understands them. */
+const withoutPsqlOrders = (sql) => String(sql || '').replace(/^\\(un)?restrict [^\n]*$/gm, '');
+
 /** `backslash`: MySQL text may hold \\' as an escaped quote. */
 function splitSqlStatements(sql, backslash = false) {
   const statements = [];
@@ -3828,6 +3758,7 @@ function splitSqlStatements(sql, backslash = false) {
   let lineComment = false;
   let blockComment = false;
   let dollarTag = null;
+  let delimiter = ';';
 
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i];
@@ -3857,6 +3788,16 @@ function splitSqlStatements(sql, backslash = false) {
         dollarTag = null;
       }
       continue;
+    }
+
+    // mysqldump changes the delimiter around triggers and routines. It is an order to the client, not SQL.
+    if (backslash && (ch === 'D' || ch === 'd') && (i === 0 || sql[i - 1] === '\n') && !single && !double && !backtick) {
+      const order = /^delimiter[ \t]+(\S+)[^\n]*(\n|$)/i.exec(sql.slice(i, i + 80));
+      if (order) {
+        delimiter = order[1];
+        i += order[0].length - 1;
+        continue;
+      }
     }
 
     if (backslash && ch === '\\' && next && (single || double)) {
@@ -3917,15 +3858,16 @@ function splitSqlStatements(sql, backslash = false) {
       continue;
     }
 
-    if (ch === ';' && !single && !double && !backtick) {
+    if (sql.startsWith(delimiter, i) && !single && !double && !backtick) {
       const trimmed = current.trim();
       // The body of a trigger, or of a MySQL routine, has semicolons of its own and closes with END.
-      if ((backslash ? /^create\b[^;]*?\b(trigger|procedure|function)\b/i : /^create\s+(temp\s+|temporary\s+)?trigger\b/i).test(trimmed) && /\bbegin\b/i.test(trimmed) && !/\bend$/i.test(trimmed)) {
+      if (delimiter === ';' && (backslash ? /^create\b[^;]*?\b(trigger|procedure|function)\b/i : /^create\s+(temp\s+|temporary\s+)?trigger\b/i).test(trimmed) && /\bbegin\b/i.test(trimmed) && !/\bend$/i.test(trimmed)) {
         current += ch;
         continue;
       }
       if (trimmed) statements.push(trimmed);
       current = '';
+      i += delimiter.length - 1;
       continue;
     }
 
@@ -3940,7 +3882,7 @@ function splitSqlStatements(sql, backslash = false) {
 function isSqlImportNoop(statement) {
   const compact = statement
     .replace(/--[^\n]*(?:\n|$)/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\*(?!!\d)[\s\S]*?\*\//g, '') // MySQL runs what is inside /*!50003 ... */
     .trim();
   return !compact;
 }
@@ -3962,7 +3904,7 @@ ipcMain.handle('database:import-sql', async (event, { serverId, sql }) => {
 
     // SQLite: run statements on local db copy, then upload back to server
     if (dbType === 'sqlite') {
-      const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
+      const statements = splitSqlStatements(withoutPsqlOrders(sql), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
       if (!statements.length) return { ok: false, error: 'No SQL statements found in the selected file.' };
       event.sender.send('import-progress', { serverId, type: 'start', total: statements.length });
       for (const statement of statements) {
@@ -3976,7 +3918,7 @@ ipcMain.handle('database:import-sql', async (event, { serverId, sql }) => {
       return { ok: true, statements: executed };
     }
 
-    const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((statement) => !isSqlImportNoop(statement));
+    const statements = splitSqlStatements(withoutPsqlOrders(sql), connInfo.dbType === 'mysql').filter((statement) => !isSqlImportNoop(statement));
     if (!statements.length) {
       return { ok: false, error: 'No SQL statements found in the selected file.' };
     }
@@ -4010,7 +3952,8 @@ ipcMain.handle('database:import-sql', async (event, { serverId, sql }) => {
       throw err;
     } finally {
       if (dbType === 'postgres') {
-        try { await dbClient.query('SET session_replication_role = origin'); } catch (_) {}
+        // A dump sets its own search path and limits; the view keeps using this connection.
+        try { await dbClient.query('RESET ALL'); } catch (_) {}
       }
     }
 
@@ -4036,6 +3979,10 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
       return { ok: false, error: 'Redis does not support SQL imports.' };
     }
 
+    // Before anything is deleted: a wrong file must not cost the data.
+    const statements = splitSqlStatements(withoutPsqlOrders(sql), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
+    if (!statements.length) return { ok: false, error: 'No SQL statements found in the selected file.' };
+
     // SQLite: drop all user tables, then replay statements on local db, upload back
     if (dbType === 'sqlite') {
       const dbRun = (q) => new Promise((res, rej) => connInfo.sqliteDb.run(q, [], (e) => e ? rej(e) : res()));
@@ -4045,8 +3992,6 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
       for (const t of existingTables) {
         await dbRun(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
       }
-      const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
-      if (!statements.length) return { ok: false, error: 'No SQL statements found in the selected file.' };
       event.sender.send('import-progress', { serverId, type: 'start', total: statements.length });
       for (const statement of statements) {
         lastStatement = statement.slice(0, 120);
@@ -4075,26 +4020,30 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
         }
         await dbClient.query('SET FOREIGN_KEY_CHECKS = 1');
       }
+      const [views] = await dbClient.query("SHOW FULL TABLES WHERE Table_type = 'VIEW'");
+      for (const v of views) await dbClient.query(`DROP VIEW IF EXISTS ${mysqlIdent(Object.values(v)[0])}`);
+      const [routines] = await dbClient.query('SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS type FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()');
+      for (const x of routines) await dbClient.query(`DROP ${x.type === 'FUNCTION' ? 'FUNCTION' : 'PROCEDURE'} IF EXISTS ${mysqlIdent(x.name)}`);
       log('Full import: tables dropped, starting import', { serverId });
-    } else if (dbType === 'postgres') {
-      log('Full import: DROP SCHEMA public CASCADE', { serverId });
-      await dbClient.query('DROP SCHEMA public CASCADE');
-      await dbClient.query('CREATE SCHEMA public');
-      await dbClient.query('SET session_replication_role = replica');
-      log('Full import: schema recreated, FK enforcement disabled', { serverId });
-    }
-
-    const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
-    if (!statements.length) {
-      log('Full import: no SQL statements found', { serverId });
-      return { ok: false, error: 'No SQL statements found in the selected file.' };
     }
 
     log('Full import: executing', { serverId, totalStatements: statements.length });
     event.sender.send('import-progress', { serverId, type: 'start', total: statements.length });
 
-    if (dbType === 'postgres') await dbClient.query('BEGIN');
+    if (dbType === 'postgres') {
+      await dbClient.query('SET session_replication_role = replica');
+      await dbClient.query('BEGIN');
+    }
     try {
+      // Deleting is part of the transaction, so a failed import brings the old data back.
+      if (dbType === 'postgres') {
+        log('Full import: DROP SCHEMA public CASCADE', { serverId });
+        const { rows: schemas } = await dbClient.query("SELECT nspname FROM pg_namespace WHERE nspname NOT IN ('public', 'information_schema') AND nspname NOT LIKE 'pg\\_%'");
+        for (const { nspname } of schemas) await dbClient.query(`DROP SCHEMA IF EXISTS ${pgIdent(nspname)} CASCADE`);
+        await dbClient.query('DROP SCHEMA public CASCADE');
+        await dbClient.query('CREATE SCHEMA public');
+        log('Full import: schema recreated, FK enforcement disabled', { serverId });
+      }
       for (const statement of statements) {
         lastStatement = statement.slice(0, 120);
         await dbClient.query(statement);
@@ -4116,7 +4065,8 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
       throw err;
     } finally {
       if (dbType === 'postgres') {
-        try { await dbClient.query('SET session_replication_role = origin'); } catch (_) {}
+        // A dump sets its own search path and limits; the view keeps using this connection.
+        try { await dbClient.query('RESET ALL'); } catch (_) {}
       }
     }
 

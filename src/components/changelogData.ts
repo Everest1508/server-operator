@@ -23,6 +23,26 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '3.0.2',
+    codename: 'Fast Backup',
+    date: '2027-01-01',
+    summary: "Database downloads are much faster and complete, with progress and a Cancel button.",
+    groups: [
+      {
+        label: 'Database',
+        icon: Database,
+        color: '#34d399',
+        items: [
+          { type: 'fix', text: "Downloading a database is much faster. The server now makes and compresses the backup, instead of the app copying every row." },
+          { type: 'fix', text: "PostgreSQL and MySQL backups now include views, functions and triggers. PostgreSQL backups also include every schema and the ID counters." },
+          { type: 'feat', text: "Every database in the list has a download button, so you can save it without opening it. You see the size and speed, and can cancel." },
+          { type: 'fix', text: "A backup is always made from the container you picked, and one that stops halfway is reported instead of saved." },
+          { type: 'improve', text: "Emptying a database to run a .sql file checks the file first. On PostgreSQL, a failed import brings the old data back." },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.0.1',
     codename: 'True Drag',
     date: '2027-01-01',

@@ -28,6 +28,9 @@ ipcRenderer.on('update-check-result', (_event, payload) => {
 ipcRenderer.on('ssh-host-key-prompt', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('ssh-host-key-prompt', { detail: payload }));
 });
+ipcRenderer.on('db-export-progress', (_event, payload) => {
+  window.dispatchEvent(new CustomEvent('db-export-progress', { detail: payload }));
+});
 ipcRenderer.on('import-progress', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('import-progress', { detail: payload }));
 });
@@ -107,6 +110,7 @@ contextBridge.exposeInMainWorld('serverOperator', {
   connectDatabase: (opts) => ipcRenderer.invoke('database:connect', opts),
   disconnectDatabase: (opts) => ipcRenderer.invoke('database:disconnect', opts),
   db: (action, opts) => ipcRenderer.invoke(`db:${action}`, opts),
+  dbExport: (action, opts) => ipcRenderer.invoke(`db-export:${action}`, opts),
   exportDatabaseSql: (opts) => ipcRenderer.invoke('database:export-sql', opts),
   importDatabaseSql: (opts) => ipcRenderer.invoke('database:import-sql', opts),
   importFullDatabaseSql: (opts) => ipcRenderer.invoke('database:import-sql-full', opts),

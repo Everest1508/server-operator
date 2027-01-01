@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, Database, Eye, KeyRound, MoreHorizontal, Plus, RefreshCw, SquareTerminal, Table2, Unplug, X } from 'lucide-react';
+import { Cloud, Database, Download, Eye, KeyRound, Loader2, MoreHorizontal, Plus, RefreshCw, SquareTerminal, Table2, Unplug, X } from 'lucide-react';
 import { useMonaco } from '@monaco-editor/react';
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
@@ -12,12 +12,13 @@ import { Input } from './ui/Input';
 import { confirmDialog } from '../utils/confirm';
 import { showMenu, type MenuEntry } from '../workbench/Menu';
 import { dbApi, quoteTable, saveText, tableKey, type DbType, type Filter, type Overview, type TableRef } from '../database/dbApi';
+import { cancelExport, runExport, size, useExportJob } from '../database/exportJob';
 import { TableTab } from '../database/TableTab';
 import { SqlTab } from '../database/SqlTab';
 import { KeyTab } from '../database/KeyTab';
 
 type ExportMode = 'schema' | 'data' | 'full';
-interface Target { dbType: DbType; host: string; port: string; username: string; password: string; database: string; filePath: string }
+interface Target { dbType: DbType; host: string; port: string; username: string; password: string; database: string; filePath: string; /** The Docker container it runs in, when picked from the list. */ container?: string }
 interface DockerDatabaseTarget extends Omit<Target, 'filePath'> { id: string; name: string; image: string; state?: string; status?: string; source: 'published-port' | 'container-ip' | 'default-port' }
 type Tab = { id: string; kind: 'table' | 'key'; table: TableRef; filters?: Filter[] } | { id: string; kind: 'sql'; title: string; initial?: string };
 
@@ -29,6 +30,8 @@ const ENGINES: Record<DbType, { label: string; port: string; user: string; datab
 };
 const blank = (dbType: DbType): Target => ({ dbType, host: '127.0.0.1', port: ENGINES[dbType].port, username: ENGINES[dbType].user, password: '', database: ENGINES[dbType].database, filePath: '' });
 const describe = (t: Omit<Target, 'password'>) => (t.dbType === 'sqlite' ? t.filePath : `${t.username ? `${t.username}@` : ''}${t.host}:${t.port}${t.database ? `/${t.database}` : ''}`);
+
+const SLOW_NOTE = (type: DbType) => (type === 'postgres' ? 'It is slow, and it leaves out views, functions, triggers and every schema except public.' : 'It is slow, and it leaves out views, routines and triggers.');
 
 /** Databases used on a server, without passwords. */
 const recentKey = (serverId: string) => `serop-db-recent:${serverId}`;
@@ -118,7 +121,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     setConnecting(name);
     setError('');
     setForm(target);
-    const { dbType, filePath, ...rest } = target;
+    const { dbType, filePath, container: _container, ...rest } = target;
     const late = new Promise<{ ok: false; error: string }>((resolve) => setTimeout(() => resolve({ ok: false, error: 'No answer after 20 seconds. Check the address and that the database is running.' }), 20000));
     const r = await Promise.race([
       window.serverOperator.connectDatabase({ connection: currentServer, proxy, dbType, config: dbType === 'sqlite' ? { filePath } : rest }),
@@ -127,7 +130,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     if (mine !== attempt.current) return;
     setConnecting('');
     if (!r.ok) { setConn(null); setTabs([]); setError(r.error || 'Could not connect'); return; }
-    const { password: _, ...safe } = target;
+    const { password: _, container: _c, ...safe } = target;
     const list = [safe, ...readRecent(serverId).filter((x) => describe(x) !== describe(safe) || x.dbType !== safe.dbType)].slice(0, 6);
     try { localStorage.setItem(recentKey(serverId), JSON.stringify(list)); } catch { /* storage full */ }
     setRecent(list);
@@ -223,23 +226,23 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     if (activeTab === id) setActiveTab(rest[Math.min(i, rest.length - 1)]?.id ?? '');
   };
 
-  const handleExportSql = async (mode: ExportMode) => {
-    if (!currentServer || !window.serverOperator?.exportDatabaseSql) return;
-    setWorking('Exporting…');
+  const exportNow = useExportJob();
+  /** Saves a backup with the database's own tool. Reading it table by table is only offered when there is no such tool. */
+  const download = async (target: Target, mode: ExportMode, name: string) => {
     setNotice(null);
-
-    try {
-      const res = await window.serverOperator.exportDatabaseSql({ serverId: currentServer.id, mode });
-      if (res.ok && res.sql) {
-        saveText(res.sql, res.filename || `database-${mode}.sql`, 'application/sql');
-      } else {
-        setNotice({ tone: 'error', text: res.error || 'SQL export failed' });
-      }
-    } catch (err: any) {
-      setNotice({ tone: 'error', text: err.message || String(err) });
-    } finally {
-      setWorking('');
+    if (target.dbType !== 'sqlite') {
+      const r = await runExport<{ file: string; written: number; received: number; ms: number }>('save', { connection: currentServer, proxy, target, mode }, name);
+      if (r.cancelled) return;
+      if (r.ok) { setNotice({ tone: 'success', text: `Saved ${name} to ${r.file} (${size(r.written)}, ${Math.max(1, Math.round(r.ms / 1000))} s).` }); return; }
+      const isOpen = conn && describe(conn) === describe(target) && conn.dbType === target.dbType;
+      if (!r.noTool || !isOpen) { setNotice({ tone: 'error', text: `${name} was not saved. ${r.error}${r.noTool ? ' Open the database first to save it the slow way.' : ''}` }); return; }
+      if (!await confirmDialog(`${r.error}\n\nServer Operator can read every table itself instead. ${SLOW_NOTE(target.dbType)}`, { title: 'Save the slow way?', confirmLabel: 'Save anyway', danger: false })) return;
     }
+    setWorking('Reading every table…');
+    const res = await window.serverOperator!.exportDatabaseSql({ serverId, mode }).catch((e) => ({ ok: false as const, error: String(e), sql: undefined, filename: undefined }));
+    setWorking('');
+    if (res.ok && res.sql !== undefined) saveText(res.sql, res.filename || `${name}.sql`, 'application/sql');
+    else setNotice({ tone: 'error', text: res.error || 'SQL export failed' });
   };
 
   const handleImportSqlFile = async (file: File | null) => {
@@ -315,7 +318,11 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     setWorking('Backing up…');
     setNotice(null);
     try {
-      const exportRes = await window.serverOperator.exportDatabaseSql({ serverId: currentServer!.id, mode: 'full' });
+      let exportRes: { ok: boolean; sql?: string; filename?: string; error?: string; cancelled?: boolean; noTool?: boolean } = conn!.dbType === 'sqlite' ? { ok: false, noTool: true } : await runExport<{ sql: string }>('text', { connection: currentServer, proxy, target: conn!, mode: 'full' }, conn!.database);
+      if (exportRes.cancelled) return;
+      if (exportRes.noTool && (conn!.dbType === 'sqlite' || await confirmDialog(`${exportRes.error}\n\nServer Operator can read every table itself instead. ${SLOW_NOTE(conn!.dbType)}`, { title: 'Back up the slow way?', confirmLabel: 'Back up anyway', danger: false }))) {
+        exportRes = await window.serverOperator.exportDatabaseSql({ serverId: currentServer!.id, mode: 'full' });
+      }
       if (!exportRes.ok || !exportRes.sql) {
         setNotice({ tone: 'error', text: exportRes.error || 'Export failed' });
         return;
@@ -367,12 +374,14 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     }
   };
 
+  const downloadMenu = (target: Target, name: string): MenuEntry[] => [
+    { heading: `Download ${name}` },
+    { label: 'Everything…', disabled: !!exportNow, run: () => download(target, 'full', name) },
+    { label: 'Tables only, no rows…', disabled: !!exportNow, run: () => download(target, 'schema', name) },
+    { label: 'Rows only…', disabled: !!exportNow, run: () => download(target, 'data', name) },
+  ];
   const databaseMenu = (): MenuEntry[] => [
-    { heading: 'Export' },
-    { label: 'Everything…', disabled: !!working, run: () => handleExportSql('full') },
-    { label: 'Tables only, no rows…', disabled: !!working, run: () => handleExportSql('schema') },
-    { label: 'Rows only…', disabled: !!working, run: () => handleExportSql('data') },
-    { label: 'Back up to Cloudinary', disabled: !!working, run: handleBackupToCloudinary },
+    { label: 'Back up to Cloudinary', disabled: !!working || !!exportNow, run: handleBackupToCloudinary },
     'sep',
     { heading: 'Import' },
     { label: 'Run a .sql file…', disabled: !!working, run: () => importFileInputRef.current?.click() },
@@ -399,7 +408,8 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                 ? <Select size="sm" containerClassName="min-w-0 flex-1" value={overview.current ?? ''} onChange={async (database) => { if (database !== overview.current && await mayLeave()) void connect({ ...conn, database }, database); }} options={[...(overview.current ? [] : [{ value: '', label: 'Choose a database…' }]), ...overview.databases.map((d) => ({ value: d, label: d }))]} />
                 : <span className="min-w-0 flex-1 truncate pl-1 text-xs" title={describe(conn)}>{conn.dbType === 'sqlite' ? conn.filePath.split(/[\\/]/).pop() : overview?.current || describe(conn)}</span>}
               <button type="button" className="wb-icon-btn" title="Read the list again" aria-label="Reload the list" disabled={reading} onClick={() => void refresh()}><RefreshCw size={12} className={reading ? 'animate-spin' : ''} /></button>
-              {conn.dbType !== 'redis' && <button type="button" className="wb-icon-btn" title="Export, import and backup" aria-label="Database menu" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Database', databaseMenu())}><MoreHorizontal size={14} /></button>}
+              {conn.dbType !== 'redis' && <button type="button" className="wb-icon-btn" title="Download the database" aria-label="Download the database" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Download', downloadMenu({ ...conn, database: overview?.current || conn.database }, overview?.current || conn.database || 'database'))}><Download size={13} /></button>}
+              {conn.dbType !== 'redis' && <button type="button" className="wb-icon-btn" title="Import and backup" aria-label="Database menu" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Database', databaseMenu())}><MoreHorizontal size={14} /></button>}
               <button type="button" className="wb-icon-btn" title="Disconnect" aria-label="Disconnect" onClick={() => void disconnect()}><Unplug size={13} /></button>
             </div>
             <div className="shrink-0 px-2 py-1.5"><Input size="sm" placeholder={conn.dbType === 'redis' ? 'Find a key' : 'Find a table'} aria-label={conn.dbType === 'redis' ? 'Find a key' : 'Find a table'} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) openTable(found[0]); if (e.key === 'Escape') setSearch(''); }} /></div>
@@ -448,6 +458,15 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
         sidebar,
       )}
 
+      {exportNow && (
+        <div role="status" className="flex h-8 shrink-0 items-center gap-3 border-b border-border bg-bg-secondary px-3 text-xs">
+          <Loader2 size={13} className="shrink-0 animate-spin text-accent" />
+          <span className="truncate">{exportNow.received ? 'Saving' : 'Preparing'} {exportNow.name}</span>
+          {exportNow.received > 0 && <span className="tabular-nums text-text-muted">{size(exportNow.written)} ({size(exportNow.received)} sent), {size(exportNow.speed)}/s</span>}
+          <Button variant="outline" size="sm" className="ml-auto" onClick={cancelExport}>Cancel</Button>
+        </div>
+      )}
+      {(working || notice) && <div className="flex items-start gap-1 p-2"><div className="min-w-0 flex-1"><Message tone={working ? 'info' : notice!.tone}>{working || notice!.text}</Message></div>{!working && <button type="button" className="wb-icon-btn" title="Close" aria-label="Close message" onClick={() => setNotice(null)}><X size={12} /></button>}</div>}
       {!conn ? (
         <div className="wb-page">
           {error && <div className="p-3 pb-0"><Message>{error}</Message></div>}
@@ -459,7 +478,7 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
                   <button type="button" className="flex min-w-0 flex-1 cursor-pointer gap-2 text-left" disabled={!!connecting} onClick={() => {
                     // Passwords are not kept, so one from a running container is used, or it is asked for.
                     const box = docker.find((d) => d.dbType === r.dbType && d.host === r.host && d.port === r.port && d.username === r.username);
-                    const target = { ...r, password: box?.password ?? '' };
+                    const target = { ...r, password: box?.password ?? '', container: box?.id };
                     if (r.dbType === 'sqlite' || box) void connect(target, describe(r));
                     else { setForm(target); setTimeout(() => document.getElementById('db-password')?.focus()); }
                   }}>
@@ -473,14 +492,20 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
           <Section id="db-docker" title="Running in Docker" count={docker.length || undefined} flush actions={<button type="button" onClick={() => void findDocker()} disabled={dockerLoading} className="wb-icon-btn" title="Look again" aria-label="Look for databases again"><RefreshCw size={12} className={dockerLoading ? 'animate-spin' : ''} /></button>}>
             {dockerError ? <div className="px-3"><Message>{dockerError}</Message></div>
               : !docker.length ? <p className="wb-note px-3">{dockerLoading ? 'Looking…' : 'No database containers are running here.'}</p>
-                : docker.map(({ id, name, image, source, state: _s, status: _t, ...t }) => (
-                  <button key={id} type="button" className="wb-list-row" disabled={!!connecting} title={`${image.startsWith('sha256:') ? '' : `${image}\n`}${describe({ ...t, filePath: '' })}${source === 'container-ip' ? '\nThrough the container’s own address' : ''}`} onClick={() => void connect({ ...t, filePath: '' }, name)}>
-                    <Database size={14} strokeWidth={1.75} />
-                    <span className="w-60 shrink-0 truncate">{name}</span>
-                    <span className="truncate text-text-muted">{ENGINES[t.dbType]?.label ?? t.dbType}{t.database && t.dbType !== 'redis' ? `, ${t.database}` : ''}</span>
-                    <span className="end">{connecting === name ? 'Connecting…' : t.port}</span>
-                  </button>
-                ))}
+                : docker.map(({ id, name, image, source, state: _s, status: _t, ...t }) => {
+                  const target: Target = { ...t, filePath: '', container: id };
+                  return (
+                    <div key={id} className="wb-list-row !py-0 !pr-1.5">
+                      <Database size={14} strokeWidth={1.75} />
+                      <button type="button" className="flex min-h-[26px] min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" disabled={!!connecting} title={`${image.startsWith('sha256:') ? '' : `${image}\n`}${describe(target)}${source === 'container-ip' ? '\nThrough the container’s own address' : ''}`} onClick={() => void connect(target, name)}>
+                        <span className="w-60 shrink-0 truncate">{name}</span>
+                        <span className="truncate text-text-muted">{ENGINES[t.dbType]?.label ?? t.dbType}{t.database && t.dbType !== 'redis' ? `, ${t.database}` : ''}</span>
+                        <span className="ml-auto text-text-muted">{connecting === name ? 'Connecting…' : t.port}</span>
+                      </button>
+                      {t.dbType === 'redis' ? <span className="w-6 shrink-0" /> : <button type="button" className="wb-icon-btn" title="Download" aria-label={`Download ${name}`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Download', downloadMenu(target, t.database || name))}><Download size={13} /></button>}
+                    </div>
+                  );
+                })}
           </Section>
           <form onSubmit={(e) => { e.preventDefault(); void connect(form, 'form'); }}>
             <Section id="db-connection" title="Connect to another database" note={currentServer.connectionType === 'local' ? undefined : 'The connection goes through SSH, so the database port can stay closed to the internet.'}>
@@ -521,7 +546,6 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
             </div>
             <span className="flex items-center pr-1"><button type="button" className="wb-icon-btn" title="New query" aria-label="New query" onClick={() => newQuery()}><Plus size={14} /></button></span>
           </div>
-          {(working || notice) && <div className="flex items-start gap-1 p-2"><div className="min-w-0 flex-1"><Message tone={working ? 'info' : notice!.tone}>{working || notice!.text}</Message></div>{!working && <button type="button" className="wb-icon-btn" title="Close" aria-label="Close message" onClick={() => setNotice(null)}><X size={12} /></button>}</div>}
           {tabs.map((t) => (t.kind === 'sql'
             ? <SqlTab key={`${scope}:${t.id}`} serverId={serverId} dbType={conn.dbType} scope={scope} draftKey={`serop-db-draft:${scope}:${t.id}`} initial={t.initial} visible={t.id === activeTab} onWrote={() => void refresh()} />
             : t.kind === 'key' ? <KeyTab key={`${scope}:${t.id}`} serverId={serverId} name={t.table.name} visible={t.id === activeTab} />

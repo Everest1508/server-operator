@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "3.0.1",
+      "softwareVersion": "3.0.2",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,24 +405,27 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 3.0.1</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 3.0.2</h2>
           <p class="section__subtitle">
-            A fix for the terminal tab list, which resized in the opposite direction to your mouse.
+            Database downloads are much faster and complete, with progress and a Cancel button.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v3.0.1</span>
-                <h3>True Drag</h3>
+                <span class="release-badge">v3.0.2</span>
+                <h3>Fast Backup</h3>
               </div>
               <p>2027-01-01</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Terminal</h4>
+                <h4>Database</h4>
                 <ul>
-                    <li>Dragging the divider beside the terminal tab list now moves it the same way as your mouse.</li>
-                    <li>The divider stays under the pointer after you reach the narrowest or widest size.</li>
+                    <li>Downloading a database is much faster. The server now makes and compresses the backup, instead of the app copying every row.</li>
+                    <li>PostgreSQL and MySQL backups now include views, functions and triggers. PostgreSQL backups also include every schema and the ID counters.</li>
+                    <li>Every database in the list has a download button, so you can save it without opening it. You see the size and speed, and can cancel.</li>
+                    <li>A backup is always made from the container you picked, and one that stops halfway is reported instead of saved.</li>
+                    <li>Emptying a database to run a .sql file checks the file first. On PostgreSQL, a failed import brings the old data back.</li>
                 </ul>
               </article>
             </div>
@@ -522,7 +525,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.0.1</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.0.2</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

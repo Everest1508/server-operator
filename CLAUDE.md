@@ -57,6 +57,8 @@ One `FileExplorer` serves the Explorer and Projects panels. All file changes go 
 
 `DatabaseView.tsx` owns connecting, the table list and the tabs; `TableTab` (rows, filters, edits, structure), `SqlTab` and `KeyTab` (Redis) sit on one `Grid`. Everything goes through `dbApi.ts` to the `db:*` channels. Rules to keep: values are driver parameters, never glued into SQL; grid edits run in one transaction and each must change exactly one row, or all are rolled back; numbers and dates stay the text the database prints, so nothing is rounded; Redis is read with `SCAN`, never `KEYS`. A SQLite file on a server is worked on as a local copy, so every write must end in `pushSqlite`, which refuses when the file changed on the server.
 
+Backups (`electron/dbExport.js`, `src/database/exportJob.ts`) run the database's own dump tool next to the database, in the exact container that was picked, and stream the compressed output to a file. A file counts as complete only when it ends with the tool's closing line. The old table-by-table export in `main.js` is a fallback the user has to agree to, because it leaves things out.
+
 ### Views (`src/components/ui/view.tsx`)
 
 Views are built from `ViewBar`, `Section`, `Field`, `Status` and `Message`, plus the `wb-list-row` and `wb-grid` classes. No cards, page titles, icon tiles or coloured pills. A plain `title` attribute is enough for a tooltip: `TitleTooltips` draws it in the app's style.

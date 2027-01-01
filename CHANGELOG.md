@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.2 "Fast Backup" - 2027-01-01
+
+### Database
+- Downloading a database is much faster. The server now makes and compresses the backup, instead of the app copying every row.
+- PostgreSQL and MySQL backups now include views, functions and triggers. PostgreSQL backups also include every schema and the ID counters.
+- Every database in the list has a download button, so you can save it without opening it. You see the size and speed, and can cancel.
+- A backup is always made from the container you picked, and one that stops halfway is reported instead of saved.
+- Emptying a database to run a .sql file checks the file first. On PostgreSQL, a failed import brings the old data back.
+
 ## 3.0.0 "Workbench" - 2027-01-01
 
 ### Workbench

@@ -19,7 +19,7 @@ export function GuideView({ selectedGuideId }: { selectedGuideId: string }) {
               'Press Save, or Ctrl+S. All changes are saved together; if one fails, none is kept.',
               'Right-click a cell to copy, set NULL, filter by the value, or duplicate or delete the row.',
               'Use the Query tab for SQL. Ctrl+Enter runs everything, or only what you selected. Stop ends a slow query.',
-              'Export, import and backups are in the menu next to the database name.',
+              'Use the download button next to a database to save a backup. Import is in the menu beside it.',
             ],
             tips: 'A small arrow in a cell means the value belongs to another table. Click it to open that row.'
           },
