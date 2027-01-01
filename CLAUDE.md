@@ -39,13 +39,35 @@ Small pieces of view-local state (dropdown ordering, hidden items, etc.) are kep
 
 `src/components/Select.tsx` is the shared custom dropdown (portal-rendered, supports optional drag-reorder and per-item remove via opt-in props) used across views instead of a native `<select>`.
 
+### Workbench (`src/workbench/`)
+
+The frame around the views. `App.tsx` still owns connection and open-file state, and renders each view into a panel.
+
+- **Panels** are listed in `panels.ts`. `layout.ts` is the only code that opens, moves, hides or saves them (docking engine: `dockview-react`). Panel content is portalled into a permanent host element (`hostFor`), so moving or closing a panel never remounts it. That is what keeps shells and queries alive; do not render panel content inside dockview components.
+- **Commands** (`commands.ts`, list in `appCommands.ts`): every menu item, shortcut and palette entry is a registered command. Add one there instead of adding a `keydown` listener. Inside a terminal, plain Ctrl+letter goes to the shell.
+- **Workspaces** (`workspaces.ts`) are saved layouts. A saved layout that names an unknown panel is dropped, so renaming a panel id resets the workspaces that use it.
+- **Inspector**: describe a thing as an `Inspectable` (`PropertyGrid.tsx`) and the grid supplies fields, validation, search and reset.
+- Panels, menus and dialogs use the tokens in `index.css`; see `design.md`. Theme surfaces must be plain hex, because Monaco and xterm read them.
+
+### File explorer (`src/explorer/`, `electron/fileOps.js`)
+
+One `FileExplorer` serves the Explorer and Projects panels. All file changes go through `fileApi.ts` and `electron/fileOps.js`, which works the same on local folders and over SSH. Rules to keep: resolve paths to absolute before acting, never overwrite without a `conflict` answer, send deleted or replaced items to `~/.serop-trash`, call `assertInProjectScope` (done in `open()`), and pass file contents over stdin (one SSH argument is limited to 128 KB). Root access (`sudo: true`) needs a password unless the machine allows sudo without one: the backend answers `needsPassword`, `fileApi` asks once and retries, and the password stays in the main process for 15 minutes. The editor owns its text: content from typing is never written back into Monaco.
+
+### Database (`src/database/`, `electron/dbOps.js`)
+
+`DatabaseView.tsx` owns connecting, the table list and the tabs; `TableTab` (rows, filters, edits, structure), `SqlTab` and `KeyTab` (Redis) sit on one `Grid`. Everything goes through `dbApi.ts` to the `db:*` channels. Rules to keep: values are driver parameters, never glued into SQL; grid edits run in one transaction and each must change exactly one row, or all are rolled back; numbers and dates stay the text the database prints, so nothing is rounded; Redis is read with `SCAN`, never `KEYS`. A SQLite file on a server is worked on as a local copy, so every write must end in `pushSqlite`, which refuses when the file changed on the server.
+
+### Views (`src/components/ui/view.tsx`)
+
+Views are built from `ViewBar`, `Section`, `Field`, `Status` and `Message`, plus the `wb-list-row` and `wb-grid` classes. No cards, page titles, icon tiles or coloured pills. A plain `title` attribute is enough for a tooltip: `TitleTooltips` draws it in the app's style.
+
 ### Connection model (`src/types.ts` `ServerConnection`)
 
 Four `connectionType`s share the same IPC handlers in `main.js`, so most file/command/docker/database code has to branch on connection type:
 - **`ec2`** — SSH with a private key file (`privateKeyPath`).
 - **`password`** — SSH with username/password (keyboard-interactive).
 - **`cloudflare`** — SSH tunneled through a local `cloudflared access ssh` subprocess instead of a raw TCP socket.
-- **`local`** — no SSH at all; commands run directly on the host machine via `child_process`, sandboxed under `connection.projectPath`/`cwd`. There's also an implicit **dummy** workspace (`connection.id === 'dummy'`) that runs the same local path but is sandboxed to a `dummy-root/` folder (see `getDummyRoot`/`resolveDummyPath` in `main.js`) — used for trying the app without any real server.
+- **`local`** — no SSH at all; commands run directly on the host machine via `child_process`, starting in `connection.projectPath`/`cwd`. Relative paths stay inside that folder; full paths (`/etc/hosts`) may point anywhere, as in a terminal. There's also an implicit **dummy** workspace (`connection.id === 'dummy'`) that runs the same local path but is sandboxed to a `dummy-root/` folder (see `getDummyRoot`/`resolveDummyPath` in `main.js`) — used for trying the app without any real server.
 
 Any global Tor/SOCKS5 proxy setting (`ProxySettings`) is layered on top of `ec2`/`password` SSH connections (`useProxy()` in `main.js`); a server can opt out with `useProxy: false`.
 
@@ -59,7 +81,9 @@ Projects can carry a `.server-operator/*.serop` folder (created by the CLI init 
 
 ### Terminal/shell streaming
 
-Interactive shells (`ProjectTerminal.tsx`, `Panel.tsx`) open a PTY-like SSH shell channel via `server:open-shell`, then stream bytes both ways: keystrokes go out via `shellWrite`, output arrives as `shell-output` events (re-dispatched by preload.js) and is fed into an `xterm.js` instance. The same `runCommand`-callback pattern (`onReady(runCommand, shellId)`) is used to let sibling components (e.g. a deploy shortcut button) inject a command into an already-open terminal instead of opening a new shell.
+Look and behaviour come from `src/terminal/`: `terminalPrefs.ts` (settings and colour themes, applied live by `createTerminal`), `TerminalSettings.tsx`, and `highlight.ts`, which colours the command being typed. `electron/shellInit.js` is the one line typed into every new bash or zsh: tool colours, prompt, and the invisible markers `777;i` (last command done), `777;b` (typing starts here) and `777;x` (a command starts) that the highlighter and the busy state depend on. It must not touch files on the machine and must stay under 4096 bytes.
+
+Local shells run under the system `script` tool, which gives them a pseudo-terminal without a native module; Windows still uses plain pipes. Interactive shells (`ProjectTerminal.tsx`, `Panel.tsx`) open a PTY-like SSH shell channel via `server:open-shell`, then stream bytes both ways: keystrokes go out via `shellWrite`, output arrives as `shell-output` events (re-dispatched by preload.js) and is fed into an `xterm.js` instance. The same `runCommand`-callback pattern (`onReady(runCommand, shellId)`) is used to let sibling components (e.g. a deploy shortcut button) inject a command into an already-open terminal instead of opening a new shell.
 
 # >>> token-skill (auto-generated; do not edit) >>>
 ## Project map (token skill — graphify)

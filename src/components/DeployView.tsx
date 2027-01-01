@@ -1,9 +1,12 @@
 import { Fragment, useState, useRef, useEffect } from 'react';
-import { Rocket, TerminalSquare, Loader2, Key, FileCode, FolderTree, Send, Sparkles, Play, ChevronDown, Server, Copy, Wand2, GitBranch, RefreshCw, GitCommitHorizontal, ArrowUpRight, SlidersHorizontal } from 'lucide-react';
+import { Rocket, TerminalSquare, Loader2, FileCode, Send, Play, Server, Copy, GitBranch, RefreshCw, GitCommitHorizontal, SlidersHorizontal, PanelRightClose, PanelRightOpen, Settings2 } from 'lucide-react';
+import { runCommand } from '../workbench/commands';
+import { createStore, useStore } from '../workbench/store';
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
 import { BranchLabel, useGitBranch, useRefreshGitBranches } from '../contexts/GitBranchContext';
+import { Field, Section, Status, ViewBar, type ViewTab } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 import { loadProjectContext } from '../utils/loadProjectContext';
 import { GitPanel } from './GitPanel';
@@ -456,6 +459,9 @@ const hasServerOperator = typeof window !== 'undefined' && typeof window.serverO
 
 type DeploySubTab = 'deploy' | 'creators' | 'server' | 'pipeline' | 'git';
 
+/** Whether Ask AI is folded into a strip, so the terminal gets the width. */
+const aiFoldedStore = createStore<boolean>(false, 'serop-deploy-ai-folded', (raw) => raw === true);
+
 export function DeployView({
   currentServer,
   servers = [],
@@ -491,10 +497,11 @@ export function DeployView({
     }
   }, [deploySubTab, isPipelineEnabled, isCreatorsEnabled, isServerEnabled]);
 
+  const aiFolded = useStore(aiFoldedStore);
   const showRightPanel =
     deploySubTab === 'pipeline' ||
     deploySubTab === 'server' ||
-    (deploySubTab === 'deploy' && isAiEnabled);
+    (deploySubTab === 'deploy' && isAiEnabled && !aiFolded);
   const [command, setCommand] = useState('');
   const [groqApiKey, setGroqApiKey] = useState(loadGroqApiKey);
   const [deployChatMessages, setDeployChatMessages] = useState<DeployChatMessage[]>([]);
@@ -800,34 +807,18 @@ export function DeployView({
 
   return (
     <div className="flex-grow flex flex-col bg-bg-primary min-h-0">
-      {/* Top Tabs */}
-      <div role="tablist" className="flex bg-bg-secondary/35 border-b border-border/20 px-3 py-1.5 gap-1 shrink-0 select-none">
-        {([
-          { id: 'deploy', label: 'Terminal', icon: <TerminalSquare size={13} />, show: true },
-          { id: 'pipeline', label: 'Git deploy', icon: <GitBranch size={13} />, show: isPipelineEnabled },
-          { id: 'git', label: 'Git', icon: <GitCommitHorizontal size={13} />, show: true },
-          { id: 'creators', label: 'Config creators', icon: <FileCode size={13} />, show: isCreatorsEnabled },
-          { id: 'server', label: 'Server admin', icon: <Server size={13} />, show: isServerEnabled },
-        ] as { id: DeploySubTab; label: string; icon: React.ReactNode; show: boolean }[])
-          .filter((t) => t.show)
-          .map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={deploySubTab === t.id}
-              onClick={() => setDeploySubTab(t.id)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                deploySubTab === t.id
-                  ? 'bg-bg-primary text-text-primary shadow-sm'
-                  : 'text-text-secondary hover:bg-bg-tertiary/40 hover:text-text-primary'
-              }`}
-            >
-              {t.icon}
-              {t.label}
-            </button>
-          ))}
-      </div>
+      <ViewBar
+        label="Deploy"
+        tabs={([
+          { id: 'deploy', label: 'Terminal', icon: TerminalSquare, show: true },
+          { id: 'pipeline', label: 'Git deploy', icon: GitBranch, show: isPipelineEnabled },
+          { id: 'git', label: 'Git', icon: GitCommitHorizontal, show: true },
+          { id: 'creators', label: 'Config creators', icon: FileCode, show: isCreatorsEnabled },
+          { id: 'server', label: 'Server admin', icon: Server, show: isServerEnabled },
+        ] as (ViewTab<DeploySubTab> & { show: boolean })[]).filter((t) => t.show)}
+        active={deploySubTab}
+        onChange={setDeploySubTab}
+      />
 
       {/* Content: Config creators when that sub-tab is selected */}
       {deploySubTab === 'git' && (
@@ -864,14 +855,15 @@ export function DeployView({
             }}
             className="flex flex-col min-h-0 border-r border-border/20 bg-bg-primary overflow-hidden"
           >
-            <div className="shrink-0 px-3.5 py-2 border-b border-border/20 bg-bg-secondary/45 select-none">
-              <span className="text-xs text-text-secondary">
+            <div className="flex h-[26px] shrink-0 items-center gap-2 border-b border-border px-3 select-none">
+              <span className="min-w-0 truncate text-xs text-text-secondary">
                 {currentServer.connectionType === 'local' ? 'Local terminal' : `Terminal on ${currentServer.name}`}
                 {(deploySubTab === 'pipeline' ? pipelineProjDir : runCwd) && (
                   <span className="font-mono text-text-muted"> · {deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}</span>
                 )}
               </span>
-              <BranchLabel dir={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd} className="ml-2 max-w-[50%] align-bottom" />
+              <BranchLabel dir={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd} className="max-w-[40%] shrink-0" />
+              <button type="button" className="wb-icon-btn -mr-2 ml-auto" onClick={() => void runCommand('prefs.terminal')} title="Terminal settings" aria-label="Terminal settings"><Settings2 size={13} /></button>
             </div>
    
             {terminalServers.map((server) => {
@@ -905,10 +897,14 @@ export function DeployView({
                 };
                 setDeployResizing(true);
               }}
-              className="shrink-0 w-1 cursor-col-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors"
+              className="wb-split"
             />
           )}
   
+          {deploySubTab === 'deploy' && isAiEnabled && aiFolded && (
+            <button type="button" className="wb-folded" onClick={() => aiFoldedStore.set(false)} title="Open Ask AI" aria-label="Open Ask AI"><PanelRightOpen size={13} /><span>Ask AI</span></button>
+          )}
+
           {/* Right Panel: Chat when Deploy tab, Server tools when Server tab */}
           {showRightPanel && (
             <div
@@ -926,29 +922,17 @@ export function DeployView({
               >
                 {isAiEnabled && (
                   <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-border/20 shrink-0 select-none">
-                      <div className="flex items-center gap-2.5">
-                        <Sparkles size={15} className="text-accent shrink-0" />
-                        <p className="text-sm font-semibold text-text-primary whitespace-nowrap">Ask for a command</p>
+                    <div className="border-b border-border shrink-0 select-none">
+                      <div className="flex h-[25px] items-center gap-2 px-3 text-xs">
+                        <p className="text-text-secondary whitespace-nowrap">Ask AI</p>
                         <span className="text-[12px] text-text-muted truncate font-mono min-w-0 flex-1 text-right" title={activeProjectPath}>
                           {activeProjectPath.split('/').filter(Boolean).pop() || activeProjectPath}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowGroqKey((v) => !v)}
-                          className={`shrink-0 flex items-center gap-1.5 px-2 py-1 text-[12px] border transition-colors cursor-pointer ${
-                            groqApiKey.trim() ? 'border-border/40 text-text-secondary hover:text-text-primary hover:bg-bg-tertiary' : 'border-warning/50 text-warning'
-                          }`}
-                          style={{ borderRadius: 3 }}
-                          title="Groq key and model"
-                          aria-expanded={showGroqKey || !groqApiKey.trim()}
-                        >
-                          {groqApiKey.trim() ? <Key size={12} className="text-success" /> : <Key size={12} />}
-                          <SlidersHorizontal size={12} />
-                        </button>
+                        <button type="button" className="wb-icon-btn" onClick={() => setShowGroqKey((v) => !v)} aria-pressed={showGroqKey || !groqApiKey.trim()} title="Groq key and model" aria-label="Groq key and model"><SlidersHorizontal size={13} /></button>
+                        <button type="button" className="wb-icon-btn -mr-1.5" onClick={() => aiFoldedStore.set(true)} title="Fold away" aria-label="Fold Ask AI away"><PanelRightClose size={13} /></button>
                       </div>
                       {(showGroqKey || !groqApiKey.trim()) && (
-                        <div className="mt-3 space-y-2 border-l-2 border-accent/60 pl-3">
+                        <div className="space-y-2 border-t border-border p-3">
                           <div className="flex items-center gap-2">
                             <Input size="sm"
                               type="password"
@@ -976,14 +960,14 @@ export function DeployView({
                     <div className="flex-1 min-h-[160px] flex flex-col overflow-hidden bg-bg-primary/10">
                       {bgJobs.length > 0 && (
                         <div className="px-4 pt-3 shrink-0 select-none">
-                          <div className="rounded-xl border border-border/20 bg-bg-secondary/40 p-3 space-y-2">
+                          <div className="border-b border-border pb-3 space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-[12px] font-semibold text-text-secondary">Background jobs</span>
                               <button type="button" onClick={loadBgJobs} className="text-[12px] text-text-muted hover:text-text-primary cursor-pointer">Refresh</button>
                             </div>
                             <div className="space-y-2 max-h-40 overflow-auto pr-1">
                               {bgJobs.map((job) => (
-                                <div key={job.id} className="rounded-lg border border-border/15 bg-bg-primary/30 px-2.5 py-2 text-[12px]">
+                                <div key={job.id} className="border-t border-border py-2 text-[12px]">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="font-semibold text-text-primary truncate">{job.name || 'deploy'}</div>
@@ -1012,41 +996,30 @@ export function DeployView({
                       <div className="flex-1 overflow-auto px-4 py-4 space-y-4 select-text">
                         {deployChatMessages.length === 0 && (
                           <div className="flex flex-col items-center justify-center py-8 text-center select-none">
-                            <Sparkles size={22} className="text-text-muted mb-2.5" />
-                            <p className="text-xs text-text-secondary max-w-xs">Describe what you want done. You get a command to review, then run it in the terminal yourself.</p>
-                            <div className="flex flex-col mt-4 w-full max-w-xs border border-border/30 divide-y divide-border/30" style={{ borderRadius: 4 }}>
-                              {['Show disk usage', 'Is nginx running?', 'Last 100 lines of syslog', 'What is using port 80?'].map((ex) => (
-                                <button
-                                  key={ex}
-                                  type="button"
-                                  onClick={() => setAiRequest(ex)}
-                                  className="group flex items-center justify-between gap-3 px-3 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-bg-secondary/60 transition-colors cursor-pointer"
-                                >
-                                  {ex}
-                                  <ArrowUpRight size={12} className="shrink-0 text-text-muted group-hover:text-accent" />
-                                </button>
-                              ))}
+                            <p className="wb-note max-w-xs">Describe what you want done. You get a command to check, then run it in the terminal yourself.</p>
+                            <div className="mt-3 w-full max-w-xs">
+                              {['Show disk usage', 'Is nginx running?', 'Last 100 lines of syslog', 'What is using port 80?'].map((ex) => <button key={ex} type="button" onClick={() => setAiRequest(ex)} className="wb-list-row justify-center text-text-secondary hover:text-text-primary">{ex}</button>)}
                             </div>
                           </div>
                         )}
                         {deployChatMessages.map((m, i) => (
                           <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                             <div
-                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                              className={`max-w-[92%] px-3 py-2 text-xs leading-relaxed rounded-md ${
                                 m.role === 'user'
-                                  ? 'bg-accent text-white rounded-br-md'
-                                  : 'bg-bg-secondary border border-border/20 text-text-primary rounded-bl-md'
+                                  ? 'bg-bg-tertiary text-text-primary'
+                                  : 'w-full text-text-primary'
                               }`}
                             >
                               {m.role === 'user' ? (
                                 <div>{m.content}</div>
                               ) : (
                                 <div className="space-y-3">
-                                  <div className="rounded-xl bg-bg-primary/10 px-3 py-2.5 border border-border/10">
+                                  <div className="select-text">
                                     {renderAssistantAnswer(m.content)}
                                   </div>
                                   {m.command?.trim() && (
-                                    <div className="rounded-xl border border-accent/15 bg-bg-primary/30 p-2.5 space-y-2">
+                                    <div className="border-l-2 border-accent pl-2.5 space-y-1.5">
                                       <div className="flex items-center justify-between gap-2 select-none">
                                         <span className="text-xs font-semibold text-text-secondary">Suggested command</span>
                                         <Button variant="soft" size="sm" className="shrink-0"
@@ -1068,37 +1041,17 @@ export function DeployView({
                         ))}
                         {aiSuggesting && (
                           <div className="flex justify-start select-none">
-                            <div className="max-w-[85%] rounded-2xl rounded-bl-md px-3.5 py-2.5 text-xs bg-bg-secondary border border-border/20 text-text-muted flex items-center gap-2 shadow-xs">
+                            <div className="px-3 py-2 text-xs text-text-muted flex items-center gap-2">
                               <Loader2 size={13} className="animate-spin text-accent" />
                               Asking Groq…
                             </div>
                           </div>
                         )}
                       </div>
-                      <div className="shrink-0 p-3 pt-0 mt-auto">
-                        <div className="rounded-xl border border-border/20 bg-bg-primary/50 focus-within:ring-1 focus-within:ring-accent overflow-hidden select-none">
-                          <input
-                            type="text"
-                            value={aiRequest}
-                            onChange={(e) => {
-                              setAiRequest(e.target.value);
-                              setAiError(null);
-                            }}
-                            onKeyDown={(e) => e.key === 'Enter' && sendDeployMessage()}
-                            placeholder="e.g. rebuild the api service, or show nginx status"
-                            aria-label="Describe what you want to do"
-                            className="w-full px-4 py-2.5 bg-transparent border-0 text-xs text-text-primary placeholder-text-muted focus:outline-none select-text"
-                            style={{ outline: 'none' }}
-                          />
-                          <div className="flex justify-end px-2.5 pb-2.5">
-                            <Button
-                              onClick={sendDeployMessage}
-                              disabled={aiSuggesting || !aiRequest.trim()}
-                            >
-                              {aiSuggesting ? <Loader2 size={14} className="animate-spin" /> : <Send size={13} />}
-                              Send
-                            </Button>
-                          </div>
+                      <div className="shrink-0 border-t border-border p-2 mt-auto">
+                        <div className="flex gap-1.5">
+                          <Input size="sm" value={aiRequest} onChange={(e) => { setAiRequest(e.target.value); setAiError(null); }} onKeyDown={(e) => e.key === 'Enter' && sendDeployMessage()} placeholder="Rebuild the api service" aria-label="Describe what you want to do" />
+                          <Button size="sm" variant="outline" onClick={sendDeployMessage} loading={aiSuggesting} disabled={!aiRequest.trim()}>Send</Button>
                         </div>
                         {aiError && <p role="alert" className="mt-2 text-xs text-error break-words select-text">{aiError}</p>}
                       </div>
@@ -1109,90 +1062,25 @@ export function DeployView({
 
               {/* Pipeline tab: Git-based deployment pipeline */}
               <div
-                className="flex-grow flex flex-col min-h-0 overflow-auto p-4 space-y-4"
+                className="flex-grow flex flex-col min-h-0 overflow-auto"
                 style={{ display: deploySubTab === 'pipeline' ? 'flex' : 'none' }}
               >
-                <div className="rounded-xl border border-border/20 bg-bg-secondary/35 p-5 space-y-4 select-none">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-bg-tertiary text-accent border border-border/10">
-                      <GitBranch size={16} />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-text-primary">Deploy from Git</h3>
-                      <p className="text-xs text-text-muted mt-0.5">Pull a branch, install dependencies, run migrations and restart the service.</p>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-border/15 pt-4 space-y-3 select-text">
-                    {/* Server Selection */}
-                    <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[12px] font-semibold text-text-muted">Server</label>
-                      <Select
-                        value={currentServer.id}
-                        onChange={(val) => {
-                          const target = servers?.find(s => s.id === val);
-                          if (target && onSelectServer) {
-                            onSelectServer(target);
-                          }
-                        }}
-                        options={servers?.map((s) => ({
-                          value: s.id,
-                          label: `${s.name} (${s.username}@${s.host})`
-                        })) || []}
-                      />
-                    </div>
-
-                    {/* Project Directory */}
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex justify-between items-center select-none">
-                        <label className="text-[12px] font-semibold text-text-muted font-sans">Project folder</label>
-                        {projectRepos.length > 0 && (
-                          <Select
-                            value=""
-                            onChange={(val) => {
-                              if (val) { setPipelineProjDir(val); setTypedBranch(null); }
-                            }}
-                            size="sm"
-                            containerClassName="w-32"
-                            options={[
-                              { value: '', label: 'Linked repos…' },
-                              ...projectRepos.map(path => ({
-                                value: path,
-                                label: path.split('/').pop() || path
-                              }))
-                            ]}
-                          />
-                        )}
-                      </div>
-                      <Input
-                        type="text"
-                        value={pipelineProjDir}
-                        onChange={(e) => { setPipelineProjDir(e.target.value); setTypedBranch(null); }}
-                        placeholder="/var/www/app" className="font-mono"
-                      />
-                    </div>
-
-                    {/* Git Branch */}
-                    <div className="flex flex-col gap-1.5">
-                      <label htmlFor="pipeline-branch" className="text-[12px] font-semibold text-text-muted select-none">Branch</label>
-                      <Input
-                        id="pipeline-branch"
-                        type="text"
-                        value={typedBranch ?? checkedOut?.branch ?? ''}
-                        onChange={(e) => setTypedBranch(e.target.value)}
-                        placeholder="Branch to deploy" className="font-mono"
-                      />
-                      {checkedOut?.commit ? (
-                        <p className="text-[12px] text-warning">No branch is checked out (commit {checkedOut.commit}). Type the branch to deploy.</p>
-                      ) : checkedOut?.branch && pipelineBranch && checkedOut.branch !== pipelineBranch ? (
-                        <p className="text-[12px] text-warning">The server is on {checkedOut.branch}. Deploying merges {pipelineBranch} into it.</p>
-                      ) : null}
-                    </div>
+                <Section id="pipeline-form" title="Deploy from Git" note="Pulls a branch, installs what it needs, runs migrations and restarts the service.">
+                  <Field label="Server">
+                    <Select size="sm" value={currentServer.id} onChange={(val) => { const target = servers?.find((s) => s.id === val); if (target && onSelectServer) onSelectServer(target); }} options={servers?.map((s) => ({ value: s.id, label: s.name })) || []} />
+                  </Field>
+                  <Field label="Folder" htmlFor="pipeline-dir">
+                    <Input size="sm" id="pipeline-dir" value={pipelineProjDir} onChange={(e) => { setPipelineProjDir(e.target.value); setTypedBranch(null); }} placeholder="/var/www/app" className="font-mono" />
+                    {projectRepos.length > 0 && <Select value="" onChange={(val) => { if (val) { setPipelineProjDir(val); setTypedBranch(null); } }} size="sm" containerClassName="mt-1.5" options={[{ value: '', label: 'Use a linked project…' }, ...projectRepos.map((path) => ({ value: path, label: path.split('/').pop() || path }))]} />}
+                  </Field>
+                  <Field label="Branch" htmlFor="pipeline-branch" hint={checkedOut?.commit ? `No branch is checked out (commit ${checkedOut.commit}). Type the branch to deploy.` : checkedOut?.branch && pipelineBranch && checkedOut.branch !== pipelineBranch ? `The server is on ${checkedOut.branch}. Deploying merges ${pipelineBranch} into it.` : undefined}>
+                    <Input size="sm" id="pipeline-branch" value={typedBranch ?? checkedOut?.branch ?? ''} onChange={(e) => setTypedBranch(e.target.value)} placeholder="Branch to deploy" className="font-mono" />
+                  </Field>
 
                     {/* Dependency Installer */}
-                    <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[12px] font-semibold text-text-muted">Install dependencies with</label>
+                    <Field label="Dependencies">
                       <Select
+                        size="sm"
                         value={pipelineDepType}
                         onChange={(val) => setPipelineDepType(val as any)}
                         options={[
@@ -1202,12 +1090,12 @@ export function DeployView({
                           { value: 'none', label: 'Skip' }
                         ]}
                       />
-                    </div>
+                    </Field>
 
                     {/* Database Migrations */}
-                    <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[12px] font-semibold text-text-muted">Run database migrations with</label>
+                    <Field label="Migrations">
                       <Select
+                        size="sm"
                         value={pipelineMigType}
                         onChange={(val) => setPipelineMigType(val as any)}
                         options={[
@@ -1217,12 +1105,12 @@ export function DeployView({
                           { value: 'none', label: 'Skip' }
                         ]}
                       />
-                    </div>
+                    </Field>
 
                     {/* Service Restart */}
-                    <div className="flex flex-col gap-1.5 select-none">
-                      <label className="text-[12px] font-semibold text-text-muted">Restart with</label>
+                    <Field label="Restart">
                       <Select
+                        size="sm"
                         value={pipelineRestartType}
                         onChange={(val) => setPipelineRestartType(val as any)}
                         options={[
@@ -1231,137 +1119,42 @@ export function DeployView({
                           { value: 'systemd', label: 'systemd (systemctl)' }
                         ]}
                       />
-                    </div>
+                    </Field>
 
                     {/* Service Name (PM2 / Systemd) */}
                     {pipelineRestartType !== 'none' && (
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[12px] font-semibold text-text-muted select-none">Service name</label>
+                      <Field label="Service name">
                         <Input
+                          size="sm"
                           type="text"
                           value={pipelineServiceName}
                           onChange={(e) => setPipelineServiceName(e.target.value)}
                           placeholder="e.g. nginx or backend-api" className="font-mono"
                         />
-                      </div>
+                      </Field>
                     )}
 
-                    {/* Deploy Action */}
-                    <div className="pt-3 select-none">
-                      <Button className="w-full justify-center"
-                        onClick={handleStartDeployment}
-                        disabled={deploying || !pipelineProjDir.trim() || !pipelineBranch || !isTerminalReady}
-                      >
-                        {deploying ? (
-                          <>
-                            <Loader2 size={13} className="animate-spin" />
-                            Deploying…
-                          </>
-                        ) : (
-                          <>
-                            <Rocket size={13} />
-                            Deploy
-                          </>
-                        )}
-                      </Button>
-                      {!isTerminalReady && (
-                        <p className="mt-2.5 text-center text-[12px] text-warning font-semibold">
-                          Waiting for the terminal to connect…
-                        </p>
-                      )}
-                      {isTerminalReady && !deploying && (
-                        <p className="mt-2.5 text-center text-[12px] text-text-muted">
-                          Output appears live in the terminal on the left.
-                        </p>
-                      )}
+                  <Field label="" hint={!isTerminalReady ? 'Waiting for the terminal to connect…' : deploying ? undefined : 'The output appears in the terminal on the left.'}>
+                    <Button size="sm" onClick={handleStartDeployment} loading={deploying} disabled={!pipelineProjDir.trim() || !pipelineBranch || !isTerminalReady}>{deploying ? 'Deploying…' : <><Rocket size={12} />Deploy</>}</Button>
+                  </Field>
+                </Section>
+
+                <Section id="pipeline-history" title="History" count={deployHistory.length || undefined} flush actions={<button type="button" onClick={fetchDeployHistory} className="wb-icon-btn" title="Reload" aria-label="Reload history"><RefreshCw size={12} /></button>}>
+                  {deployHistory.length === 0 ? <p className="wb-note px-3">No deploys yet.</p> : deployHistory.map((item) => (
+                    <div key={item.id}>
+                      <div className="wb-list-row flex-wrap">
+                        <Status tone={item.status === 'success' ? 'success' : 'error'}>{item.status === 'success' ? 'Succeeded' : 'Failed'}</Status>
+                        <span className="truncate font-mono text-text-secondary">{item.branch}{item.commitHash && ` ${item.commitHash.slice(0, 7)}`}</span>
+                        <span className="text-text-muted">{new Date(item.timestamp).toLocaleString()}</span>
+                        <span className="end flex gap-1">
+                          <Button variant="ghost" size="sm" aria-expanded={expandedDeployId === item.id} onClick={() => setExpandedDeployId(expandedDeployId === item.id ? null : item.id)}>Output</Button>
+                          {item.status === 'success' && item.commitHash && <Button variant="outline" size="sm" onClick={() => handleRollback(item.commitHash)} disabled={deploying || !isTerminalReady} title="Check out this commit again and restart the service">Roll back</Button>}
+                        </span>
+                      </div>
+                      {expandedDeployId === item.id && <pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap border-y border-border bg-bg-secondary px-3 py-2 font-mono text-xs">{`$ ${item.triggeredCommand}\n\n${item.output || 'No output was recorded.'}`}</pre>}
                     </div>
-                  </div>
-                </div>
-
-                {/* Deployment History Card */}
-                <div className="rounded-xl border border-border/20 bg-bg-secondary/35 p-5 space-y-4 select-none">
-                  <div className="flex items-center justify-between border-b border-border/10 pb-2.5">
-                    <h3 className="text-sm font-semibold text-text-primary">Deploy history</h3>
-                    <button
-                      type="button"
-                      onClick={fetchDeployHistory}
-                      className="p-1 rounded-md text-text-secondary hover:bg-bg-tertiary cursor-pointer transition-colors"
-                      title="Reload history" aria-label="Reload history"
-                    >
-                      <RefreshCw size={12} />
-                    </button>
-                  </div>
-
-                  {deployHistory.length === 0 ? (
-                    <p className="text-xs text-text-muted text-center py-6  select-text">
-                      No deploys yet. Your deploys and their output will be listed here.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-border/10 max-h-96 overflow-y-auto space-y-3 pr-1 select-text">
-                      {deployHistory.map((item) => (
-                        <div key={item.id} className="pt-3 first:pt-0 flex flex-col gap-2">
-                          <div className="flex items-start justify-between gap-3 text-xs">
-                            <div className="flex flex-col gap-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap select-none">
-                                <span
-                                  className={`inline-block w-2 h-2 rounded-full shrink-0 ${
-                                    item.status === 'success' ? 'bg-success' : 'bg-error'
-                                  }`}
-                                  title={item.status === 'success' ? 'Success' : 'Failure'}
-                                />
-                                <span className="font-bold text-text-primary">
-                                  {item.status === 'success' ? 'Succeeded' : 'Failed'}
-                                </span>
-                                <span className="text-[12px] font-medium text-text-secondary">
-                                  {new Date(item.timestamp).toLocaleString()}
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-text-secondary font-mono truncate mt-0.5">
-                                Branch: <strong className="text-text-primary">{item.branch}</strong>
-                                {item.commitHash && (
-                                  <>
-                                    {' · '}SHA:{' '}
-                                    <strong className="text-text-primary font-semibold font-mono">
-                                      {item.commitHash.slice(0, 7)}
-                                    </strong>
-                                  </>
-                                )}
-                              </p>
-                            </div>
-                            
-                            <div className="flex items-center gap-1.5 shrink-0 select-none">
-                              <Button variant="outline" size="sm"
-                                onClick={() => setExpandedDeployId(expandedDeployId === item.id ? null : item.id)}
-                              >
-                                {expandedDeployId === item.id ? 'Hide output' : 'Show output'}
-                              </Button>
-                              {item.status === 'success' && item.commitHash && (
-                                <Button variant="softDestructive" size="sm"
-                                  onClick={() => handleRollback(item.commitHash)}
-                                  disabled={deploying || !isTerminalReady}
-                                  title="Check out this commit again and restart the service"
-                                >
-                                  Rollback
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {expandedDeployId === item.id && (
-                            <div className="mt-1 flex flex-col gap-1.5">
-                              <div className="bg-bg-primary/80 border border-border/20 rounded-xl p-3 font-mono text-[12px] text-text-primary overflow-auto max-h-48 whitespace-pre-wrap select-text">
-                                <div className="text-text-muted font-bold border-b border-border/10 pb-1.5 mb-2 font-mono">
-                                  Command: {item.triggeredCommand}
-                                </div>
-                                {item.output ? item.output : <span className="text-text-muted ">No output was recorded.</span>}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  ))}
+                </Section>
               </div>
 
               {/* Server tab: Cron, Nginx, Certbot */}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bell, FolderGit2, Link2, LogIn, Users } from 'lucide-react';
+import { Bell, FolderGit2, LogIn } from 'lucide-react';
+import { Field, Message, Section } from './ui/view';
 import type { ServerConnection } from '../types';
 import { Select } from './Select';
 import {
@@ -99,107 +100,48 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
   const unreadNotifications = notifications.filter((n) => !n.readAt);
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto bg-bg-primary">
-    <div className="p-6 space-y-5 max-w-3xl">
-      <div>
-        <h1 className="text-lg font-bold text-text-primary flex items-center gap-2">
-          <Users size={18} className="text-accent" />
-          Teams & Cloud
-        </h1>
-        <p className="text-[12px] text-text-secondary mt-1">
-          Manage your teams, invitations and the projects you can open.
-        </p>
-      </div>
+    <div className="wb-page">
+      {(message || error) && <div className="p-3 pb-0"><Message tone={error ? 'error' : 'info'}>{error || message}</Message></div>}
 
       {user?.isGuest && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-text-primary">You are in guest mode</p>
-            <p className="text-[12px] text-text-secondary mt-0.5">Create an account to manage teams and open projects.</p>
+        <Section id="team-account" title="Account" note="You are using Serop as a guest. Sign in to work with teams and shared projects.">
+          <div><Button size="sm" onClick={logout}><LogIn size={12} />Sign in</Button></div>
+        </Section>
+      )}
+
+      <Section id="team-projects" title="Your projects" count={projects.length || undefined} flush note="Opening one shows only that project's Docker containers and logs.">
+        {projects.length === 0 ? <p className="wb-note px-3">None yet. Ask a team admin for access.</p> : projects.map((p) => (
+          <div key={p.id} className="wb-list-row">
+            <FolderGit2 size={14} strokeWidth={1.75} />
+            <span className="truncate">{p.name}</span>
+            <span className="end"><Button variant="outline" size="sm" loading={connectingToId === `project:${p.id}`} onClick={() => handleOpenProject(p)}>Open</Button></span>
           </div>
-          <Button className="shrink-0"
-            onClick={logout}
-          >
-            <LogIn size={13} /> Sign in / Create account
-          </Button>
-        </div>
-      )}
-
-      {(message || error) && (
-        <div className={`text-[12px] px-3 py-2 rounded-lg border ${error ? 'border-error/30 text-error bg-error/5' : 'border-accent/30 text-accent bg-accent/5'}`}>
-          {error || message}
-        </div>
-      )}
-
-      <section className="rounded-xl border border-border/20 bg-bg-secondary/25 p-4 space-y-3">
-        <h3 className="text-xs font-bold flex items-center gap-2"><Bell size={14} /> Inbox</h3>
-        {unreadNotifications.length === 0 ? (
-          <p className="text-[12px] text-text-secondary">No new notifications.</p>
-        ) : (
-          unreadNotifications.map((n) => (
-            <div key={n.id} className="rounded-lg border border-border/20 bg-bg-primary/30 px-3 py-2.5">
-              <p className="text-xs font-semibold text-text-primary">{n.title}</p>
-              <p className="text-[12px] text-text-secondary mt-0.5">{n.body}</p>
-              <div className="flex gap-2 mt-2">
-                <button type="button" onClick={() => handleDismissNotification(n.id)} className="px-2.5 py-1 rounded-md border border-border/30 text-[12px] font-semibold">Dismiss</button>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+        ))}
+      </Section>
 
       {!user?.isGuest && (
-        <>
-          <section className="rounded-xl border border-border/20 bg-bg-secondary/25 p-4 space-y-3">
-            <h3 className="text-xs font-bold flex items-center gap-2"><Users size={14} /> Teams</h3>
-            <div className="flex gap-2">
-              <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="New team name" className="flex-1" />
-              <Button onClick={handleCreateTeam}>Create</Button>
-            </div>
-            {teams.length > 0 && (
-              <Select
-                value={selectedTeamId}
-                onChange={setSelectedTeamId}
-                options={teams.map((t) => ({ value: t.id, label: `${t.name} (${t.role})` }))}
-              />
-            )}
-            {selectedTeamId && (
-              <div className="flex gap-2">
-                <Input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="Teammate email" className="flex-1" />
-                <button type="button" onClick={handleInvite} className="px-3 py-2 rounded-lg border border-border/30 text-xs font-semibold">Invite</button>
-              </div>
-            )}
-          </section>
-
-        </>
+        <Section id="team-teams" title="Teams">
+          {teams.length > 0 && <Field label="Team"><Select size="sm" value={selectedTeamId} onChange={setSelectedTeamId} options={teams.map((t) => ({ value: t.id, label: `${t.name} (${t.role})` }))} /></Field>}
+          {selectedTeamId && (
+            <Field label="Add a teammate" htmlFor="team-invite">
+              <div className="flex gap-1.5"><Input size="sm" id="team-invite" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void handleInvite(); }} placeholder="name@company.com" /><Button variant="outline" size="sm" disabled={!inviteEmail.trim()} onClick={handleInvite}>Add</Button></div>
+            </Field>
+          )}
+          <Field label="New team" htmlFor="team-new">
+            <div className="flex gap-1.5"><Input size="sm" id="team-new" value={teamName} onChange={(e) => setTeamName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void handleCreateTeam(); }} placeholder="Team name" /><Button variant="outline" size="sm" disabled={!teamName.trim()} onClick={handleCreateTeam}>Create</Button></div>
+          </Field>
+        </Section>
       )}
 
-      <section className="rounded-xl border border-border/20 bg-bg-secondary/25 p-4 space-y-3">
-        <h3 className="text-xs font-bold flex items-center gap-2"><FolderGit2 size={14} /> Your projects</h3>
-        <p className="text-[12px] text-text-secondary">Projects you have been given access to. Opening one shows only that project's Docker containers and logs.</p>
-        {projects.length === 0 ? (
-          <p className="text-[12px] text-text-secondary">No projects yet. Ask a team admin to give you access to one.</p>
-        ) : (
-          projects.map((p) => (
-            <div key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/20 bg-bg-primary/30 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-text-primary truncate">{p.name}</p>
-                <p className="text-[12px] text-text-secondary truncate">{connectingToId === `project:${p.id}` ? 'Connecting…' : 'Docker and logs'}</p>
-              </div>
-              <button
-                type="button"
-                disabled={connectingToId === `project:${p.id}`}
-                onClick={() => handleOpenProject(p)}
-                className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-[12px] font-semibold inline-flex items-center gap-1 disabled:opacity-50 shrink-0"
-              >
-                <Link2 size={11} />
-                Open
-              </button>
-            </div>
-          ))
-        )}
-      </section>
-    </div>
+      <Section id="team-inbox" title="Inbox" count={unreadNotifications.length || undefined} flush>
+        {unreadNotifications.length === 0 ? <p className="wb-note px-3">Nothing new.</p> : unreadNotifications.map((n) => (
+          <div key={n.id} className="wb-list-row">
+            <Bell size={14} strokeWidth={1.75} />
+            <span className="min-w-0"><span className="block truncate">{n.title}</span><span className="block text-text-muted">{n.body}</span></span>
+            <span className="end"><Button variant="outline" size="sm" onClick={() => handleDismissNotification(n.id)}>Dismiss</Button></span>
+          </div>
+        ))}
+      </Section>
     </div>
   );
 }

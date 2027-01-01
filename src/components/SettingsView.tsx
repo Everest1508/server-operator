@@ -1,51 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import { FeatureFlags, CloudinaryConfig, AppTheme } from '../types';
-import {
-  Sliders,
-  Search,
-  RotateCcw,
-  LayoutGrid,
-  FolderOpen,
-  Terminal,
-  Sparkles,
-  Workflow,
-  History,
-  FileText,
-  Boxes,
-  Lock,
-  Compass,
-  Cpu,
-  Layers,
-  ScrollText,
-  ChevronDown,
-  ChevronUp,
-  Bug,
-  Trash2,
-  BookOpen,
-  Database,
-  Cloud,
-  Save,
-  Loader2,
-  Upload,
-  Download,
-  X,
-  Check,
-  Plus,
-  Pencil,
-  RefreshCw,
-} from 'lucide-react';
+import { Sliders, Search, FolderOpen, Sparkles, Workflow, History, FileText, Boxes, Compass, Cpu, Layers, ScrollText, Database, Cloud, Save, Loader2, Upload, Download, X, Check, Plus, Pencil, RefreshCw, Keyboard, Terminal } from 'lucide-react';
 
 import { CHANGELOG, ChangeEntry } from './changelogData';
 import { Select } from './Select';
+import { Field, Message, Section, ViewBar } from './ui/view';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
-import { Card } from './ui/Card';
+import { TerminalSettings } from '../terminal/TerminalSettings';
 import { ThemeEditor } from './ThemeEditor';
 import {
   CustomTheme, THEME_TEMPLATE, parseThemeJson, loadCustomThemes, addCustomTheme, removeCustomTheme,
-  customChoiceId, loadThemeChoice, applyTheme, listAllThemes, loadFolderThemes, THEMES_CHANGED_EVENT, ListedTheme,
+  customChoiceId, loadThemeChoice, applyTheme, listAllThemes, loadFolderThemes, THEMES_CHANGED_EVENT, THEME_APPLIED_EVENT, ListedTheme,
 } from '../utils/customThemes';
+import { KeyboardSettings } from '../workbench/KeyboardSettings';
+import { createStore, useStore } from '../workbench/store';
 import packageJson from '../../package.json';
 import { confirmDialog, alertDialog } from '../utils/confirm';
 
@@ -57,13 +27,13 @@ const THEMES: { id: AppTheme; label: string; desc: string; swatch: string[] }[] 
     id: 'default',
     label: 'Default',
     desc: 'Standard dark operator theme with solid panels.',
-    swatch: ['#1e1e1e', '#0078d4', '#4ec9b0', '#cccccc'],
+    swatch: ['#1a1c1f', '#4a7fd6', '#5cc58a', '#dcdee3'],
   },
   {
     id: 'light',
     label: 'Light',
     desc: 'Bright, clean light mode with soft panels.',
-    swatch: ['#f7f8fc', '#0a66d4', '#1a7f37', '#1f2328'],
+    swatch: ['#ffffff', '#1f5fd0', '#1a7a3e', '#1d1f24'],
   },
   {
     id: 'slate',
@@ -137,12 +107,7 @@ function applyBlur(pixels: number) {
   document.documentElement.style.setProperty('--glass-blur', `${pixels}px`);
 }
 
-const TYPE_BADGE: Record<ChangeEntry['type'], { label: string; color: string; bg: string }> = {
-  feat:    { label: 'NEW',     color: '#86efac', bg: 'rgba(134,239,172,0.12)' },
-  fix:     { label: 'FIX',     color: '#fca5a5', bg: 'rgba(252,165,165,0.12)' },
-  improve: { label: 'IMPR',    color: '#93c5fd', bg: 'rgba(147,197,253,0.12)' },
-  core:    { label: 'CORE',    color: '#c4b5fd', bg: 'rgba(196,181,253,0.12)' },
-};
+const TYPE_LABEL: Record<ChangeEntry['type'], string> = { feat: 'New', fix: 'Fixed', improve: 'Improved', core: 'Core' };
 
 /* ─────────────────────────────────────────────
    MODULES DATA  (unchanged from before)
@@ -245,6 +210,8 @@ const ALL_FEATURES: FeatureItem[] = [
   },
 ];
 
+const ALWAYS_ON: string[] = ['servers', 'files', 'docker', 'deployModule', 'notes', 'aiAssistant', 'configCreators', 'serverAdmin'];
+
 const CATEGORIES = {
   core: { name: 'Core Modules', desc: 'Essential connection and tree operations' },
   advanced: { name: 'Advanced Operations', desc: 'Enhanced container, config, and system monitors' },
@@ -256,99 +223,17 @@ const CATEGORIES = {
    CHANGELOG VIEW
 ───────────────────────────────────────────── */
 function ChangelogView() {
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-
-  const toggleGroup = (key: string) =>
-    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-
   return (
-    <div className="p-6 space-y-10">
-      {CHANGELOG.map((ver) => (
-        <div key={ver.version}>
-          {/* Version Header */}
-          <div
-            className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 p-5 rounded-xl border border-border relative overflow-hidden bg-gradient-to-br from-accent/8 to-transparent"
-          >
-            <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_0%_0%,var(--color-accent),transparent_60%)] opacity-[0.12]" />
-            <div className="relative flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-xs font-bold tracking-widest border border-indigo-300/30 bg-indigo-300/8 text-indigo-300"
-                >
-                  v{ver.version}
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-xs font-semibold border border-amber-400/30 bg-amber-400/8 text-amber-400"
-                >
-                  ✦ {ver.codename}
-                </span>
-                <span className="text-xs text-text-muted ml-auto">{ver.date}</span>
-              </div>
-              <p className="text-sm text-text-secondary mt-2 leading-relaxed">{ver.summary}</p>
+    <div className="wb-page">
+      {CHANGELOG.map((ver, n) => (
+        <Section key={ver.version} id={`changelog-${ver.version}`} title={`${ver.version} ${ver.codename}`} startFolded={n > 2} note={`${ver.date}. ${ver.summary}`}>
+          {ver.groups.map((group) => (
+            <div key={group.label}>
+              <h4 className="pb-0.5 font-medium">{group.label}</h4>
+              <ul>{group.items.map((entry, i) => <li key={i} className="flex gap-2 py-0.5 leading-[18px] text-text-secondary"><span className="w-16 shrink-0 text-text-muted">{TYPE_LABEL[entry.type]}</span><span className="max-w-[80ch]">{entry.text}</span></li>)}</ul>
             </div>
-          </div>
-
-          {/* Change Groups */}
-          <div className="space-y-3">
-            {ver.groups.map((group) => {
-              const GroupIcon = group.icon;
-              const groupKey = `${ver.version}-${group.label}`;
-              const isOpen = expandedGroups[groupKey] !== false; // default open
-
-              return (
-                <div
-                  key={groupKey}
-                  className="rounded-lg border border-border overflow-hidden bg-bg-secondary"
-                >
-                  {/* Group Header */}
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(groupKey)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-bg-tertiary/50 transition-colors"
-                  >
-                    <div
-                      className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
-                      style={{ background: `${group.color}18`, color: group.color }}
-                    >
-                      <GroupIcon size={15} />
-                    </div>
-                    <span className="text-sm font-semibold text-text-primary flex-1">{group.label}</span>
-                    <span
-                      className="text-[12px] font-medium px-1.5 py-0.5 rounded border"
-                      style={{ color: group.color, borderColor: `${group.color}30`, background: `${group.color}10` }}
-                    >
-                      {group.items.length} changes
-                    </span>
-                    {isOpen
-                      ? <ChevronUp size={14} className="text-text-muted shrink-0" />
-                      : <ChevronDown size={14} className="text-text-muted shrink-0" />
-                    }
-                  </button>
-
-                  {/* Items */}
-                  {isOpen && (
-                    <ul className="border-t border-border divide-y divide-border/50">
-                      {group.items.map((entry, i) => {
-                        const badge = TYPE_BADGE[entry.type];
-                        return (
-                          <li key={i} className="flex items-start gap-3 px-4 py-2.5 hover:bg-bg-tertiary/30 transition-colors">
-                            <span
-                              className="mt-0.5 shrink-0 text-[12px] font-bold px-1.5 py-0.5 rounded tracking-wider"
-                              style={{ color: badge.color, background: badge.bg }}
-                            >
-                              {badge.label}
-                            </span>
-                            <span className="text-xs text-text-secondary leading-relaxed">{entry.text}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+          ))}
+        </Section>
       ))}
     </div>
   );
@@ -360,7 +245,6 @@ function ChangelogView() {
 function ModulesView() {
   const { flags, toggleFlag, setSidebarUx, resetToDefaults } = useFeatureFlags();
   const [searchQuery, setSearchQuery] = useState('');
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [devtoolsStatus, setDevtoolsStatus] = useState<'idle' | 'opened' | 'error'>('idle');
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsContent, setLogsContent] = useState('');
@@ -434,6 +318,13 @@ function ModulesView() {
   useEffect(() => {
     window.addEventListener(THEMES_CHANGED_EVENT, refreshThemeList);
     return () => window.removeEventListener(THEMES_CHANGED_EVENT, refreshThemeList);
+  }, []);
+
+  // The palette and the menus can change the theme too.
+  useEffect(() => {
+    const follow = () => setThemeChoice(loadThemeChoice());
+    window.addEventListener(THEME_APPLIED_EVENT, follow);
+    return () => window.removeEventListener(THEME_APPLIED_EVENT, follow);
   }, []);
 
   const deleteCustomTheme = (id: string) => {
@@ -510,8 +401,6 @@ function ModulesView() {
 
   const toggles = Object.keys(flags).filter((k) => k !== 'sidebarUx') as Array<keyof FeatureFlags>;
   const enabledCount = toggles.reduce((c, k) => c + (flags[k] ? 1 : 0), 0);
-  const totalCount = toggles.length;
-  const percentEnabled = Math.round((enabledCount / totalCount) * 100);
 
   const filteredFeatures = ALL_FEATURES.filter((item) => {
     const q = searchQuery.toLowerCase();
@@ -527,10 +416,8 @@ function ModulesView() {
     toggleFlag(key);
   };
 
-  const selectedTheme = allThemes.find((t) => t.id === themeChoice) ?? allThemes[0];
-  const sw = selectedTheme.swatch;
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
+    <div className="wb-page">
       {editor && (
         <ThemeEditor
           initial={editor.initial}
@@ -545,431 +432,83 @@ function ModulesView() {
           }}
         />
       )}
-      <div className="p-6 space-y-8">
-        {/* Appearance */}
-        <section className="rounded-2xl border border-border/30 bg-bg-secondary/25">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-border/20">
-            <div>
-              <h2 className="text-sm font-bold text-text-primary">Appearance</h2>
-              <p className="text-[12px] text-text-secondary mt-0.5">Pick a theme and tune window transparency.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={themeFileRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={(e) => {
-                  void importThemeFile(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-              <Button
-                size="sm"
-                onClick={() => setEditor({ initial: null, restore: themeChoice })}
-                title="Design your own theme with colour pickers"
-              >
-                <Plus size={12} /> Create theme
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => themeFileRef.current?.click()} title="Load a theme from a JSON file">
-                <Upload size={12} /> Import
-              </Button>
-              <Button variant="outline" size="sm" onClick={downloadThemeTemplate} title="Download an example theme file to edit">
-                <Download size={12} /> Template
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void openThemesFolder()} title="Open the folder where you can drop theme .json files">
-                <FolderOpen size={12} /> Folder
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void reloadThemeFolders()} title="Read the theme folders again">
-                <RotateCcw size={12} /> Reload
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 p-5">
-            {/* Theme grid */}
-            <div>
-              <p className="text-xs font-semibold text-text-secondary mb-2.5">Theme</p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                {allThemes.map((t) => {
-                  const active = themeChoice === t.id;
-                  return (
-                    <div key={t.id} className="relative group">
-                      <button
-                        type="button"
-                        onClick={() => setThemeChoice(t.id)}
-                        title={t.desc}
-                        className={`w-full text-left rounded-xl border p-2.5 transition-all cursor-pointer ${
-                          active ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-border/30 hover:border-border/70 hover:bg-bg-tertiary/50'
-                        }`}
-                      >
-                        <span className="flex h-7 rounded-md overflow-hidden border border-black/20 mb-2">
-                          {t.swatch.map((c, i) => (
-                            <span key={i} className="flex-1" style={{ backgroundColor: c }} />
-                          ))}
-                        </span>
-                        <span className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-semibold text-text-primary line-clamp-2 leading-tight">{t.label}</span>
-                          {active && <Check size={12} className="text-accent shrink-0" />}
-                        </span>
-                      </button>
-                      {t.customId && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const ct = customThemes.find((x) => x.id === t.customId);
-                            if (ct) setEditor({ initial: ct, restore: themeChoice });
-                          }}
-                          title="Edit this theme"
-                          aria-label="Edit this theme"
-                          className="absolute top-1 right-8 hidden group-hover:flex group-focus-within:flex w-5 h-5 items-center justify-center rounded-full bg-bg-tertiary border border-border text-text-secondary hover:text-accent"
-                        >
-                          <Pencil size={10} />
-                        </button>
-                      )}
-                      {t.customId && (
-                        <button
-                          type="button"
-                          onClick={() => deleteCustomTheme(t.customId as string)}
-                          title="Remove this custom theme"
-                          aria-label="Remove this custom theme"
-                          className="absolute top-1 right-1 hidden group-hover:flex group-focus-within:flex w-5 h-5 items-center justify-center rounded-full bg-bg-tertiary border border-border text-text-secondary hover:text-error"
-                        >
-                          <X size={10} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {themeMessage && (
-                <p className={`text-[12px] mt-3 ${themeMessage.ok ? 'text-success' : 'text-error'}`}>{themeMessage.text}</p>
-              )}
-            </div>
-
-            {/* Preview + sliders */}
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs font-semibold text-text-secondary mb-2.5">Preview</p>
-                <div className="rounded-xl border border-border/30 overflow-hidden" style={{ backgroundColor: sw[0] }}>
-                  <div className="flex h-24">
-                    <div className="w-8 border-r border-white/10 flex flex-col items-center gap-1.5 py-2">
-                      {[0, 1, 2].map((i) => (
-                        <span key={i} className="w-3 h-3 rounded" style={{ backgroundColor: i === 0 ? sw[1] : sw[3], opacity: i === 0 ? 1 : 0.35 }} />
-                      ))}
-                    </div>
-                    <div className="flex-1 p-3 space-y-2">
-                      <span className="block h-2 w-1/2 rounded" style={{ backgroundColor: sw[3] }} />
-                      <span className="block h-1.5 w-3/4 rounded" style={{ backgroundColor: sw[3], opacity: 0.4 }} />
-                      <div className="flex items-center gap-2 pt-1">
-                        <span className="h-4 px-2 rounded text-[12px] font-bold flex items-center" style={{ backgroundColor: sw[1], color: sw[0] }}>Button</span>
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: sw[2] }} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <p className="text-xs font-semibold text-text-primary mt-2">{selectedTheme.label}</p>
-                <p className="text-[12px] text-text-secondary leading-relaxed">{selectedTheme.desc}</p>
-              </div>
-
-              <div className="space-y-3 pt-1">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-text-primary">Window opacity</label>
-                    <span className="text-[12px] text-text-secondary font-mono tabular-nums">{Math.round(opacity * 100)}%</span>
-                  </div>
-                  <input
-                    type="range" min="0.6" max="1" step="0.01" value={opacity}
-                    onChange={(e) => setOpacity(parseFloat(e.target.value))}
-                    className="w-full h-1.5 accent-accent cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[12px] text-text-muted mt-0.5"><span>60% (see-through)</span><span>100% (solid)</span></div>
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-text-primary">Background blur</label>
-                    <span className="text-[12px] text-text-secondary font-mono tabular-nums">{blur}px</span>
-                  </div>
-                  <input
-                    type="range" min="4" max="40" step="1" value={blur}
-                    onChange={(e) => setBlur(parseInt(e.target.value, 10))}
-                    className="w-full h-1.5 accent-accent cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[12px] text-text-muted mt-0.5"><span>Sharp</span><span>Frosted</span></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* General */}
-        <section className="rounded-2xl border border-border/30 bg-bg-secondary/25">
-          <div className="px-5 py-4 border-b border-border/20">
-            <h2 className="text-sm font-bold text-text-primary">General</h2>
-          </div>
-          <div className="flex items-center justify-between gap-4 px-5 py-4">
-            <div>
-              <p className="text-xs font-semibold text-text-primary">Activity bar for disabled modules</p>
-              <p className="text-[12px] text-text-secondary mt-0.5">Choose whether turned-off modules are hidden from the sidebar or shown greyed out.</p>
-            </div>
-            <Select
-              value={flags.sidebarUx}
-              onChange={(val) => setSidebarUx(val as 'hidden' | 'disabled')}
-              size="sm"
-              containerClassName="w-32 shrink-0"
-              options={[
-                { value: 'hidden', label: 'Hidden' },
-                { value: 'disabled', label: 'Greyed out' },
-              ]}
-            />
-          </div>
-        </section>
-
-        {/* Modules header */}
-        <div className="sticky top-0 z-10 -mx-6 px-6 py-3 bg-bg-primary/90 backdrop-blur border-b border-border/20">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="mr-auto">
-              <h2 className="text-sm font-bold text-text-primary">Feature Modules</h2>
-              <div className="flex items-center gap-2 mt-1">
-                <div className="w-32 bg-bg-tertiary/40 rounded-full h-1.5 overflow-hidden border border-border/10">
-                  <div className="bg-gradient-to-r from-accent to-accent-hover h-1.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${percentEnabled}%` }} />
-                </div>
-                <span className="text-[12px] font-semibold text-accent">{enabledCount} of {totalCount} active</span>
-              </div>
-            </div>
-            <div className="relative w-64 max-w-full">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" />
-              <Input
-                size="sm"
-                type="text"
-                placeholder="Search modules..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Button variant="outline" size="sm" onClick={resetToDefaults}>
-              <RotateCcw size={12} /> Reset modules
-            </Button>
-          </div>
-        </div>
-
-      {/* Feature Grid */}
-      <div className="space-y-8">
-        {/* Core Features (Always Enabled) */}
-        {searchQuery === '' && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-sm font-semibold text-text-primary flex items-center gap-1.5">
-                <Lock size={12} className="text-text-muted" />
-                Core modules
-              </h2>
-              <p className="text-xs text-text-secondary mt-0.5">Always on. These can't be turned off.</p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-              {ALL_FEATURES.filter((f) => ['servers', 'files', 'docker', 'deployModule', 'notes', 'aiAssistant', 'configCreators', 'serverAdmin'].includes(f.key)).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.key} className="flex items-start gap-3 py-2.5 border-b border-border/20">
-                    <div className="h-8 w-8 rounded-lg shrink-0 flex items-center justify-center bg-accent/10 text-accent">
-                      <Icon size={15} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-sm font-medium text-text-primary">{item.title}</h3>
-                      <p className="text-xs text-text-secondary leading-relaxed mt-0.5">{item.description}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Optional Toggles Section */}
-        <div className="space-y-8 pt-2">
-          {searchQuery === '' && (
-            <div className="border-t border-border pt-6">
-              <h2 className="text-sm font-semibold text-text-primary">Optional modules</h2>
-              <p className="text-xs text-text-secondary mt-0.5">Turn on the extras you want. The sidebar and tabs follow what you enable.</p>
-            </div>
-          )}
-          {(Object.keys(CATEGORIES) as Array<keyof typeof CATEGORIES>).map((catKey) => {
-            const catFeatures = filteredFeatures.filter(
-              (f) => f.category === catKey && !['servers', 'files', 'docker', 'deployModule', 'notes', 'aiAssistant', 'configCreators', 'serverAdmin'].includes(f.key)
-            );
-            if (catFeatures.length === 0) return null;
+      <Section id="settings-theme" title="Theme" actions={
+        <span className="flex items-center">
+          <input ref={themeFileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { void importThemeFile(e.target.files?.[0]); e.target.value = ''; }} />
+          {([
+            [Plus, 'Make a theme', () => setEditor({ initial: null, restore: themeChoice })],
+            [Upload, 'Import a theme file', () => themeFileRef.current?.click()],
+            [Download, 'Save an example theme file', downloadThemeTemplate],
+            [FolderOpen, 'Open the themes folder', () => void openThemesFolder()],
+            [RefreshCw, 'Read the themes folder again', () => void reloadThemeFolders()],
+          ] as const).map(([Icon, label, run]) => <button key={label} type="button" className="wb-icon-btn" title={label} aria-label={label} onClick={run}><Icon size={13} /></button>)}
+        </span>
+      }>
+        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-2">
+          {allThemes.map((t) => {
+            const active = themeChoice === t.id;
             return (
-              <div key={catKey} className="space-y-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-text-primary">{CATEGORIES[catKey].name}</h2>
-                  <p className="text-[12px] text-text-secondary mt-0.5">{CATEGORIES[catKey].desc}</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {catFeatures.map((item) => {
-                    const Icon = item.icon;
-                    const isChecked = !!flags[item.key];
-                    const isParentSuiteDisabled = item.isSubFeature && !flags.deployModule;
-                    const isDisabled = isParentSuiteDisabled;
-                    return (
-                      <div
-                        key={item.key}
-                        className={`relative flex gap-3 p-4 rounded-xl border border-border/30 bg-bg-secondary/30 transition-all duration-200 ${
-                          item.isSubFeature ? 'border-dashed' : ''
-                        } ${isDisabled ? 'opacity-40' : 'hover:border-accent/30 hover:bg-bg-secondary/50'}`}
-                      >
-                        <div className={`p-2 rounded-lg shrink-0 flex items-center justify-center h-9 w-9 border ${
-                          isChecked && !isDisabled
-                            ? 'bg-accent/10 text-accent border-accent/20'
-                            : 'bg-bg-tertiary/40 text-text-secondary border-border/20'
-                        }`}>
-                          <Icon size={16} />
-                        </div>
-                        <div className="flex-1 min-w-0 pr-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h3 className="text-xs font-semibold text-text-primary">{item.title}</h3>
-                            {isDisabled && (
-                              <span className="flex items-center gap-1 text-[12px] font-medium bg-bg-tertiary/60 text-text-muted px-2 py-0.5 rounded-full border border-border/20" title="Needs the Deploy module">
-                                <Lock size={10} /> Needs Deploy
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[12px] text-text-secondary leading-relaxed mt-1">{item.description}</p>
-                        </div>
-                        <div className="shrink-0 flex items-center">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isChecked && !isDisabled}
-                            disabled={isDisabled}
-                            onClick={() => handleToggle(item.key, item.isSubFeature)}
-                            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors duration-200 ease-in-out focus:outline-none focus:ring-1 focus:ring-accent/30 ${
-                              isChecked && !isDisabled ? 'bg-accent border-transparent' : 'bg-bg-tertiary border-border/30'
-                            } ${
-                              isDisabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none absolute top-[2px] left-[2px] inline-block h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform duration-200 ease-in-out ${
-                                isChecked && !isDisabled ? 'translate-x-4' : 'translate-x-0'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+              <div key={t.id} className="wb-list-row !px-2 rounded-md" aria-current={active} title={t.desc}>
+                <button type="button" role="radio" aria-checked={active} onClick={() => setThemeChoice(t.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+                  <span aria-hidden className="flex h-4 w-10 shrink-0 overflow-hidden rounded-sm border border-border">{t.swatch.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}</span>
+                  <span className="truncate">{t.label}</span>
+                  {active && <Check size={13} className="ml-auto shrink-0 text-accent" />}
+                </button>
+                {t.customId && (
+                  <span className="flex shrink-0">
+                    <button type="button" className="wb-icon-btn" title="Edit" aria-label={`Edit ${t.label}`} onClick={() => { const ct = customThemes.find((x) => x.id === t.customId); if (ct) setEditor({ initial: ct, restore: themeChoice }); }}><Pencil size={12} /></button>
+                    <button type="button" className="wb-icon-btn" title="Remove" aria-label={`Remove ${t.label}`} onClick={() => deleteCustomTheme(t.customId as string)}><X size={12} /></button>
+                  </span>
+                )}
               </div>
             );
           })}
         </div>
+        {themeMessage && <Message tone={themeMessage.ok ? 'success' : 'error'}>{themeMessage.text}</Message>}
+      </Section>
 
-        {filteredFeatures.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-12 text-text-secondary bg-bg-secondary/30 rounded-lg border border-border border-dashed">
-            <LayoutGrid className="text-text-muted mb-3" size={32} />
-            <p className="text-sm">No modules matched your search query</p>
-            <button
-              onClick={() => setSearchQuery('')}
-              className="mt-3 text-xs text-accent hover:text-accent-hover font-semibold underline"
-            >
-              Clear search query
-            </button>
+      <Section id="settings-window" title="Window">
+        <Field label="Opacity" htmlFor="set-opacity"><span className="flex items-center gap-3"><input id="set-opacity" type="range" min="0.6" max="1" step="0.01" value={opacity} onChange={(e) => setOpacity(parseFloat(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{Math.round(opacity * 100)}%</span></span></Field>
+        <Field label="Background blur" htmlFor="set-blur"><span className="flex items-center gap-3"><input id="set-blur" type="range" min="4" max="40" step="1" value={blur} onChange={(e) => setBlur(parseInt(e.target.value, 10))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{blur} px</span></span></Field>
+      </Section>
+
+      <Section id="settings-modules" title="Modules" count={enabledCount} note="Turn off what you don't use. Files, Docker, Deploy and Notes are always on." actions={<Button variant="ghost" size="sm" onClick={resetToDefaults}>Reset</Button>}>
+        <Field label="When turned off">
+          <Select value={flags.sidebarUx} onChange={(val) => setSidebarUx(val as 'hidden' | 'disabled')} size="sm" options={[{ value: 'hidden', label: 'Hide in the activity bar' }, { value: 'disabled', label: 'Show greyed out' }]} />
+        </Field>
+        <Input size="sm" className="max-w-[340px]" placeholder="Search modules" aria-label="Search modules" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+        {(Object.keys(CATEGORIES) as Array<keyof typeof CATEGORIES>).map((catKey) => {
+          const items = filteredFeatures.filter((f) => f.category === catKey && !ALWAYS_ON.includes(f.key));
+          return items.length > 0 && (
+            <fieldset key={catKey} className="-mx-3">
+              <legend className="px-3 pb-0.5 pt-1 text-text-muted">{CATEGORIES[catKey].name}</legend>
+              {items.map((item) => {
+                const blocked = !!item.isSubFeature && !flags.deployModule;
+                return (
+                  <label key={item.key} className={`wb-list-row !items-start ${blocked ? 'opacity-50' : 'cursor-pointer'}`} title={blocked ? 'Needs the Deploy module' : undefined}>
+                    <input type="checkbox" className="mt-0.5 size-3.5 shrink-0" checked={!!flags[item.key] && !blocked} disabled={blocked} onChange={() => handleToggle(item.key, item.isSubFeature)} />
+                    <span className="min-w-0"><span className="block">{item.title}</span><span className="wb-note block">{item.description}</span></span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          );
+        })}
+        {filteredFeatures.length === 0 && <p className="wb-note">No module matches “{searchQuery}”.</p>}
+      </Section>
+
+      {process.env.NODE_ENV === 'development' && (
+        <Section id="settings-debug" title="Debugging" startFolded>
+          <div className="flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" onClick={handleOpenDevTools}>{devtoolsStatus === 'opened' ? 'Developer tools opened' : 'Developer tools'}</Button>
+            <Button variant="outline" size="sm" onClick={loadLogs} loading={logsLoading}>Show the application log</Button>
+            <Button variant="softDestructive" size="sm" onClick={handleClearLogs}>Clear the log</Button>
+            {logsContent && <Button variant="ghost" size="sm" onClick={() => setLogsContent('')}>Close the log</Button>}
           </div>
-        )}
-        {/* Advanced / Developer Section - Dev Mode only */}
-        {process.env.NODE_ENV === 'development' && (
-          <div className="border border-border bg-bg-secondary rounded-lg overflow-hidden shrink-0 mt-6">
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen(!advancedOpen)}
-              className="w-full flex items-center justify-between px-5 py-4 text-left font-semibold text-sm text-text-primary hover:bg-bg-tertiary/50 transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <Bug size={16} className="text-error" />
-                Advanced / Developer Settings
-              </span>
-              {advancedOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-            
-            {advancedOpen && (
-              <div className="p-5 border-t border-border space-y-4 bg-bg-primary/40">
-                <p className="text-xs text-text-secondary mb-2">
-                  Application debugging tools and diagnostic log paths.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={handleOpenDevTools}
-                    className={`flex items-center gap-2 px-3 py-2 rounded border text-xs font-medium transition-all ${
-                      devtoolsStatus === 'opened'
-                        ? 'bg-success/10 border-success text-success'
-                        : 'bg-bg-secondary border-border hover:border-accent text-text-primary hover:text-accent'
-                    }`}
-                  >
-                    <Terminal size={14} />
-                    {devtoolsStatus === 'opened' ? 'DevTools Opened!' : 'Open DevTools (Inspect App)'}
-                  </button>
-
-                  <Button variant="outline"
-                    onClick={loadLogs}
-                  >
-                    <FileText size={14} className={logsLoading ? 'animate-spin' : ''} />
-                    View Application Logs
-                  </Button>
-
-                  <button
-                    type="button"
-                    onClick={handleClearLogs}
-                    className="flex items-center gap-2 px-3 py-2 rounded border border-transparent hover:border-error/30 hover:bg-error/10 text-text-secondary hover:text-error text-xs font-medium transition-all"
-                  >
-                    <Trash2 size={14} />
-                    Clear Log File
-                  </button>
-                </div>
-
-                {logPath && (
-                  <div className="pt-3 border-t border-border">
-                    <span className="text-xs text-text-muted block mb-1">
-                      Log File Path
-                    </span>
-                    <span
-                      className="text-xs font-mono text-text-secondary break-all select-all hover:text-text-primary cursor-pointer"
-                      onClick={() => {
-                        navigator.clipboard.writeText(logPath);
-                        setPathCopied(true);
-                        setTimeout(() => setPathCopied(false), 1500);
-                      }}
-                      title="Click to copy"
-                    >
-                      {pathCopied ? 'Copied' : logPath}
-                    </span>
-                  </div>
-                )}
-
-                {logsContent && (
-                  <div className="mt-4 border border-border bg-bg-secondary rounded-md p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between border-b border-border pb-2">
-                      <span className="text-xs font-bold text-text-primary">Log contents</span>
-                      <button
-                        type="button"
-                        onClick={() => setLogsContent('')}
-                        className="text-xs text-text-muted hover:text-text-primary font-semibold"
-                      >
-                        Close Logs
-                      </button>
-                    </div>
-                    <pre className="font-mono text-[12px] text-text-secondary max-h-60 overflow-y-auto whitespace-pre-wrap break-all p-2 rounded bg-bg-primary">
-                      {logsContent}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-      </div>
+          {logPath && <button type="button" className="wb-note text-left font-mono hover:text-text-primary" title="Copy the path" onClick={() => { navigator.clipboard.writeText(logPath); setPathCopied(true); setTimeout(() => setPathCopied(false), 1500); }}>{pathCopied ? 'Copied' : logPath}</button>}
+          {logsContent && <pre className="max-h-60 select-text overflow-auto whitespace-pre-wrap break-all border border-border bg-bg-secondary p-2 font-mono text-xs">{logsContent}</pre>}
+        </Section>
+      )}
     </div>
   );
 }
@@ -1046,80 +585,21 @@ function CloudinarySettingsView() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-2xl">
-      <div className="flex items-center gap-3 mb-2">
-        <div className="p-2.5 rounded-xl bg-bg-tertiary text-accent border border-border/15">
-          <Cloud size={18} />
-        </div>
-        <div>
-          <h2 className="text-sm font-bold text-text-primary">Cloudinary Backup</h2>
-          <p className="text-[12px] text-text-secondary mt-0.5">
-            Connect Cloudinary to push and pull database backups across any SSH server.
-          </p>
-        </div>
-      </div>
-
-      <Card tone="secondary" className="p-5 space-y-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="cld-name" className="text-xs font-medium text-text-secondary">Cloud name</label>
-          <Input
-            id="cld-name"
-            type="text"
-            value={cloudName}
-            onChange={(e) => setCloudName(e.target.value)}
-            placeholder="your-cloud-name"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="cld-key" className="text-xs font-medium text-text-secondary">API key</label>
-          <Input
-            id="cld-key"
-            type="text"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="123456789012345"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="cld-secret" className="text-xs font-medium text-text-secondary">API secret</label>
-          <Input
-            id="cld-secret"
-            type="password"
-            value={apiSecret}
-            onChange={(e) => setApiSecret(e.target.value)}
-            placeholder={hasConfig ? '•••••••• (stored)' : 'your-api-secret'}
-          />
-        </div>
-
-        <div className="flex items-center gap-3 pt-2">
-          <Button onClick={handleSave} disabled={saving} className="px-4 rounded-xl">
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-            Save credentials
-          </Button>
-          <Button variant="outline" onClick={handleTest} disabled={testing || !hasConfig} className="px-4 rounded-xl">
-            {testing ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
-            Test connection
-          </Button>
-        </div>
-
-        {message && (
-          <div className={`p-3 rounded-xl text-xs font-mono ${
-            message.type === 'success' ? 'bg-success/10 border border-success/20 text-success' : 'bg-error/10 border border-error/20 text-error'
-          }`}>
-            {message.text}
-          </div>
-        )}
-      </Card>
-
-      <Card tone="secondary" className="p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-text-primary">How it works</h3>
-        <ul className="text-[12px] text-text-secondary space-y-2 leading-relaxed">
-          <li>1. Enter your Cloudinary credentials above and save them once.</li>
-          <li>2. Open the <strong className="text-text-primary">Database</strong> tab and connect to any remote database.</li>
-          <li>3. Click <strong className="text-text-primary">Get Backup</strong> to export and upload the database SQL to Cloudinary.</li>
-          <li>4. Connect to a <strong className="text-text-primary">different SSH server</strong>, open the Database tab, and use <strong className="text-text-primary">Restore from Cloudinary</strong> to import the backup.</li>
-        </ul>
-      </Card>
+    <div className="wb-page">
+      <Section id="cloudinary-account" title="Cloudinary account" note="Used to keep database backups and move them between servers.">
+        <Field label="Cloud name" htmlFor="cld-name"><Input size="sm" id="cld-name" value={cloudName} onChange={(e) => setCloudName(e.target.value)} placeholder="your-cloud-name" /></Field>
+        <Field label="API key" htmlFor="cld-key"><Input size="sm" id="cld-key" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="123456789012345" /></Field>
+        <Field label="API secret" htmlFor="cld-secret"><Input size="sm" id="cld-secret" type="password" value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} placeholder={hasConfig ? 'Saved' : ''} /></Field>
+        <Field label=""><span className="flex gap-1.5"><Button size="sm" onClick={handleSave} loading={saving}>Save</Button><Button variant="outline" size="sm" onClick={handleTest} loading={testing} disabled={!hasConfig}>Test connection</Button></span></Field>
+        {message && <Message tone={message.type}>{message.text}</Message>}
+      </Section>
+      <Section id="cloudinary-help" title="How to use it">
+        <ol className="list-decimal space-y-1 pl-5 leading-[18px] text-text-secondary marker:text-text-muted">
+          <li>Save your credentials above once.</li>
+          <li>In Database, connect and choose Back up to Cloudinary.</li>
+          <li>On another server, open Database and restore it from Cloudinary backups.</li>
+        </ol>
+      </Section>
     </div>
   );
 }
@@ -1127,10 +607,14 @@ function CloudinarySettingsView() {
 /* ─────────────────────────────────────────────
    MAIN SETTINGS VIEW  (tab shell)
 ───────────────────────────────────────────── */
-type SettingsTab = 'modules' | 'changelog' | 'cloudinary';
+type SettingsTab = 'modules' | 'terminal' | 'keyboard' | 'changelog' | 'cloudinary';
+
+const settingsTab = createStore<SettingsTab>('modules');
+export const showSettingsTab = (tab: SettingsTab) => settingsTab.set(tab);
 
 export function SettingsView() {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('modules');
+  const activeTab = useStore(settingsTab);
+  const setActiveTab = settingsTab.set;
   const [updateState, setUpdateState] = useState<'idle' | 'checking' | 'latest' | 'found' | 'error'>('idle');
   useEffect(() => {
     const onResult = (e: Event) => {
@@ -1158,76 +642,25 @@ export function SettingsView() {
   };
 
   const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<any> }[] = [
-    { id: 'modules',   label: 'Feature Modules', icon: Sliders },
+    { id: 'modules',   label: 'General', icon: Sliders },
+    { id: 'terminal',  label: 'Terminal',        icon: Terminal },
+    { id: 'keyboard',  label: 'Keyboard',        icon: Keyboard },
     { id: 'cloudinary', label: 'Cloudinary',      icon: Cloud },
     { id: 'changelog', label: 'Changelog',       icon: ScrollText },
   ];
 
   return (
     <div className="flex flex-col h-full bg-bg-primary text-text-primary font-sans overflow-hidden">
-      {/* Header */}
-      <div className="border-b border-border px-6 pt-5 pb-0 shrink-0 bg-bg-secondary sticky top-0 z-10">
-        <div className="flex items-center justify-between gap-4 pb-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <span className="grid place-items-center w-10 h-10 shrink-0 border border-accent/40 bg-accent/10 text-accent" style={{ borderRadius: 4 }}>
-              <Sliders size={18} />
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-xl font-semibold leading-tight tracking-tight">Settings</h1>
-              <p className="text-xs text-text-secondary mt-0.5 truncate">Modules, themes, backups and release notes.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="text-right leading-tight hidden sm:block" style={{ fontFamily: 'var(--font-mono)' }}>
-              <p className="text-[13px] text-text-primary">v{packageJson.version}</p>
-              <p className="text-[12px] text-text-muted">{CHANGELOG[0].codename}</p>
-            </div>
-            <button
-              type="button"
-              onClick={checkUpdates}
-              disabled={updateState === 'checking'}
-              className={`flex items-center gap-2 px-3 py-2 text-xs font-medium border transition-colors disabled:opacity-70 ${
-                updateState === 'found'
-                  ? 'border-accent text-accent bg-accent/10'
-                  : updateState === 'error'
-                    ? 'border-error/60 text-error'
-                    : updateState === 'latest'
-                      ? 'border-success/50 text-success'
-                      : 'border-border text-text-secondary hover:text-text-primary hover:bg-bg-tertiary'
-              }`}
-              style={{ borderRadius: 4 }}
-            >
-              {updateState === 'latest' ? <Check size={14} /> : updateState === 'error' ? <X size={14} /> : <RefreshCw size={14} className={updateState === 'checking' ? 'animate-spin' : ''} />}
-              {updateState === 'checking' ? 'Checking…' : updateState === 'latest' ? 'Up to date' : updateState === 'found' ? 'Update available' : updateState === 'error' ? 'Check failed, retry' : 'Check for updates'}
-            </button>
-          </div>
-        </div>
-
-        {/* Tab Bar */}
-        <div className="flex gap-1 -mb-px" role="tablist">
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              onClick={() => setActiveTab(id)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-[13px] font-medium border-b-2 transition-colors ${
-                activeTab === id
-                  ? 'border-accent text-text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border'
-              }`}
-            >
-              <Icon size={14} className={activeTab === id ? 'text-accent' : ''} />
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <ViewBar label="Settings" tabs={tabs} active={activeTab} onChange={setActiveTab}>
+        <span className="truncate text-text-muted">{packageJson.version}</span>
+        <Button variant="ghost" size="sm" onClick={checkUpdates} loading={updateState === 'checking'}>{updateState === 'checking' ? 'Checking…' : updateState === 'latest' ? 'Up to date' : updateState === 'found' ? 'Update available' : updateState === 'error' ? 'Check failed, retry' : 'Check for updates'}</Button>
+      </ViewBar>
 
       {/* ── Tab Content ────────────────────────── */}
       <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
         {activeTab === 'modules'    && <ModulesView />}
+        {activeTab === 'terminal'   && <TerminalSettings />}
+        {activeTab === 'keyboard'   && <KeyboardSettings />}
         {activeTab === 'cloudinary' && <CloudinarySettingsView />}
         {activeTab === 'changelog'  && <ChangelogView />}
       </div>

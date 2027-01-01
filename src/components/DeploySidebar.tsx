@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Check, ChevronDown, Copy, FileCode2, Folder, FolderTree, Loader2, Play, Sparkles, Square, Trash2, Wand2, X } from 'lucide-react';
+import { CalendarClock, ChevronDown, Copy, Folder, Loader2, Play, Square, Trash2, Wand2, X } from 'lucide-react';
+import { fileApi } from '../explorer/fileApi';
+import { Message, Section, Status, type Tone } from './ui/view';
 import type { ProxySettings, ServerConnection } from '../types';
 import { joinRemotePath } from '../utils/remotePath';
 import { BranchLabel } from '../contexts/GitBranchContext';
@@ -10,8 +12,6 @@ import { buildScheduleCancelCommand, buildScheduleInstallCommand } from '../util
 import { Select } from './Select';
 import { Button } from './ui/Button';
 import { Textarea } from './ui/Textarea';
-import { SectionLabel } from './ui/SectionLabel';
-import { Card } from './ui/Card';
 
 interface SeropShortcut {
   id: string;
@@ -234,8 +234,6 @@ export function DeploySidebar({
   loadingContext,
   contextError = null,
 }: DeploySidebarProps) {
-  const [contextOpen, setContextOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(true);
   const [expandedShortcutId, setExpandedShortcutId] = useState<string | null>(null);
   const [editedShortcutCommands, setEditedShortcutCommands] = useState<Record<string, string>>({});
   const [shortcutFiles, setShortcutFiles] = useState<string[]>([]);
@@ -251,7 +249,6 @@ export function DeploySidebar({
   const [fileOrder, setFileOrder] = useState<string[] | null>(null);
   const [hiddenFiles, setHiddenFiles] = useState<string[]>([]);
 
-  const [scheduleOpen, setScheduleOpen] = useState(true);
   const [scheduledCommands, setScheduledCommands] = useState<ScheduledCommand[]>([]);
   const [scheduleSource, setScheduleSource] = useState('custom');
   const [scheduleCustomCommand, setScheduleCustomCommand] = useState('');
@@ -396,12 +393,7 @@ export function DeploySidebar({
       }
 
       for (const file of STARTER_SEROP_FILES) {
-        const writeRes = await window.serverOperator.writeFile({
-          connection: currentServer,
-          filePath: joinRemotePath(seropFolderPath, file.name),
-          content: file.content,
-          proxy: proxy.enabled ? proxy : undefined,
-        });
+        const writeRes = await fileApi.write({ connection: currentServer, proxy: proxy.enabled ? proxy : undefined }, { path: joinRemotePath(seropFolderPath, file.name), content: file.content });
         if (!writeRes.ok) {
           setShortcutBootstrapError(writeRes.error || `Failed to write ${file.name}`);
           return;
@@ -594,52 +586,20 @@ export function DeploySidebar({
   };
 
   return (
-    <div className="px-3 pt-2 space-y-3">
-      <Card className="p-3 text-sm space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <SectionLabel>Projects</SectionLabel>
-          {loadingContext && (
-            <span className="flex items-center gap-1 text-[12px] text-text-secondary">
-              <Loader2 size={11} className="animate-spin text-accent" />
-              Loading
-            </span>
-          )}
+    <div>
+      <Section id="deploy-projects" title="Projects" flush actions={loadingContext ? <Loader2 size={12} className="mr-1.5 animate-spin text-text-muted" aria-label="Loading" /> : undefined}>
+        <div role="listbox" aria-label="Projects">
+          {projectPaths.map((path) => (
+            <button key={path} type="button" role="option" aria-selected={path === activeProjectPath} onClick={() => onSelectProject(path)} className="wb-list-row" title={path}>
+              <Folder size={13} strokeWidth={1.75} />
+              <span className="truncate">{pathChipLabel(path)}</span>
+              <span className="end min-w-0"><BranchLabel dir={path} /></span>
+            </button>
+          ))}
         </div>
-        <div className="flex flex-col gap-1" role="listbox" aria-label="Projects">
-          {projectPaths.map((path) => {
-            const isSelected = path === activeProjectPath;
-            return (
-              <button
-                key={path}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => onSelectProject(path)}
-                className={`flex items-center gap-2.5 w-full px-3 py-2 text-left text-xs rounded-lg border transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'border-accent/40 bg-accent/10 text-text-primary font-semibold'
-                    : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-secondary/60'
-                }`}
-                title={path}
-              >
-                <Folder size={13} className={isSelected ? 'text-accent shrink-0' : 'text-text-muted shrink-0'} />
-                <span className="truncate flex-1">{pathChipLabel(path)}</span>
-                <BranchLabel dir={path} className="max-w-[55%]" />
-                {isSelected && <Check size={13} className="text-accent shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-        {currentServer && <p className="text-text-muted text-[12px]">On {currentServer.name}</p>}
-      </Card>
+      </Section>
 
-      <div className="rounded-lg border border-border bg-bg-primary overflow-hidden">
-        <button type="button" onClick={() => setShortcutsOpen((open) => !open)} aria-expanded={shortcutsOpen} className="w-full flex items-center justify-between gap-2 px-3 py-3 text-left hover:bg-bg-secondary/60 transition-colors cursor-pointer">
-          <span className="flex items-center gap-2"><FileCode2 size={14} className="text-accent" /><SectionLabel>Serop Commands</SectionLabel></span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${shortcutsOpen ? 'rotate-0' : '-rotate-90'}`} />
-        </button>
-        {shortcutsOpen && (
-          <div className="border-t border-border/20 p-3 space-y-3">
+      <Section id="deploy-commands" title="Serop commands">
             <Select
               value={selectedShortcutFile}
               onChange={handleShortcutFileSelect}
@@ -675,22 +635,22 @@ export function DeploySidebar({
                 const isOpen = expandedShortcutId === shortcut.id;
                 const editedCommand = editedShortcutCommands[shortcut.id] ?? shortcut.command;
                 return (
-                  <div key={shortcut.id} className="rounded-xl border border-border/20 bg-bg-secondary/35 overflow-hidden">
-                    <div className="flex items-center gap-2 px-3 py-2.5">
+                  <div key={shortcut.id} className="border-b border-border last:border-0">
+                    <div className="flex items-center gap-2 py-1">
                       <button
                         type="button"
                         onClick={() => setExpandedShortcutId((prev) => (prev === shortcut.id ? null : shortcut.id))}
                         className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                       >
                         <ChevronDown size={14} className={`shrink-0 text-text-secondary transition-transform ${isOpen ? 'rotate-0' : '-rotate-90'}`} />
-                        <span className="text-xs font-semibold text-text-primary truncate">{shortcut.name}</span>
+                        <span className="text-xs text-text-primary truncate">{shortcut.name}</span>
                       </button>
                       <Button variant="subtle" size="sm" onClick={() => runShortcut(shortcut.command, shortcut.name)} className="shrink-0">
                         <Play size={10} />Run
                       </Button>
                     </div>
                     {isOpen && (
-                      <div className="border-t border-border/20 p-3 pt-2 space-y-2">
+                      <div className="space-y-2 pb-2">
                         <Textarea
                           size="sm"
                           value={editedCommand}
@@ -713,37 +673,21 @@ export function DeploySidebar({
                 );
               })}
               {shortcutsError && <p className="text-xs text-error break-words">{shortcutsError}</p>}
-              {shortcutsWarning && !shortcutsError && (
-                <div className="border border-dashed border-border/50 px-3 py-3 space-y-1" style={{ borderRadius: 4 }}>
-                  <p className="text-xs font-medium text-text-primary">No shortcuts yet</p>
-                  <p className="text-[12px] text-text-muted leading-relaxed [overflow-wrap:anywhere]">{shortcutsWarning}</p>
-                </div>
-              )}
+              {shortcutsWarning && !shortcutsError && <p className="wb-note">{shortcutsWarning}</p>}
             </div>
             <div className="flex items-center gap-2 flex-wrap pt-1">
-              <Button variant="solid" onClick={handleCreateStarterShortcuts} disabled={shortcutBootstrapBusy || !activeProjectPath}>
+              <Button variant="outline" size="sm" onClick={handleCreateStarterShortcuts} disabled={shortcutBootstrapBusy || !activeProjectPath}>
                 {shortcutBootstrapBusy ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}Create starter shortcuts
               </Button>
-              <Button variant="outline" onClick={handleCopyShortcutBootstrapPrompt}>
+              <Button variant="outline" size="sm" onClick={handleCopyShortcutBootstrapPrompt}>
                 <Copy size={12} />Copy AI recipe prompt
               </Button>
             </div>
             {shortcutBootstrapMessage && <p className="text-xs text-text-secondary">{shortcutBootstrapMessage}</p>}
             {shortcutBootstrapError && <p className="text-xs text-error break-words">{shortcutBootstrapError}</p>}
-          </div>
-        )}
-      </div>
+      </Section>
 
-      <div className="rounded-lg border border-border bg-bg-primary overflow-hidden">
-        <button type="button" onClick={() => setScheduleOpen((open) => !open)} aria-expanded={scheduleOpen} className="w-full flex items-center justify-between gap-2 px-3 py-3 text-left hover:bg-bg-secondary/60 transition-colors cursor-pointer">
-          <span className="flex items-center gap-2"><CalendarClock size={14} className="text-accent" /><SectionLabel>Scheduled commands</SectionLabel></span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${scheduleOpen ? 'rotate-0' : '-rotate-90'}`} />
-        </button>
-        {scheduleOpen && (
-          <div className="border-t border-border/20 p-3 space-y-3">
-            <p className="text-[12px] text-text-muted leading-relaxed">
-              Runs once at the time you pick, on the server's own clock. Serop doesn't need to stay open.
-            </p>
+      <Section id="deploy-schedule" title="Scheduled commands" count={scheduledCommands.length || undefined} note="Runs once at the time you pick, on the server's own clock. Serop doesn't need to stay open.">
             <Select
               value={scheduleSource}
               onChange={setScheduleSource}
@@ -767,7 +711,7 @@ export function DeploySidebar({
               </p>
             )}
             <DateTimePicker ariaLabel="Run at" value={scheduleRunAt} onChange={setScheduleRunAt} />
-            <Button variant="solid" size="sm" onClick={handleScheduleCommand} disabled={scheduleBusy || !currentServer}>
+            <Button variant="outline" size="sm" className="self-start" onClick={handleScheduleCommand} disabled={scheduleBusy || !currentServer}>
               {scheduleBusy ? <Loader2 size={11} className="animate-spin" /> : <CalendarClock size={11} />}
               Schedule
             </Button>
@@ -777,25 +721,11 @@ export function DeploySidebar({
             {scheduledCommands.length > 0 && (
               <div className="max-h-56 overflow-auto space-y-2 pr-1 pt-1">
                 {scheduledCommands.map((row) => (
-                  <div key={row.id} className="rounded-xl border border-border/20 bg-bg-secondary/35 px-3 py-2.5 space-y-1">
+                  <div key={row.id} className="space-y-1 border-t border-border py-2">
                     <p className="text-[12px] font-mono text-text-primary truncate" title={row.command}>{row.command}</p>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] text-text-muted">{formatScheduledTime(row.runAt)}</span>
-                      <span
-                        className={`text-[12px] font-medium capitalize px-1.5 py-0.5 rounded-full ${
-                          row.status === 'scheduled'
-                            ? 'bg-accent/15 text-accent'
-                            : row.status === 'running'
-                              ? 'bg-amber-500/15 text-amber-400'
-                            : row.status === 'ran'
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : row.status === 'error'
-                                ? 'bg-error/15 text-error'
-                                : 'bg-bg-tertiary text-text-muted'
-                        }`}
-                      >
-                        {row.status}
-                      </span>
+                      <Status tone={({ scheduled: 'accent', running: 'warning', ran: 'success', error: 'error' } as Record<string, Tone>)[row.status] ?? 'muted'} busy={row.status === 'running'}><span className="capitalize">{row.status}</span></Status>
                     </div>
                     <div className="flex items-center gap-1.5 pt-0.5">
                       {row.status === 'scheduled' ? (
@@ -806,49 +736,31 @@ export function DeploySidebar({
                           <X size={10} />Cancel
                         </Button>
                       ) : row.status === 'running' ? (
-                        <button
-                          type="button"
+                        <Button variant="softDestructive" size="sm"
                           disabled={scheduleActionId === row.id}
                           onClick={() => handleStopScheduledCommand(row)}
-                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[12px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
-                        >
+>
                           <Square size={10} />Stop
-                        </button>
+                        </Button>
                       ) : (
-                        <button
-                          type="button"
+                        <Button variant="softDestructive" size="sm"
                           disabled={scheduleActionId === row.id}
                           onClick={() => handleDeleteScheduledCommand(row)}
-                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-border/30 text-[12px] font-semibold text-text-secondary hover:text-error hover:bg-error/10 disabled:opacity-50 transition-colors cursor-pointer"
-                        >
+>
                           <Trash2 size={10} />Remove
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
-        )}
-      </div>
+      </Section>
 
-      <div className="rounded-lg border border-border bg-bg-primary overflow-hidden">
-        <button type="button" onClick={() => setContextOpen((open) => !open)} aria-expanded={contextOpen} className="w-full flex items-center justify-between gap-2 px-3 py-3 text-left hover:bg-bg-secondary/60 transition-colors cursor-pointer">
-          <span className="flex items-center gap-2"><Sparkles size={14} className="text-accent" /><span className="text-xs font-semibold text-text-secondary">AI context</span></span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${contextOpen ? 'rotate-0' : '-rotate-90'}`} />
-        </button>
-        {contextOpen && (
-          <div className="border-t border-border/20 p-3 space-y-3">
-            <div className="flex items-center gap-2 text-[12px] text-text-secondary">
-              <FolderTree size={12} className="text-accent shrink-0" />
-              <span className="truncate" title={activeProjectPath}>{activeProjectPath}</span>
-            </div>
-            <Textarea value={contextText} onChange={(e) => onContextTextChange(e.target.value)} placeholder="The project file tree appears here once a project is selected. The AI chat uses it as context." rows={10} className="font-mono resize-y" />
-            {contextError && <p className="text-xs text-error break-words">{contextError}</p>}
-          </div>
-        )}
-      </div>
+      <Section id="deploy-context" title="AI context" startFolded note="What the AI chat is told about the project.">
+        <Textarea value={contextText} onChange={(e) => onContextTextChange(e.target.value)} placeholder="The project's file tree appears here once a project is selected." rows={10} className="font-mono resize-y" />
+        {contextError && <Message>{contextError}</Message>}
+      </Section>
     </div>
   );
 }

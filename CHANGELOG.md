@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.0.0 "Workbench" - 2027-01-01
+
+### Workbench
+- Drag, split, resize and hide panels, and save the layout as a workspace. Serop comes with workspaces for development, monitoring, databases and more.
+- The command palette (Ctrl+Shift+P) runs any action, and every keyboard shortcut can be changed in Settings.
+- The Inspector shows the details of what you select and lets you change them.
+- Every screen now has the same compact look, in dark and light themes.
+
+### Files
+- One explorer for local folders and servers, with search inside files, permissions, archives, and copying between servers.
+- Deleted and replaced files go to a trash folder, so you can get them back.
+- Open any file by its path, such as one in /etc, and save protected files as root in one step.
+- Creating a file with a name that already exists no longer empties the old file.
+- Fast typing in the editor no longer loses letters.
+
+### Database
+- Click a container to connect and a table to see its rows. Tables and queries open in tabs.
+- Sort, filter and edit rows in the table. Changes are saved together, or not at all.
+- SQL suggests table and column names, can be stopped, and asks before changing a whole table.
+- Changes to a SQLite file on a server are now saved on that server. Before, they were lost when you disconnected.
+- Edits can no longer reach the wrong table or change identical rows, and blank fields in a new row are no longer saved as empty text.
+
+### Terminal
+- Commands are coloured while you type in bash and zsh, and the prompt shows the folder and git branch in colour.
+- Choose from 12 colour themes or make your own, and set the font, size, cursor and prompt in Settings > Terminal.
+- Ask AI in Deploy folds away to give the terminal the full width.
+- Local terminals on Linux and macOS show a prompt and run full-screen tools, and closing one ends its shell.
+
 ## 2.20.1 "Stay Connected" - 2026-12-31
 
 ### Deploy

@@ -1,11 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { startTransition, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { FolderGit2, Lock } from 'lucide-react';
 import { ActivityBar } from './components/ActivityBar';
 import { Sidebar } from './components/Sidebar';
-import { EditorArea } from './components/EditorArea';
+import { EditorArea, goToLine } from './components/EditorArea';
+import { DockerView } from './components/DockerView';
+import { DeployView } from './components/DeployView';
+import { DatabaseView } from './components/DatabaseView';
+import { FirewallView } from './components/FirewallView';
+import { GuideView } from './components/GuideView';
 import { NoServerView } from './components/NoServerView';
 import { DisconnectedView } from './components/DisconnectedView';
 import { Panel } from './components/Panel';
-import { RepoSidebar } from './components/RepoSidebar';
 import { SettingsView } from './components/SettingsView';
 import { UpdateBanner } from './components/UpdateBanner';
 import { HostKeyPrompt } from './components/HostKeyPrompt';
@@ -13,7 +19,7 @@ import { applyTheme, loadThemeChoice, loadFolderThemes } from './utils/customThe
 import { STORAGE_KEY_SERVERS, readStoredServers, revealServerPasswords, protectServerPasswords } from './utils/serverStore';
 import { TitleBar } from './components/TitleBar';
 import { ProjectCommands } from './components/ProjectCommands';
-import { GitBranchProvider } from './contexts/GitBranchContext';
+import { BranchLabel, GitBranchProvider } from './contexts/GitBranchContext';
 import { CloudTeamView } from './components/CloudTeamView';
 import { CustomContextMenu } from './components/CustomContextMenu';
 import { ServerAlreadyConnectedToast } from './components/ServerAlreadyConnectedToast';
@@ -24,15 +30,37 @@ import { pushNotification } from './utils/notifications';
 import type { ServerTabSession } from './components/MultiServerBar';
 import { ApiView } from './components/ApiView';
 import { LogsView } from './components/LogsView';
-import type { ServerConnection, ViewId, ProxySettings, DockerContainer, FileTreeClipboard } from './types';
+import type { ServerConnection, ViewId, ProxySettings, DockerContainer } from './types';
 import { escapeShellSingleQuotes } from './utils/shellQuote';
-import type { ServerSysInfo } from './components/ServerOverview';
-import { parseLsLine } from './utils/parseLs';
+import { ServerOverview, type ServerSysInfo } from './components/ServerOverview';
 import { resolveRemotePath } from './utils/remotePath';
 import { loadProjectContext } from './utils/loadProjectContext';
 import { confirmDialog, setConfirmServer } from './utils/confirm';
 import { useScheduleWatcher } from './utils/useScheduleWatcher';
 import { Button } from './components/ui/Button';
+import { FileExplorer } from './explorer/FileExplorer';
+import { ProjectsPanel } from './explorer/ProjectsPanel';
+import { saveFile } from './explorer/dialogs';
+import { FileToasts } from './explorer/FileToasts';
+import { fileApi, isInside } from './explorer/fileApi';
+import { EmptyState } from './components/ui/EmptyState';
+import { useFeatureFlags } from './contexts/FeatureFlagContext';
+import { Dock } from './workbench/Dock';
+import { frontView, getDock, hostFor, openPanel, setPanelTitle, useDock } from './workbench/layout';
+import { PANELS, panelMeta, viewOf, type ToolId } from './workbench/panels';
+import { installKeyboard, provideCommands, setActiveScope } from './workbench/commands';
+import { APP_MENUS, buildCommands, type AppActions } from './workbench/appCommands';
+import { CommandPalette } from './workbench/CommandPalette';
+import { MenuHost } from './workbench/Menu';
+import { TitleTooltips, installFocusMode } from './workbench/TitleTooltips';
+import { WorkspaceBar } from './workbench/WorkspaceBar';
+import { StatusBar } from './workbench/StatusBar';
+import { ActivityPanel } from './workbench/ActivityPanel';
+import { Inspector } from './workbench/Inspector';
+import { PanelBoundary } from './workbench/PanelBoundary';
+import { installErrorLogging, logActivity } from './workbench/activityLog';
+import { select } from './workbench/selection';
+import { prefsStore } from './workbench/prefs';
 
 const STORAGE_KEY_PROXY = 'server-operator-proxy';
 const STORAGE_KEY_REPOS = 'server-operator:repos';
@@ -85,6 +113,11 @@ function loadComposePathsByServer(): Record<string, string[]> {
 }
 
 const VIEW_IDS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'notes', 'database', 'firewall', 'logs', 'commands', 'api', 'team', 'guide', 'settings'];
+const PROJECT_LOCK_VIEWS: ViewId[] = ['docker', 'files', 'commands', 'servers', 'team', 'settings'];
+const EXPLORER_VIEWS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'database', 'firewall', 'notes', 'guide'];
+const EXPLORER_TITLES: Partial<Record<ViewId, string>> = {
+  servers: 'Explorer', files: 'Files', docker: 'Docker', deploy: 'Deploy', database: 'Database', firewall: 'Security', notes: 'Notes', guide: 'Guides',
+};
 const HASH_PREFIX = '#/';
 
 function viewFromHash(): ViewId {
@@ -122,6 +155,21 @@ function loadProxy(): ProxySettings {
   }
 }
 
+const openFilesKey = (serverId: string) => `serop-open-files:${serverId}`;
+
+/** The files that were open on a server last time. Paths only; contents are read again from the server. */
+function readOpenFiles(serverId: string): { tabs: string[]; active: string | null } {
+  const none = { tabs: [], active: null };
+  if (!prefsStore.get().restoreFiles) return none;
+  try {
+    const v = JSON.parse(localStorage.getItem(openFilesKey(serverId)) || 'null') as { tabs?: unknown; active?: unknown } | null;
+    const tabs = Array.isArray(v?.tabs) ? v!.tabs.filter((t): t is string => typeof t === 'string').slice(0, 20) : [];
+    return { tabs, active: tabs.includes(v?.active as string) ? (v!.active as string) : tabs[0] ?? null };
+  } catch {
+    return none;
+  }
+}
+
 function isAbsoluteRemotePath(path: string | undefined): boolean {
   const trimmed = (path || '').trim();
   return trimmed.startsWith('/') || trimmed === '~' || trimmed.startsWith('~/');
@@ -149,20 +197,7 @@ function upsertLocalWorkspaceServer(prev: ServerConnection[], folderPath: string
   return [...prev, localServer];
 }
 
-const SIDEBAR_MIN = 180;
-const SIDEBAR_MAX = 480;
-const SIDEBAR_DEFAULT = 256;
-const PANEL_MIN = 120;
-const PANEL_MAX = 600;
-const PANEL_DEFAULT = 280;
-const RIGHT_PANEL_MIN = 180;
-const RIGHT_PANEL_MAX = 480;
-const RIGHT_PANEL_DEFAULT = 240;
-
 export interface ServerFileState {
-  currentPath: string;
-  treeListings: Record<string, string>;
-  openFolders: Set<string>;
   openTabs: string[];
   activeTabPath: string | null;
   contentByPath: Record<string, string>;
@@ -173,8 +208,6 @@ export interface ServerFileState {
 export interface RepoSidebarState {
   selectedRepoPath: string | null;
   repoTreeListings: Record<string, string>;
-  repoOpenFolders: Record<string, Set<string>>;
-  repoCurrentPathByRepo: Record<string, string>;
 }
 
 export default function App() {
@@ -213,9 +246,8 @@ export default function App() {
     return () => window.removeEventListener('open-local-folder', handler as EventListener);
   }, []);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT);
   const [activeView, setActiveView] = useState<ViewId>(() => viewFromHash());
+  const dock = useDock();
   const [runningDeploys, setRunningDeploys] = useState(0);
   const [terminalBusy, setTerminalBusy] = useState(false);
   useEffect(() => {
@@ -231,10 +263,6 @@ export default function App() {
     const iv = setInterval(poll, 3000);
     return () => clearInterval(iv);
   }, []);
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('serop-panel-open') === '1');
-  useEffect(() => { localStorage.setItem('serop-panel-open', panelOpen ? '1' : '0'); }, [panelOpen]);
-  const [panelHeight, setPanelHeight] = useState(PANEL_DEFAULT);
-  const [panelTab, setPanelTab] = useState<'logs' | 'terminal'>('logs');
   const [pendingTerminalCommand, setPendingTerminalCommand] = useState<string | null>(null);
   const [pendingTerminalLabel, setPendingTerminalLabel] = useState<string | null>(null);
   const [currentServer, setCurrentServer] = useState<ServerConnection | null>(null);
@@ -295,13 +323,15 @@ export default function App() {
     if (!normalized) return;
     const localServer = buildLocalWorkspaceServer(normalized);
     setServers((prev) => upsertLocalWorkspaceServer(prev, normalized));
+    const tabId = `tab-${localServer.id}`;
+    setServerTabs((prev) => (prev.some((t) => t.tabId === tabId) ? prev : [...prev, { tabId, server: localServer }]));
+    setActiveTabId(tabId);
     setCurrentServer(localServer);
     setActiveViewAndRoute('files');
   };
 
   const openTerminalAndRun = (command: string, label?: string) => {
-    setPanelOpen(true);
-    setPanelTab('terminal');
+    openPanel('terminal', { focus: true });
     setPendingTerminalCommand(command);
     setPendingTerminalLabel(label ?? null);
   };
@@ -376,39 +406,7 @@ export default function App() {
   const [connectedSqlitePath, setConnectedSqlitePath] = useState<string | null>(null);
   const connectCancelRef = useRef(false);
   const [selectedGuideId, setSelectedGuideId] = useState<string>('database');
-  const [rightPanelWidth, setRightPanelWidth] = useState(RIGHT_PANEL_DEFAULT);
-  const [resizeDrag, setResizeDrag] = useState<'sidebar' | 'panel' | 'rightPanel' | null>(null);
-  const resizeStartRef = useRef({ x: 0, y: 0, w: 0, h: 0 });
-
-  useEffect(() => {
-    if (!resizeDrag) return;
-    const onMove = (e: MouseEvent) => {
-      const s = resizeStartRef.current;
-      if (resizeDrag === 'sidebar') {
-        setSidebarWidth(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, s.w + (e.clientX - s.x))));
-      } else if (resizeDrag === 'rightPanel') {
-        setRightPanelWidth(Math.min(RIGHT_PANEL_MAX, Math.max(RIGHT_PANEL_MIN, s.w - (e.clientX - s.x))));
-      } else {
-        setPanelHeight(Math.min(PANEL_MAX, Math.max(PANEL_MIN, s.h - (e.clientY - s.y))));
-      }
-    };
-    const onUp = () => setResizeDrag(null);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, [resizeDrag]);
-
   // File browser state: tree view (VS Code style)
-  const [currentPath, setCurrentPath] = useState('.');
-  const [treeListings, setTreeListings] = useState<Record<string, string>>({});
-  const [openFolders, setOpenFolders] = useState<Set<string>>(() => new Set(['.']));
-  const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set());
-  const [filesError, setFilesError] = useState<string | null>(null);
-  const [fileTransferBusy, setFileTransferBusy] = useState(false);
-  const [fileTreeClipboard, setFileTreeClipboard] = useState<FileTreeClipboard | null>(null);
   // Tabs: multiple open files; content and saved snapshot per path
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
@@ -417,6 +415,7 @@ export default function App() {
   const [tabSudoByPath, setTabSudoByPath] = useState<Record<string, boolean>>({});
   const [loadingPath, setLoadingPath] = useState<string | null>(null);
   const [fileLoadError, setFileLoadError] = useState<string | null>(null);
+  const [fileDenied, setFileDenied] = useState(false);
   const basePath = currentServer?.projectPath || currentServer?.cwd || '.';
 
   const [reposByServer, setReposByServer] = useState<Record<string, string[]>>(() => loadReposByServer());
@@ -433,12 +432,8 @@ export default function App() {
   const [deployContextError, setDeployContextError] = useState<string | null>(null);
   const [serverAbsoluteBaseById, setServerAbsoluteBaseById] = useState<Record<string, string>>({});
   const [repoTreeListings, setRepoTreeListings] = useState<Record<string, string>>({});
-  const [repoOpenFolders, setRepoOpenFolders] = useState<Record<string, Set<string>>>({});
-  const [repoCurrentPathByRepo, setRepoCurrentPathByRepo] = useState<Record<string, string>>({});
-  const [repoLoadingPaths, setRepoLoadingPaths] = useState<Set<string>>(new Set());
-  const repoDirCacheRef = useRef<Record<string, { fileList: string; error: string | null }>>({});
+  const repoDirCacheRef = useRef<Record<string, string>>({});
 
-  const dirCacheRef = useRef<Record<string, { fileList: string; error: string | null }>>({});
 
   useEffect(() => {
     const prevServerId = prevServerIdRef.current;
@@ -446,9 +441,6 @@ export default function App() {
 
     if (prevServerId && prevServerId !== newServerId) {
       fileStateByServerRef.current[prevServerId] = {
-        currentPath,
-        treeListings,
-        openFolders,
         openTabs,
         activeTabPath,
         contentByPath,
@@ -458,8 +450,6 @@ export default function App() {
       repoStateByServerRef.current[prevServerId] = {
         selectedRepoPath,
         repoTreeListings,
-        repoOpenFolders,
-        repoCurrentPathByRepo,
       };
     }
 
@@ -468,20 +458,15 @@ export default function App() {
     if (newServerId) {
       const saved = fileStateByServerRef.current[newServerId];
       if (saved) {
-        setCurrentPath(saved.currentPath);
-        setTreeListings(saved.treeListings);
-        setOpenFolders(saved.openFolders);
         setOpenTabs(saved.openTabs);
         setActiveTabPath(saved.activeTabPath);
         setContentByPath(saved.contentByPath);
         setSavedContentByPath(saved.savedContentByPath);
         setTabSudoByPath(saved.tabSudoByPath);
       } else {
-        setCurrentPath('.');
-        setTreeListings({});
-        setOpenFolders(new Set(['.']));
-        setOpenTabs([]);
-        setActiveTabPath(null);
+        const files = readOpenFiles(newServerId);
+        setOpenTabs(files.tabs);
+        setActiveTabPath(files.active);
         setContentByPath({});
         setSavedContentByPath({});
         setTabSudoByPath({});
@@ -491,30 +476,21 @@ export default function App() {
       if (savedRepo) {
         setSelectedRepoPath(savedRepo.selectedRepoPath);
         setRepoTreeListings(savedRepo.repoTreeListings);
-        setRepoOpenFolders(savedRepo.repoOpenFolders);
-        setRepoCurrentPathByRepo(savedRepo.repoCurrentPathByRepo);
       } else {
         setSelectedRepoPath(null);
         setRepoTreeListings({});
-        setRepoOpenFolders({});
-        setRepoCurrentPathByRepo({});
       }
 
-      setLoadingPaths(new Set());
       setLoadingPath(null);
       setFileLoadError(null);
       setDeployContextText('');
       setDeployContextError(null);
-      setRepoLoadingPaths(new Set());
     }
   }, [currentServer?.id]);
 
   useEffect(() => {
     if (currentServer?.id) {
       fileStateByServerRef.current[currentServer.id] = {
-        currentPath,
-        treeListings,
-        openFolders,
         openTabs,
         activeTabPath,
         contentByPath,
@@ -524,9 +500,6 @@ export default function App() {
     }
   }, [
     currentServer?.id,
-    currentPath,
-    treeListings,
-    openFolders,
     openTabs,
     activeTabPath,
     contentByPath,
@@ -539,25 +512,17 @@ export default function App() {
       repoStateByServerRef.current[currentServer.id] = {
         selectedRepoPath,
         repoTreeListings,
-        repoOpenFolders,
-        repoCurrentPathByRepo,
       };
     }
   }, [
     currentServer?.id,
     selectedRepoPath,
     repoTreeListings,
-    repoOpenFolders,
-    repoCurrentPathByRepo,
   ]);
 
   useEffect(() => {
-    setFileTreeClipboard(null);
-  }, [currentServer?.id]);
-
-  useEffect(() => {
     if (selectedRepoPath && currentServer && window.serverOperator) {
-      loadRepoDir(selectedRepoPath, '.', false);
+      void loadRepoDir(selectedRepoPath);
     }
   }, [selectedRepoPath, currentServer?.id]);
 
@@ -618,8 +583,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePaste = () => {
-      setPanelOpen(true);
-      setPanelTab('terminal');
+      openPanel('terminal', { focus: true });
     };
     window.addEventListener('paste-to-active-terminal', handlePaste);
     return () => window.removeEventListener('paste-to-active-terminal', handlePaste);
@@ -859,304 +823,25 @@ export default function App() {
     if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
     const absolutePath = resolveRemotePath(repoBasePath, path);
     addRepo(absolutePath);
-    const listRes = await window.serverOperator.listDir({
-      connection: currentServer,
-      dirPath: absolutePath,
-      proxy,
-    });
-    if (listRes.ok && listRes.stdout) {
-      const lines = listRes.stdout.trim().split('\n').filter(Boolean);
-      const hasCompose = lines.some((line) => {
-        const parsed = parseLsLine(line);
-        const name = (parsed?.name ?? line.trim()).toLowerCase().replace(/\/$/, '');
-        return name === 'docker-compose.yml' || name === 'docker-compose.yaml';
-      });
-      if (hasCompose) addComposePath(absolutePath);
-    }
+    const r = await fileApi.list({ connection: currentServer, proxy }, absolutePath);
+    if (r.entries?.some((e) => /^(docker-)?compose\.ya?ml$/i.test(e.name))) addComposePath(absolutePath);
     return { ok: true };
   };
 
   const repoListingKey = (repoPath: string, relativePath: string) => `${repoPath}:${relativePath}`;
-  const loadRepoDir = (repoPath: string, relativePath: string, forceRefresh = false) => {
-    if (!currentServer || !window.serverOperator) return;
-    const pathKey = (relativePath || '.').trim() || '.';
-    const listKey = repoListingKey(repoPath, pathKey);
-    const dirPath = pathKey === '.' ? repoPath : `${repoPath}/${pathKey}`;
-    const cacheKey = `${currentServer.id}:repo:${listKey}`;
-    const cached = repoDirCacheRef.current[cacheKey];
-    if (!forceRefresh && cached) {
-      setRepoTreeListings((prev) => ({ ...prev, [listKey]: cached.fileList }));
-      return;
-    }
-    setRepoLoadingPaths((prev) => new Set(prev).add(listKey));
-    window.serverOperator
-      .listDir({ connection: currentServer, dirPath, proxy })
-      .then((res) => {
-        const fileList = res.ok ? res.stdout || '' : res.error || '';
-        const error = res.ok ? null : (res.error || '');
-        repoDirCacheRef.current[cacheKey] = { fileList, error };
-        setRepoTreeListings((prev) => ({ ...prev, [listKey]: fileList }));
-      })
-      .finally(() => {
-        setRepoLoadingPaths((prev) => {
-          const next = new Set(prev);
-          next.delete(listKey);
-          return next;
-        });
-      });
-  };
-
-  const refreshAllTreeDirs = () => {
-    if (!currentServer || !window.serverOperator) return;
-    const dirs = new Set<string>(['.']);
-    openFolders.forEach((d) => dirs.add(d));
-    dirs.add(currentPath || '.');
-    dirs.forEach((d) => loadDir(d, true));
-    const repoList = reposByServer[currentServer.id] ?? [];
-    repoList.forEach((repo) => {
-      loadRepoDir(repo, '.', true);
-      const opens = repoOpenFolders[repo];
-      if (opens) {
-        opens.forEach((rel) => {
-          if (rel && rel !== '.') loadRepoDir(repo, rel, true);
-        });
-      }
-    });
-  };
-
-  const toggleRepoFolder = (repoPath: string, pathKey: string) => {
-    setRepoOpenFolders((prev) => {
-      const current = prev[repoPath] ?? new Set(['.']);
-      const next = new Set(current);
-      if (next.has(pathKey)) next.delete(pathKey);
-      else next.add(pathKey);
-      return { ...prev, [repoPath]: next };
-    });
-    setRepoCurrentPathByRepo((prev) => ({ ...prev, [repoPath]: pathKey }));
-    const listKey = repoListingKey(repoPath, pathKey);
-    if (!repoTreeListings[listKey]) loadRepoDir(repoPath, pathKey, false);
-  };
-
-  const repoBuildPath = (repoPath: string, name: string) => {
-    const current = (repoCurrentPathByRepo[repoPath] ?? '.').trim() || '.';
-    return current === '.' ? `${repoPath}/${name}` : `${repoPath}/${current}/${name}`;
-  };
-
-  const appendToRepoDirListing = (repoPath: string, relativePath: string, name: string, isDir: boolean) => {
+  /** Top folder of a project, as "d name" / "- name" lines, for the config wizard's file detection. */
+  const loadRepoDir = async (repoPath: string) => {
     if (!currentServer) return;
-    const listKey = repoListingKey(repoPath, relativePath);
+    const listKey = repoListingKey(repoPath, '.');
     const cacheKey = `${currentServer.id}:repo:${listKey}`;
     const cached = repoDirCacheRef.current[cacheKey];
-    const currentList = cached?.fileList?.trimEnd() ?? '';
-    const perm = isDir ? 'drwxr-xr-x' : '-rw-r--r--';
-    const syntheticLine = `${perm} 1 0 0 0 Jan 1 00:00 ${name}`;
-    const newFileList = currentList ? currentList + '\n' + syntheticLine : syntheticLine;
-    repoDirCacheRef.current[cacheKey] = { fileList: newFileList, error: cached?.error ?? null };
-    setRepoTreeListings((prev) => ({ ...prev, [listKey]: newFileList }));
+    if (cached) return setRepoTreeListings((prev) => ({ ...prev, [listKey]: cached }));
+    const r = await fileApi.list({ connection: currentServer, proxy }, repoPath);
+    if (!r.ok || !r.entries) return;
+    const text = r.entries.map((e) => `${e.isDir ? 'd' : '-'} ${e.name}`).join('\n');
+    repoDirCacheRef.current[cacheKey] = text;
+    setRepoTreeListings((prev) => ({ ...prev, [listKey]: text }));
   };
-
-  const removeFromRepoDirListing = (repoPath: string, relativePath: string, deletedPath: string) => {
-    if (!currentServer) return;
-    const listKey = repoListingKey(repoPath, relativePath);
-    const cacheKey = `${currentServer.id}:repo:${listKey}`;
-    const cached = repoDirCacheRef.current[cacheKey];
-    if (!cached?.fileList) return;
-    const nameToRemove = deletedPath.replace(/\/+$/, '').split('/').pop() ?? deletedPath;
-    const lines = cached.fileList.trim().split('\n').filter((line) => {
-      const parsed = parseLsLine(line);
-      return !parsed || parsed.name !== nameToRemove;
-    });
-    const newFileList = lines.join('\n');
-    repoDirCacheRef.current[cacheKey] = { fileList: newFileList, error: cached.error };
-    setRepoTreeListings((prev) => ({ ...prev, [listKey]: newFileList }));
-  };
-
-  const createFileInRepo = async (repoPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    const filePath = repoBuildPath(repoPath, trimmed);
-    if (!filePath) return { ok: false, error: 'Invalid name' };
-    const res = await window.serverOperator.writeFile({
-      connection: currentServer,
-      filePath,
-      content: '',
-      proxy,
-    });
-    if (res.ok) {
-      const parent = repoCurrentPathByRepo[repoPath] ?? '.';
-      appendToRepoDirListing(repoPath, parent, trimmed, false);
-      setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
-      setActiveTabPath(filePath);
-      setContentByPath((prev) => ({ ...prev, [filePath]: '' }));
-      setSavedContentByPath((prev) => ({ ...prev, [filePath]: '' }));
-    }
-    return res;
-  };
-
-  const createFolderInRepo = async (repoPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    const dirPath = repoBuildPath(repoPath, trimmed);
-    if (!dirPath) return { ok: false, error: 'Invalid name' };
-    const res = await window.serverOperator.mkdir({
-      connection: currentServer,
-      dirPath,
-      proxy,
-    });
-    if (res.ok) {
-      const parent = repoCurrentPathByRepo[repoPath] ?? '.';
-      appendToRepoDirListing(repoPath, parent, trimmed, true);
-    }
-    return res;
-  };
-
-  const repoRelativeParent = (repo: string, dirPath: string): string | null => {
-    if (!dirPath || dirPath === repo) return '.';
-    if (dirPath.startsWith(repo + '/')) return dirPath.slice(repo.length + 1);
-    return null;
-  };
-
-  const createFileInRepoAt = async (dirPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    if (!trimmed) return { ok: false, error: 'Invalid name' };
-    const dir = (dirPath === '.' || dirPath === '' ? '' : dirPath).replace(/\/+$/, '');
-    const filePath = dir ? `${dir}/${trimmed}` : trimmed;
-    const res = await window.serverOperator.writeFile({ connection: currentServer, filePath, content: '', proxy });
-    if (res.ok) {
-      const repo = selectedRepoPath;
-      if (repo) {
-        const relParent = repoRelativeParent(repo, dirPath);
-        if (relParent !== null) {
-          appendToRepoDirListing(repo, relParent, trimmed, false);
-          loadRepoDir(repo, relParent, true);
-        }
-      }
-      setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
-      setActiveTabPath(filePath);
-      setContentByPath((prev) => ({ ...prev, [filePath]: '' }));
-      setSavedContentByPath((prev) => ({ ...prev, [filePath]: '' }));
-    }
-    return res;
-  };
-
-  const createFolderInRepoAt = async (dirPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    if (!trimmed) return { ok: false, error: 'Invalid name' };
-    const dir = (dirPath === '.' || dirPath === '' ? '' : dirPath).replace(/\/+$/, '');
-    const dirPath2 = dir ? `${dir}/${trimmed}` : trimmed;
-    const res = await window.serverOperator.mkdir({ connection: currentServer, dirPath: dirPath2, proxy });
-    if (res.ok) {
-      const repo = selectedRepoPath;
-      if (repo) {
-        const relParent = repoRelativeParent(repo, dirPath);
-        if (relParent !== null) {
-          appendToRepoDirListing(repo, relParent, trimmed, true);
-          loadRepoDir(repo, relParent, true);
-        }
-      }
-    }
-    return res;
-  };
-
-  const deleteEntryInRepo = async (fullPath: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const res = await window.serverOperator.deletePath({
-      connection: currentServer,
-      filePath: fullPath,
-      proxy,
-    });
-    const ok = res.ok;
-    if (ok) {
-      if (selectedRepoPath && fullPath.startsWith(selectedRepoPath + '/')) {
-        const parentPath = fullPath.split('/').slice(0, -1).join('/');
-        const parentRelative = parentPath === selectedRepoPath ? '.' : parentPath.slice(selectedRepoPath.length + 1);
-        removeFromRepoDirListing(selectedRepoPath, parentRelative, fullPath);
-        if (openTabs.includes(fullPath)) closeTab(fullPath);
-      }
-      refreshAllTreeDirs();
-    }
-    return { ok, error: ok ? undefined : (res.error || 'Delete failed') };
-  };
-
-  const collapseRepo = (repoPath: string) => {
-    setRepoOpenFolders((prev) => ({ ...prev, [repoPath]: new Set(['.']) }));
-  };
-
-  const loadDir = (dirPath: string, forceRefresh = false) => {
-    if (!currentServer || !window.serverOperator) return;
-    const pathKey = (dirPath || '.').trim() || '.';
-    const cacheKey = `${currentServer.id}:${pathKey}`;
-    const cached = dirCacheRef.current[cacheKey];
-
-    if (!forceRefresh && cached) {
-      setTreeListings((prev) => ({ ...prev, [pathKey]: cached.fileList }));
-      setFilesError(cached.error);
-      return;
-    }
-
-    setLoadingPaths((prev) => new Set(prev).add(pathKey));
-    setFilesError(null);
-    window.serverOperator
-      .listDir({ connection: currentServer, dirPath: pathKey, proxy })
-      .then((res) => {
-        let fileList = '';
-        if (res.ok) {
-          if (res.items && Array.isArray(res.items)) {
-            fileList = res.items.map((item) => `${item.isDir ? 'd' : '-'} ${item.name}`).join('\n');
-          } else {
-            fileList = res.stdout || '';
-          }
-        } else {
-          fileList = res.error || '';
-        }
-        const error = res.ok ? null : (res.error || '');
-        dirCacheRef.current[cacheKey] = { fileList, error };
-        setTreeListings((prev) => ({ ...prev, [pathKey]: fileList }));
-        setFilesError(error);
-      })
-      .finally(() => {
-        setLoadingPaths((prev) => {
-          const next = new Set(prev);
-          next.delete(pathKey);
-          return next;
-        });
-      });
-  };
-
-  useEffect(() => {
-    if (activeView !== 'files' || !currentServer || !window.serverOperator) return;
-    loadDir('.', false);
-  }, [activeView, currentServer?.id]);
-
-  const toggleFolder = (path: string) => {
-    const pathKey = path === '' ? '.' : path;
-    setOpenFolders((prev) => {
-      const next = new Set(prev);
-      if (next.has(pathKey)) next.delete(pathKey);
-      else next.add(pathKey);
-      return next;
-    });
-    setCurrentPath(pathKey);
-    if (!treeListings[pathKey]) loadDir(pathKey, false);
-  };
-
-  // Breadcrumb clicks in the editor: open that folder (and its parents) in the file tree.
-  useEffect(() => {
-    const onReveal = (e: Event) => {
-      const target = String((e as CustomEvent<{ path: string }>).detail?.path || '').replace(/\/+$/, '');
-      if (!target || target.startsWith('/') || target.startsWith('~')) return; // the tree only shows the project folder
-      const parts = target === '.' ? [] : target.split('/');
-      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-      setOpenFolders((prev) => new Set([...prev, '.', ...ancestors]));
-      ancestors.forEach((dir) => { if (!treeListings[dir]) loadDir(dir, false); });
-      setCurrentPath(target || '.');
-      setSidebarOpen(true);
-    };
-    window.addEventListener('serop-reveal-folder', onReveal);
-    return () => window.removeEventListener('serop-reveal-folder', onReveal);
-  });
 
   const isSqliteFile = (path: string) => {
     const ext = path.split('.').pop()?.toLowerCase();
@@ -1196,7 +881,15 @@ export default function App() {
     }
   };
 
-  const openFile = (filePath: string, opts?: { useSudo?: boolean }) => {
+  /** Files inside the open folder go by their relative path, so the same file never opens twice. */
+  const tabPathOf = (path: string) => {
+    const base = repoBasePath.replace(/\\/g, '/').replace(/\/$/, '');
+    return base.length > 1 && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+  };
+
+  const openFile = (rawPath: string, opts?: { useSudo?: boolean; line?: number }) => {
+    const filePath = tabPathOf(rawPath);
+    if (opts?.line) goToLine(filePath, opts.line);
     if (isSqliteFile(filePath)) {
       handleOpenSqlite(filePath);
       return;
@@ -1222,11 +915,8 @@ export default function App() {
     }
   };
 
-  const collapseAll = () => {
-    setOpenFolders(new Set(['.']));
-  };
-
-  const tabContentCacheRef = useRef<Map<string, { content: string; isBinary: boolean; mtime: number }>>(new Map());
+  /** When each open file was last changed on the server, as of reading or saving it. Tells a save that someone else was there. */
+  const openedAtRef = useRef<Map<string, number>>(new Map());
   // Open files that are binary (content is base64): shown as a preview, never in the text editor.
   const [binaryByPath, setBinaryByPath] = useState<Record<string, boolean>>({});
   const markBinary = (path: string, isBinary: boolean) =>
@@ -1253,263 +943,95 @@ export default function App() {
       return;
     }
 
-    if (!currentServer || !window.serverOperator) return;
-
-    const cacheKey = `${currentServer.id}:${loadingPath}:${!!tabSudoByPath[loadingPath]}`;
-    const cached = tabContentCacheRef.current.get(cacheKey);
-
-    if (cached) {
-      markBinary(loadingPath, cached.isBinary);
-      setContentByPath((prev) => ({ ...prev, [loadingPath]: cached.content }));
-      setSavedContentByPath((prev) => ({ ...prev, [loadingPath]: cached.content }));
-      setFileLoadError(null);
-      setLoadingPath(null);
-
-      // Background mtime check for stale content update
-      window.serverOperator
-        .statFile({ connection: currentServer, filePath: loadingPath, proxy })
-        .then((statRes) => {
-          if (statRes.ok && statRes.mtime && statRes.mtime !== cached.mtime) {
-            window.serverOperator
-              .readFile({ connection: currentServer, filePath: loadingPath, proxy, useSudo: !!tabSudoByPath[loadingPath] })
-              .then((readRes) => {
-                if (readRes.ok) {
-                  const updatedContent = readRes.content ?? '';
-                  const updatedMtime = readRes.mtime || statRes.mtime || Date.now();
-                  tabContentCacheRef.current.set(cacheKey, { content: updatedContent, isBinary: !!readRes.isBinary, mtime: updatedMtime });
-                  markBinary(loadingPath, !!readRes.isBinary);
-                  setContentByPath((prev) => ({ ...prev, [loadingPath]: updatedContent }));
-                  setSavedContentByPath((prev) => ({ ...prev, [loadingPath]: updatedContent }));
-                }
-              });
-          }
-        })
-        .catch(() => {});
-      return;
-    }
-
+    if (!currentServer) return;
+    let live = true;
+    const path = loadingPath;
+    const sudo = !!tabSudoByPath[path];
     setFileLoadError(null);
-    window.serverOperator
-      .readFile({ connection: currentServer, filePath: loadingPath, proxy, useSudo: !!tabSudoByPath[loadingPath] })
-      .then((res) => {
-        const content = res.content ?? '';
-        if (res.ok) {
-          tabContentCacheRef.current.set(cacheKey, {
-            content,
-            isBinary: !!res.isBinary,
-            mtime: res.mtime || Date.now(),
-          });
-          markBinary(loadingPath, !!res.isBinary);
-          setContentByPath((prev) => ({ ...prev, [loadingPath]: content }));
-          setSavedContentByPath((prev) => ({ ...prev, [loadingPath]: content }));
-          setFileLoadError(null);
-        } else {
-          setContentByPath((prev) => ({ ...prev, [loadingPath]: '' }));
-          setFileLoadError(res.error || 'Failed to load file');
-        }
-      })
-      .catch((err) => {
-        const msg = err && typeof err === 'object' && 'message' in err ? String((err as Error).message) : String(err ?? 'Failed to load file');
-        setContentByPath((prev) => ({ ...prev, [loadingPath]: '' }));
-        setFileLoadError(msg);
-      })
-      .finally(() => {
-        setLoadingPath(null);
-      });
+    setFileDenied(false);
+    void fileApi.read({ connection: currentServer, proxy, sudo: sudo || undefined }, path).then((res) => {
+      if (!live) return; // another file, or another server, was picked meanwhile
+      const content = res.content ?? '';
+      setContentByPath((prev) => ({ ...prev, [path]: content }));
+      if (res.ok) {
+        openedAtRef.current.set(`${currentServer.id}:${path}`, res.mtime ?? 0);
+        markBinary(path, !!res.isBinary);
+        setSavedContentByPath((prev) => ({ ...prev, [path]: content }));
+      } else {
+        setSavedContentByPath((prev) => ({ ...prev, [path]: '' }));
+        setFileDenied(!!res.denied && !sudo);
+        setFileLoadError(res.canceled ? 'Opening as root needs your sudo password.' : res.error || 'Failed to load file');
+      }
+      setLoadingPath(null);
+    });
+    return () => { live = false; };
   }, [loadingPath, currentServer?.id, tabSudoByPath]);
 
-  const handleSaveFile = (filePath: string, content: string, opts?: { useSudo?: boolean }) => {
+  // A tab without content yet (restored from last time, or behind a closed one) loads when it comes to the front.
+  useEffect(() => {
+    if (activeTabPath && !loadingPath && contentByPath[activeTabPath] === undefined) setLoadingPath(activeTabPath);
+  }, [activeTabPath, loadingPath, contentByPath]);
+
+  useEffect(() => {
+    if (!currentServer || currentServer.projectLock) return;
+    const tabs = openTabs.filter((t) => !t.includes('://'));
+    try {
+      localStorage.setItem(openFilesKey(currentServer.id), JSON.stringify({ tabs, active: activeTabPath }));
+    } catch {
+      // storage unavailable
+    }
+  }, [currentServer?.id, openTabs, activeTabPath]);
+
+  const handleSaveFile = async (filePath: string, content: string, opts?: { useSudo?: boolean }): Promise<{ ok: boolean; error?: string }> => {
     if (filePath === 'notes://general') {
       localStorage.setItem('server-operator:general-notes', content);
       setSavedContentByPath((prev) => ({ ...prev, [filePath]: content }));
       window.dispatchEvent(new CustomEvent('notes-updated', { detail: { type: 'general', content } }));
-      return Promise.resolve({ ok: true });
+      return { ok: true };
     }
     if (filePath === 'notes://server') {
       const serverId = currentServer?.id;
-      if (!serverId) return Promise.resolve({ ok: false, error: 'No server connected' });
+      if (!serverId) return { ok: false, error: 'No server connected' };
       localStorage.setItem(`server-operator:server-notes:${serverId}`, content);
       setSavedContentByPath((prev) => ({ ...prev, [filePath]: content }));
       window.dispatchEvent(new CustomEvent('notes-updated', { detail: { type: 'server', content } }));
-      return Promise.resolve({ ok: true });
+      return { ok: true };
     }
 
-    if (!currentServer || !window.serverOperator) return Promise.resolve({ ok: false, error: 'Not connected' });
+    if (!currentServer) return { ok: false, error: 'Not connected' };
     const useSudo = opts?.useSudo ?? !!tabSudoByPath[filePath];
-    return window.serverOperator
-      .writeFile({ connection: currentServer, filePath, content, proxy, useSudo })
-      .then((res) => {
-        if (res.ok) {
-          setSavedContentByPath((prev) => ({ ...prev, [filePath]: content }));
-        }
-        return res;
-      });
-  };
-
-  const buildPath = (name: string) => {
-    const base = currentPath === '.' || currentPath === '' ? '' : currentPath;
-    return base ? `${base}/${name}` : name;
-  };
-
-  /** Append a new file/folder to the current dir cache and tree (no SFTP refetch). */
-  const appendToCurrentDirListing = (name: string, isDir: boolean) => {
-    if (!currentServer) return;
-    const pathKey = (currentPath || basePath || '.').trim() || '.';
-    const cacheKey = `${currentServer.id}:${pathKey}`;
-    const cached = dirCacheRef.current[cacheKey];
-    const currentList = cached?.fileList?.trimEnd() ?? '';
-    const perm = isDir ? 'drwxr-xr-x' : '-rw-r--r--';
-    const syntheticLine = `${perm} 1 0 0 0 Jan 1 00:00 ${name}`;
-    const newFileList = currentList ? currentList + '\n' + syntheticLine : syntheticLine;
-    dirCacheRef.current[cacheKey] = {
-      fileList: newFileList,
-      error: cached?.error ?? null,
-    };
-    setTreeListings((prev) => ({ ...prev, [pathKey]: newFileList }));
-  };
-
-  /** Remove a file/folder from the current dir cache so the tree updates instantly after delete. */
-  const removeFromCurrentDirListing = (deletedPath: string) => {
-    if (!currentServer) return;
-    const pathKey = (currentPath || basePath || '.').trim() || '.';
-    const cacheKey = `${currentServer.id}:${pathKey}`;
-    const cached = dirCacheRef.current[cacheKey];
-    if (!cached?.fileList) return;
-    const nameToRemove = deletedPath.replace(/\/+$/, '').split('/').pop() ?? deletedPath;
-    const lines = cached.fileList.trim().split('\n').filter((line) => {
-      const parsed = parseLsLine(line);
-      return !parsed || parsed.name !== nameToRemove;
-    });
-    const newFileList = lines.join('\n');
-    dirCacheRef.current[cacheKey] = { fileList: newFileList, error: cached.error };
-    setTreeListings((prev) => ({ ...prev, [pathKey]: newFileList }));
+    const name = filePath.split('/').pop();
+    const key = `${currentServer.id}:${filePath}`;
+    const write = (expectedMtime?: number) => saveFile({ connection: currentServer, proxy, sudo: useSudo || undefined }, { path: filePath, content, expectedMtime });
+    let res = await write(openedAtRef.current.get(key));
+    if (res.conflict) {
+      const ok = await confirmDialog(`"${name}" was changed on ${currentServer.name} after you opened it.\n\nSaving replaces those changes with yours.`, { title: 'File changed on the server', confirmLabel: 'Save mine anyway' });
+      if (!ok) return { ok: false, error: 'Not saved: the file changed on the server. Close and reopen it to see the new version.' };
+      res = await write();
+    }
+    // From here on this tab works as root, so the next save does not ask again.
+    if (res.ok && res.asRoot && !useSudo) setTabSudoByPath((prev) => ({ ...prev, [filePath]: true }));
+    if (!res.ok) {
+      if (res.canceled) return { ok: false, error: 'Not saved: saving as root needs your sudo password.' };
+      logActivity('error', 'Editor', `Could not save ${filePath}`, res.error);
+      return { ok: false, error: res.error };
+    }
+    openedAtRef.current.set(key, res.mtime ?? 0);
+    setSavedContentByPath((prev) => ({ ...prev, [filePath]: content }));
+    logActivity('success', 'Editor', `Saved ${filePath}`);
+    window.dispatchEvent(new Event('serop-files-changed'));
+    return { ok: true };
   };
 
   const createFileAtPath = async (filePath: string, opts?: { useSudo?: boolean }): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const normalized = (filePath || '').trim().replace(/^\.\/+/, '');
-    if (!normalized) return { ok: false, error: 'Invalid path' };
-    const useSudo = !!opts?.useSudo;
-    const tabPath = normalized;
-    const res = await window.serverOperator.writeFile({
-      connection: currentServer,
-      filePath: normalized,
-      content: '',
-      proxy,
-      useSudo,
-    });
-    if (res.ok) {
-      const currentDir = (currentPath === '.' || currentPath === '' ? '' : currentPath).replace(/\/+$/, '');
-      const inCurrentDir = !tabPath.includes('/') || tabPath.slice(0, tabPath.lastIndexOf('/')) === currentDir;
-      if (inCurrentDir) {
-        appendToCurrentDirListing(tabPath.split('/').pop() || tabPath, false);
-      }
-      setOpenTabs((prev) => (prev.includes(tabPath) ? prev : [...prev, tabPath]));
-      setActiveTabPath(tabPath);
-      setTabSudoByPath((prev) => ({ ...prev, [tabPath]: useSudo }));
-      setContentByPath((prev) => ({ ...prev, [tabPath]: '' }));
-      setSavedContentByPath((prev) => ({ ...prev, [tabPath]: '' }));
-    }
-    return res;
-  };
-
-  const createFile = async (name: string): Promise<{ ok: boolean; error?: string }> => {
-    const trimmed = name.trim();
-    const filePath = buildPath(trimmed);
-    if (!filePath) return { ok: false, error: 'Invalid name' };
-    return createFileAtPath(filePath, { useSudo: false });
-  };
-
-  const createFolder = async (name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    const dirPath = buildPath(trimmed);
-    if (!dirPath) return { ok: false, error: 'Invalid name' };
-    const res = await window.serverOperator.mkdir({
-      connection: currentServer,
-      dirPath,
-      proxy,
-    });
-    if (res.ok) appendToCurrentDirListing(trimmed, true);
-    return res;
-  };
-
-  const createFileInFolder = async (dirPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    const trimmed = name.trim();
-    if (!trimmed) return { ok: false, error: 'Invalid name' };
-    const dir = (dirPath === '.' || dirPath === '' ? '' : dirPath).replace(/\/+$/, '');
-    const filePath = dir ? `${dir}/${trimmed}` : trimmed;
-    const res = await createFileAtPath(filePath, { useSudo: false });
-    if (res.ok && dir) loadDir(dir, true);
-    return res;
-  };
-
-  const createFolderInFolder = async (dirPath: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const trimmed = name.trim();
-    if (!trimmed) return { ok: false, error: 'Invalid name' };
-    const dir = (dirPath === '.' || dirPath === '' ? '' : dirPath).replace(/\/+$/, '');
-    const dirPath2 = dir ? `${dir}/${trimmed}` : trimmed;
-    const res = await window.serverOperator.mkdir({ connection: currentServer, dirPath: dirPath2, proxy });
-    if (res.ok) loadDir(dir || '.', true);
-    return res;
-  };
-
-  const handleUploadLocalFile = async () => {
-    if (!currentServer) return;
-    const api = window.serverOperator;
-    if (!api?.uploadLocalFile) {
-      setFilesError('Upload needs the desktop app (Electron with preload).');
-      return;
-    }
-    setFilesError(null);
-    setFileTransferBusy(true);
-    try {
-      const res = await api.uploadLocalFile({
-        connection: currentServer,
-        proxy,
-        remoteDir: currentPath || '.',
-      });
-      if (res.canceled) return;
-      if (!res.ok) {
-        setFilesError(res.error || 'Upload failed');
-        return;
-      }
-      loadDir(currentPath || '.', true);
-    } finally {
-      setFileTransferBusy(false);
-    }
-  };
-
-  // Files dragged in from Finder / Explorer onto the file tree.
-  const handleUploadDroppedFiles = async (targetDir: string, files: File[]) => {
-    if (!currentServer) return;
-    const api = window.serverOperator;
-    if (!api?.uploadLocalPaths || !api.getPathForFile) {
-      setFilesError('Drag and drop upload needs the desktop app.');
-      return;
-    }
-    const localPaths = files.map((f) => api.getPathForFile!(f)).filter(Boolean);
-    if (!localPaths.length) return;
-    const where = targetDir === '.' ? 'the project folder' : targetDir;
-    // Uploading replaces files with the same name. On production that is confirmed (the dialog asks for the name).
-    if (currentServer.production) {
-      const names = files.slice(0, 5).map((f) => f.name).join(', ') + (files.length > 5 ? ` and ${files.length - 5} more` : '');
-      const ok = await confirmDialog(`Upload ${files.length} file${files.length > 1 ? 's' : ''} to ${where} on ${currentServer.name}?\n\n${names}\n\nFiles with the same name are replaced.`, { title: 'Upload files', confirmLabel: 'Upload' });
-      if (!ok) return;
-    }
-    setFilesError(null);
-    setFileTransferBusy(true);
-    try {
-      const res = await api.uploadLocalPaths({ connection: currentServer, proxy, remoteDir: targetDir, localPaths });
-      const notes: string[] = [];
-      if (res.skipped.length) notes.push(`Skipped ${res.skipped.length} folder${res.skipped.length > 1 ? 's' : ''} (${res.skipped.join(', ')}): only files can be dropped for now.`);
-      if (res.failed.length) notes.push(`Could not upload ${res.failed.map((f) => `${f.name} (${f.error})`).join(', ')}.`);
-      if (notes.length) setFilesError(notes.join(' '));
-      loadDir(targetDir, true);
-    } finally {
-      setFileTransferBusy(false);
-    }
+    if (!currentServer) return { ok: false, error: 'Not connected' };
+    const path = tabPathOf(filePath.trim().replace(/^\.\/+/, ''));
+    if (!path) return { ok: false, error: 'Invalid path' };
+    const res = await fileApi.create({ connection: currentServer, proxy, sudo: opts?.useSudo || undefined }, path, 'file');
+    if (!res.ok) return { ok: false, error: res.error };
+    openFile(path, opts);
+    window.dispatchEvent(new Event('serop-files-changed'));
+    return { ok: true };
   };
 
   const handleDownloadRemoteFile = async (remoteFilePath: string) => {
@@ -1527,198 +1049,34 @@ export default function App() {
     });
   };
 
-  const deleteEntry = async (path: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const res = await window.serverOperator.deletePath({
-      connection: currentServer,
-      filePath: path,
-      proxy,
-    });
-    const ok = res.ok;
-    if (ok) {
-      removeFromCurrentDirListing(path);
-      if (openTabs.includes(path)) closeTab(path);
-      refreshAllTreeDirs();
-    }
-    return {
-      ok,
-      error: ok ? undefined : (res.error || 'Delete failed'),
+  /** Open files follow when they, or a folder above them, are moved or renamed. Paths are absolute. */
+  const handleFilesMoved = (moves: { from: string; to: string }[]) => {
+    const map = (tab: string) => {
+      if (tab.includes('://')) return tab;
+      const abs = resolveRemotePath(repoBasePath, tab);
+      const m = moves.find((x) => isInside(abs, x.from));
+      return m ? tabPathOf(m.to + abs.slice(m.from.length)) : tab;
     };
+    const rekey = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).map(([k, v]) => [map(k), v]));
+    setOpenTabs((tabs) => tabs.map(map));
+    setActiveTabPath((p) => p && map(p));
+    setContentByPath(rekey);
+    setSavedContentByPath(rekey);
+    setTabSudoByPath(rekey);
+    setBinaryByPath(rekey);
   };
 
-  const runProjectShell = (command: string) => {
-    if (!currentServer || !window.serverOperator) {
-      return Promise.resolve({
-        ok: false as const,
-        code: 1,
-        stdout: '',
-        stderr: 'Not connected',
-        error: 'Not connected',
-      });
-    }
-    return window.serverOperator.runCommand({
-      connection: currentServer,
-      command,
-      cwd: currentServer.cwd,
-      proxy,
-    });
-  };
-
-  const renamePathOnServer = async (oldPath: string, newName: string): Promise<{ ok: boolean; error?: string }> => {
-    const trimmed = newName.trim();
-    if (!trimmed || trimmed.includes('/') || trimmed === '..') {
-      return { ok: false, error: 'Invalid name' };
-    }
-    const slash = oldPath.lastIndexOf('/');
-    const parent = slash >= 0 ? oldPath.slice(0, slash) : '';
-    const newPath = parent ? `${parent}/${trimmed}` : trimmed;
-    if (newPath === oldPath) return { ok: true };
-
-    const newEsc = escapeShellSingleQuotes(newPath);
-    const check = await runProjectShell(`if test -e '${newEsc}'; then echo exists; fi`);
-    if (check.stdout?.includes('exists')) {
-      return { ok: false, error: 'A file or folder with that name already exists' };
-    }
-    const oldEsc = escapeShellSingleQuotes(oldPath);
-    const res = await runProjectShell(`mv '${oldEsc}' '${newEsc}'`);
-    if (!res.ok || res.code !== 0) {
-      return { ok: false, error: res.stderr || res.stdout || 'Rename failed' };
-    }
-
-    setOpenTabs((tabs) => tabs.map((p) => (p === oldPath ? newPath : p)));
-    setContentByPath((prev) => {
-      if (!(oldPath in prev)) return prev;
-      const next = { ...prev };
-      next[newPath] = next[oldPath];
-      delete next[oldPath];
-      return next;
-    });
-    setSavedContentByPath((prev) => {
-      if (!(oldPath in prev)) return prev;
-      const next = { ...prev };
-      next[newPath] = next[oldPath];
-      delete next[oldPath];
-      return next;
-    });
-    setTabSudoByPath((prev) => {
-      if (!(oldPath in prev)) return prev;
-      const next = { ...prev };
-      next[newPath] = next[oldPath];
-      delete next[oldPath];
-      return next;
-    });
-    setActiveTabPath((cur) => (cur === oldPath ? newPath : cur));
-    refreshAllTreeDirs();
-    return { ok: true };
-  };
-
-  const promptRenamePath = async (oldPath: string): Promise<{ ok: boolean; error?: string }> => {
-    const base = oldPath.split('/').pop() || oldPath;
-    const next = window.prompt('New name:', base);
-    if (next == null) return { ok: true };
-    const t = next.trim();
-    if (!t) return { ok: false, error: 'Empty name' };
-    if (t === base) return { ok: true };
-    return renamePathOnServer(oldPath, t);
-  };
-
-  const duplicatePathOnServer = async (path: string, isDir: boolean): Promise<{ ok: boolean; error?: string }> => {
-    const name = path.split('/').pop() || path;
-    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    let dupName: string;
-    if (!isDir && name.includes('.') && name.lastIndexOf('.') > 0) {
-      const d = name.lastIndexOf('.');
-      dupName = `${name.slice(0, d)} (copy)${name.slice(d)}`;
-    } else {
-      dupName = `${name} (copy)`;
-    }
-    const newPath = parent ? `${parent}/${dupName}` : dupName;
-    const newEsc = escapeShellSingleQuotes(newPath);
-    const check = await runProjectShell(`if test -e '${newEsc}'; then echo exists; fi`);
-    if (check.stdout?.includes('exists')) {
-      return { ok: false, error: `"${dupName}" already exists. Rename or remove it first.` };
-    }
-    const pathEsc = escapeShellSingleQuotes(path);
-    const res = await runProjectShell(`cp -a '${pathEsc}' '${newEsc}'`);
-    if (!res.ok || res.code !== 0) {
-      return { ok: false, error: res.stderr || res.stdout || 'Duplicate failed' };
-    }
-    refreshAllTreeDirs();
-    return { ok: true };
-  };
-
-  const pasteIntoRemoteFolder = async (targetDir: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!currentServer || !window.serverOperator) return { ok: false, error: 'Not connected' };
-    const clip = fileTreeClipboard;
-    if (!clip || clip.serverId !== currentServer.id) {
-      return { ok: false, error: 'Nothing to paste' };
-    }
-    const dir = (targetDir || '.').trim().replace(/\/+$/, '') || '.';
-    const paths = [...clip.paths];
-
-    for (const src of paths) {
-      const parts = src.split('/').filter(Boolean);
-      const base = parts.pop();
-      if (!base) continue;
-      const destRel = dir === '.' ? base : `${dir}/${base}`;
-
-      if (clip.action === 'cut') {
-        if (destRel === src) continue;
-        if (dir === src || dir.startsWith(src + '/')) {
-          return { ok: false, error: 'Cannot move a folder into itself or its subfolder' };
-        }
-      }
-
-      const destEsc = escapeShellSingleQuotes(destRel);
-      const chk = await runProjectShell(`if test -e '${destEsc}'; then echo exists; fi`);
-      const exists = Boolean(chk.stdout?.includes('exists'));
-      if (exists) {
-        const okReplace = await confirmDialog(`Replace existing "${destRel}"?`, { confirmLabel: 'Replace' });
-        if (!okReplace) return { ok: false, error: 'Cancelled' };
-        const rm = await runProjectShell(`rm -rf '${destEsc}'`);
-        if (!rm.ok || rm.code !== 0) {
-          return { ok: false, error: rm.stderr || rm.stdout || 'Could not remove existing item' };
-        }
-      }
-
-      const srcEsc = escapeShellSingleQuotes(src);
-      const dirEsc = escapeShellSingleQuotes(dir === '.' ? '.' : dir);
-      const cmd = clip.action === 'copy' ? `cp -a '${srcEsc}' '${dirEsc}/'` : `mv '${srcEsc}' '${dirEsc}/'`;
-      const res = await runProjectShell(cmd);
-      if (!res.ok || res.code !== 0) {
-        return { ok: false, error: res.stderr || res.stdout || 'Paste failed' };
-      }
-
-      if (clip.action === 'cut') {
-        setOpenTabs((tabs) => tabs.map((p) => (p === src ? destRel : p)));
-        setContentByPath((prev) => {
-          if (!(src in prev)) return prev;
-          const next = { ...prev };
-          next[destRel] = next[src];
-          delete next[src];
-          return next;
-        });
-        setSavedContentByPath((prev) => {
-          if (!(src in prev)) return prev;
-          const next = { ...prev };
-          next[destRel] = next[src];
-          delete next[src];
-          return next;
-        });
-        setTabSudoByPath((prev) => {
-          if (!(src in prev)) return prev;
-          const next = { ...prev };
-          next[destRel] = next[src];
-          delete next[src];
-          return next;
-        });
-        setActiveTabPath((cur) => (cur === src ? destRel : cur));
-      }
-    }
-
-    if (clip.action === 'cut') setFileTreeClipboard(null);
-    refreshAllTreeDirs();
-    return { ok: true };
+  /** Deleted files close, except ones with unsaved edits: those stay, so the text is not lost. */
+  const handleFilesRemoved = (paths: string[]) => {
+    const gone = openTabs.filter((t) => !t.includes('://') && paths.some((p) => isInside(resolveRemotePath(repoBasePath, t), p)) && (contentByPath[t] ?? '') === (savedContentByPath[t] ?? ''));
+    if (!gone.length) return;
+    const rest = openTabs.filter((t) => !gone.includes(t));
+    const without = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([k]) => !gone.includes(k)));
+    setOpenTabs(rest);
+    setActiveTabPath((p) => (p && gone.includes(p) ? rest[rest.length - 1] ?? null : p));
+    setContentByPath(without);
+    setSavedContentByPath(without);
+    setTabSudoByPath(without);
   };
 
   const closeTab = (path: string) => {
@@ -1747,29 +1105,46 @@ export default function App() {
     if (activeTabPath === path) setFileLoadError(null);
   };
 
+  // Views a project connection may open. Everything else falls back to Docker.
+  const viewAllowed = (view: ViewId) => !projectLock || PROJECT_LOCK_VIEWS.includes(view);
+  const setActiveViewAndRoute = (view: ViewId) => {
+    if (!viewAllowed(view)) view = 'docker';
+    setActiveView(view);
+    window.location.hash = hashFromView(view);
+    openPanel(`view:${view}`);
+  };
+  const routeRef = useRef(setActiveViewAndRoute);
+  routeRef.current = setActiveViewAndRoute;
+
   useEffect(() => {
-    const onHashChange = () => setActiveView(viewFromHash());
+    const onHashChange = () => { if (viewFromHash() !== getDock().active?.slice(5)) routeRef.current(viewFromHash()); };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Views a project connection may open. Everything else falls back to Docker.
-  const PROJECT_LOCK_VIEWS: ViewId[] = ['docker', 'files', 'commands', 'servers', 'team', 'settings'];
-  // Docker lists its containers in the main area; only a locked project still needs the sidebar for its details.
-  const sidebarAvailable = !['settings', 'api', 'logs', 'commands', 'team'].includes(activeView) && !(activeView === 'docker' && currentServer && !projectLock);
-  const sidebarVisible = sidebarOpen && sidebarAvailable;
-  // Logs and terminals have no use on these screens. The panel stays mounted, so running shells survive.
-  const panelAvailable = !['settings', 'team', 'api', 'servers'].includes(activeView);
-  const setActiveViewAndRoute = (view: ViewId) => {
-    if (projectLock && !PROJECT_LOCK_VIEWS.includes(view)) view = 'docker';
-    setActiveView(view);
-    window.location.hash = hashFromView(view);
-  };
+  // The current view follows the dock: the active panel, or whichever main view is still on screen.
   useEffect(() => {
-    if (!projectLock) return;
-    if (!PROJECT_LOCK_VIEWS.includes(activeView)) setActiveViewAndRoute('docker');
-    if (panelTab === 'terminal') setPanelTab('logs');
-  }, [projectLock, activeView, panelTab]);
+    if (!dock.open.length) return;
+    const active = dock.active ? viewOf(dock.active) : null;
+    if (!active && dock.visible.includes(`view:${activeView}`)) return;
+    const next = active ?? frontView();
+    if (!next || next === activeView) return;
+    setActiveView(next);
+    window.history.replaceState(null, '', hashFromView(next));
+  }, [dock]);
+
+  useEffect(() => {
+    if (projectLock && !PROJECT_LOCK_VIEWS.includes(activeView)) setActiveViewAndRoute('docker');
+  }, [projectLock, activeView]);
+
+  // The Explorer shows the current view's list.
+  const hasExplorer = EXPLORER_VIEWS.includes(activeView) && !(activeView === 'docker' && currentServer && !projectLock);
+  const explorerViewRef = useRef<ViewId>('servers');
+  // A view without a list of its own shows the files, not the leftovers of the view before it.
+  if (hasExplorer) explorerViewRef.current = activeView;
+  else if (currentServer) explorerViewRef.current = 'files';
+  const explorerView = explorerViewRef.current;
+  useEffect(() => { setPanelTitle('explorer', EXPLORER_TITLES[explorerView] ?? 'Explorer'); }, [explorerView, dock.open]);
 
   const handleSelectGuideId = (id: string) => {
     setSelectedGuideId(id);
@@ -1833,6 +1208,11 @@ export default function App() {
       setCurrentServer((cs) => (cs && cs.id === id ? { ...cs, color } : cs));
       setServerTabs((tabs) => tabs.map((t) => (t.server.id === id ? { ...t, server: { ...t.server, color } } : t)));
     }
+    if (patch.name) {
+      const name = patch.name;
+      setCurrentServer((cs) => (cs && cs.id === id ? { ...cs, name } : cs));
+      setServerTabs((tabs) => tabs.map((t) => (t.server.id === id ? { ...t, server: { ...t.server, name } } : t)));
+    }
     if ('production' in patch) {
       const production = patch.production;
       setCurrentServer((cs) => (cs && cs.id === id ? { ...cs, production } : cs));
@@ -1854,6 +1234,7 @@ export default function App() {
   useEffect(() => {
     if (!connectionError) return;
     const name = connectingToServer?.name || currentServer?.name;
+    logActivity('error', 'Connection', name ? `Could not connect to ${name}` : 'Connection problem', connectionError);
     pushNotification({ kind: 'error', title: name ? `Couldn't connect to ${name}` : 'Connection problem', message: connectionError });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionError]);
@@ -1882,6 +1263,14 @@ export default function App() {
     if (currentServer?.id === id) setCurrentServer(null);
   };
 
+  /** Leaves a workspace arranged for something else alone; otherwise goes to the editor. */
+  const showAfterConnect = () => {
+    const shown = getDock().visible.map(viewOf).filter((v) => v && !['servers', 'settings', 'team', 'guide'].includes(v));
+    if (shown.length) return;
+    const waiting = getDock().open.map(viewOf).find((v) => v && ['files', 'notes', 'docker', 'database', 'deploy'].includes(v));
+    setActiveViewAndRoute(waiting ?? 'files');
+  };
+
   const handleSelectServer = (server: ServerConnection | null) => {
     setConnectionError(null);
     if (server === null) {
@@ -1893,7 +1282,7 @@ export default function App() {
       setActiveTabId(existingTab.tabId);
       setCurrentServer(existingTab.server);
       setAlreadyConnectedServerToast(existingTab.server.name);
-      setActiveViewAndRoute('files');
+      showAfterConnect();
       return;
     }
     const api = typeof window !== 'undefined' ? window.serverOperator : null;
@@ -1945,7 +1334,8 @@ export default function App() {
         setConnectingToServer(null);
         if (res.ok) {
           selectOrAddServerTab(server);
-          setActiveViewAndRoute('files');
+          logActivity('success', 'Connection', server.connectionType === 'local' ? `Opened ${server.name}` : `Connected to ${server.name}`);
+          showAfterConnect();
         } else {
           setConnectionError(res.error || 'SSH connection failed');
         }
@@ -1965,77 +1355,212 @@ export default function App() {
     setConnectingToServer(null);
   };
 
-  interface ToastItem {
-    id: string;
-    title: string;
-    message?: string;
-    type?: 'info' | 'success' | 'error' | 'warning';
-    actionLabel?: string;
-    onAction?: () => void;
-    timeout?: number;
-  }
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const toastIdRef = useRef(0);
-
-  const addToast = (toast: Omit<ToastItem, 'id'>) => {
-    const id = `toast-${++toastIdRef.current}`;
-    const t: ToastItem = { timeout: 6000, type: 'info', ...toast, id };
-    setToasts((prev) => [...prev, t]);
-    if (t.timeout && t.timeout > 0) {
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((x) => x.id !== id));
-      }, t.timeout);
-    };
-  };
-  const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
 
   // Deploy job progress (started, live output, finished) is shown by <DeployJobsDock />.
 
-  return (
-    <GitBranchProvider server={currentServer} proxy={proxy} active={activeView === 'deploy' || activeView === 'files' || activeView === 'commands'}>
-    <div className={`flex flex-col h-full bg-bg-primary text-text-primary ${resizeDrag ? 'select-none' : ''}`}>
-      <TitleBar
-        currentServer={currentServer}
-        serverTabs={serverTabs}
-        activeTabId={activeTabId}
-        onSelectTab={handleSelectTab}
-        onCloseTab={handleCloseTab}
-        onOpenAddServer={() => setActiveViewAndRoute('servers')}
-        servers={servers}
-        onSelectServer={selectOrAddServerTab}
-        sidebarOpen={sidebarOpen}
-        onSidebarToggle={() => setSidebarOpen((o) => !o)}
-        onViewChange={setActiveViewAndRoute}
-      />
-      <div className="flex flex-1 min-h-0 min-w-0">
-        <UpdateBanner />
-        <HostKeyPrompt />
-        <ActivityBar
-          activeView={activeView}
-          onViewChange={setActiveViewAndRoute}
-          sidebarOpen={sidebarOpen}
-          onSidebarToggle={() => setSidebarOpen((o) => !o)}
-          sidebarAvailable={sidebarAvailable}
-          panelAvailable={panelAvailable && !!currentServer}
-          panelOpen={panelOpen}
-          onPanelToggle={() => setPanelOpen((o) => !o)}
-          currentServer={currentServer}
-          onOpenProject={handleSelectServer}
-          onDisconnect={() => {
-            setCurrentServer(null);
-            setActiveViewAndRoute('servers');
-          }}
+  const currentPath = activeTabPath?.includes('/') && !activeTabPath.includes('://') ? activeTabPath.slice(0, activeTabPath.lastIndexOf('/')) : '.';
+  const dirtyPaths = openTabs.filter((t) => (contentByPath[t] ?? '') !== (savedContentByPath[t] ?? ''));
+
+  /** Closing a file throws its unsaved edits away, so ask first. */
+  const requestCloseTab = async (path: string) => {
+    if (dirtyPaths.includes(path)) {
+      const ok = await confirmDialog(`"${path.split('/').pop()}" has unsaved changes.\n\nClosing it discards them.`, { title: 'Close file', confirmLabel: 'Discard and close', server: null });
+      if (!ok) return;
+    }
+    closeTab(path);
+  };
+
+  const disconnect = () => {
+    if (currentServer) logActivity('info', 'Connection', `Disconnected from ${currentServer.name}`);
+    setCurrentServer(null);
+    setActiveViewAndRoute('servers');
+  };
+
+  // The inspector follows whatever the current view is about.
+  useEffect(() => {
+    if (activeView === 'files' && activeTabPath) select({ kind: 'file', path: activeTabPath, sudo: tabSudoByPath[activeTabPath] || undefined });
+    else if (activeView === 'settings' || !currentServer) select({ kind: 'app' });
+    else select({ kind: 'server', id: currentServer.id });
+  }, [activeView, activeTabPath, currentServer?.id]);
+
+  const { flags } = useFeatureFlags();
+  const isViewAvailable = (view: ViewId) => {
+    if (!viewAllowed(view) || (view === 'commands' && !projectLock)) return false;
+    const flag = panelMeta(`view:${view}`)?.flag;
+    return !flag || !!flags[flag];
+  };
+
+  // Commands read these through a ref, so they always act on the latest state.
+  const actionsRef = useRef<AppActions>(null!);
+  actionsRef.current = {
+    currentServer, servers,
+    openServerIds: serverTabs.map((t) => t.server.id),
+    activeFile: activeTabPath,
+    openFiles: openTabs,
+    dirtyFiles: dirtyPaths,
+    isViewAvailable,
+    showView: setActiveViewAndRoute,
+    connect: handleSelectServer,
+    disconnect,
+    selectFile: (path) => { setActiveTabPath(path); setFileLoadError(null); },
+    closeFile: requestCloseTab,
+    revealFile: (path) => { openPanel('explorer'); window.dispatchEvent(new CustomEvent('serop-reveal-folder', { detail: { path } })); },
+    refreshFiles: () => window.dispatchEvent(new Event('serop-explorer-refresh')),
+    refreshDocker,
+    openLocalFolder: () => {
+      window.serverOperator?.pickLocalFolder?.().then((res) => {
+        if (res?.ok && !res.canceled && res.folderPath) openLocalWorkspace(res.folderPath);
+      });
+    },
+  };
+  useEffect(() => {
+    const stops = [provideCommands('app', () => buildCommands(actionsRef.current)), installKeyboard(), installErrorLogging(), installFocusMode()];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  useEffect(() => { setActiveScope(dock.active === 'view:files' ? 'files' : dock.active === 'terminal' ? 'terminal' : 'global'); }, [dock.active]);
+
+  const deployCount = Math.max(runningDeploys, terminalBusy ? 1 : 0);
+
+  const needsServer = (view: ViewId) => (
+    <DisconnectedView
+      view={view as 'files' | 'docker' | 'database' | 'firewall' | 'deploy' | 'notes'}
+      servers={servers}
+      connectingTo={connectingTo}
+      onSelectServer={handleSelectServer}
+      onManageServers={() => setActiveViewAndRoute('servers')}
+    />
+  );
+
+  const renderView = (view: ViewId) => {
+    if (!viewAllowed(view)) return <EmptyState icon={Lock} title="Not available here" message="A project connection can use Files, Docker and Commands." />;
+    switch (view) {
+      case 'servers': return (
+        <NoServerView
+          servers={servers}
+          proxy={proxy}
+          connectingTo={connectingTo}
+          connectionError={connectionError}
+          onAddServer={addServer}
+          onUpdateServer={updateServer}
+          onRemoveServer={removeServer}
+          onSelectServer={handleSelectServer}
+          onProxyChange={setProxyAndRef}
+          onDismissError={() => setConnectionError(null)}
+          onViewGuide={handleSelectGuideId}
         />
-      <div
-        style={{
-          width: sidebarVisible ? `${sidebarWidth}px` : '0px',
-          transition: resizeDrag === 'sidebar' ? 'none' : 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+      );
+      case 'files': return currentServer || openTabs.includes('notes://general') ? (
+      <EditorArea
+        currentServer={currentServer}
+        openTabs={openTabs}
+        activeTabPath={activeTabPath}
+        contentByPath={contentByPath}
+        binaryByPath={binaryByPath}
+        savedContentByPath={savedContentByPath}
+        onContentChange={(path: string, content: string) => startTransition(() =>
+          setContentByPath((prev) => ({ ...prev, [path]: content }))
+        )}
+        loadingPath={loadingPath}
+        fileLoadError={fileLoadError}
+        onOpenAsRoot={fileDenied && !projectLock ? () => activeTabPath && openFile(activeTabPath, { useSudo: true }) : undefined}
+        currentPath={currentPath}
+        basePath={basePath}
+        onSaveFile={handleSaveFile}
+        onOpenFileByPath={openFile}
+        onCreateFileByPath={createFileAtPath}
+        activeTabUsesSudo={activeTabPath ? !!tabSudoByPath[activeTabPath] : false}
+        onDownloadRemoteFile={handleDownloadRemoteFile}
+        onCloseTab={requestCloseTab}
+        onSelectTab={(path: string) => {
+          setActiveTabPath(path);
+          setFileLoadError(null);
         }}
-        className="flex flex-col shrink-0 bg-bg-secondary overflow-hidden"
-      >
+      />
+      ) : needsServer(view);
+      case 'docker': return currentServer ? (
+        <DockerView
+          currentServer={currentServer}
+          proxy={proxy}
+          onOpenLogs={() => openPanel('compose-logs', { focus: true })}
+          onOpenTerminalAndRun={openTerminalAndRun}
+          composePaths={composePaths}
+          containers={dockerContainers}
+          loading={dockerLoading}
+          error={dockerError}
+          setError={setDockerError}
+          servicesByPath={dockerServicesByPath}
+          servicesLoading={dockerServicesLoading}
+          onRefresh={refreshDocker}
+        />
+      ) : needsServer(view);
+      case 'database': return currentServer ? (
+        <DatabaseView
+          currentServer={currentServer}
+          proxy={proxy}
+          activeView={explorerView}
+          connectedSqlitePath={connectedSqlitePath}
+          onSqliteDisconnect={() => setConnectedSqlitePath(null)}
+        />
+      ) : needsServer(view);
+      case 'firewall': return currentServer ? <FirewallView currentServer={currentServer} proxy={proxy} /> : needsServer(view);
+      case 'deploy': return currentServer ? (
+        <DeployView
+          currentServer={currentServer}
+          servers={servers}
+          openServers={serverTabs.map((t) => t.server)}
+          onSelectServer={setCurrentServer}
+          proxy={proxy}
+          onOpenPanel={() => openPanel('compose-logs')}
+          currentPath={currentPath}
+          basePath={basePath}
+          activeFilePath={activeTabPath}
+          projectRepos={repos}
+          projectTreeListings={repoTreeListings}
+          selectedDeployProjectPath={activeDeployProjectPath}
+          deployContextText={deployContextText}
+          loadingDeployContext={deployContextLoading}
+          onOpenTerminalAndRun={openTerminalAndRun}
+          bottomPanelOpen={dock.visible.includes('terminal') || dock.visible.includes('compose-logs')}
+          bottomPanelTab={dock.visible.includes('terminal') ? 'terminal' : 'logs'}
+        />
+      ) : needsServer(view);
+      case 'notes': return currentServer ? (
+        <ServerOverview
+          currentServer={currentServer}
+          proxy={proxy}
+          onViewChange={setActiveViewAndRoute}
+          serverSysInfo={serverSysInfo}
+          serverStatusLoading={serverStatusLoading}
+          onRefreshServerStatus={refreshServerStatus}
+        />
+      ) : needsServer(view);
+      case 'logs': return <LogsView currentServer={currentServer} proxy={proxy} />;
+      case 'api': return <ApiView currentServer={currentServer} proxy={proxy} />;
+      case 'commands': return currentServer ? <ProjectCommands currentServer={currentServer} proxy={proxy} /> : needsServer(view);
+      case 'team': return <CloudTeamView onConnectServer={handleSelectServer} />;
+      case 'guide': return <GuideView selectedGuideId={selectedGuideId} />;
+      case 'settings': return <SettingsView />;
+    }
+  };
+
+  const explorerProps = (server: ServerConnection) => ({
+    server,
+    proxy,
+    openFiles: openTabs,
+    activeFile: activeTabPath,
+    onOpenFile: (path: string, opts?: { useSudo?: boolean; line?: number }) => { setActiveViewAndRoute('files'); openFile(path, opts); },
+    onMoved: handleFilesMoved,
+    onRemoved: handleFilesRemoved,
+    onOpenTerminal: projectLock ? undefined : (dir: string) => openTerminalAndRun(`cd '${escapeShellSingleQuotes(dir)}'`, dir.split('/').pop() || 'Shell'),
+  });
+
+  const renderTool = (id: ToolId) => {
+    switch (id) {
+      case 'explorer': return explorerView === 'files' && currentServer ? (
+        <FileExplorer key={currentServer.id} canGoElsewhere {...explorerProps(currentServer)} onAddAsProject={projectLock ? undefined : onAddAsProject} onInitRepo={onMakeGitRepo} onAddToLogs={onAddToLogs} />
+      ) : (
         <Sidebar
-          onDownloadRemoteFile={handleDownloadRemoteFile}
-          activeView={activeView}
+          activeView={explorerView}
           dockerContainers={dockerContainers}
           servers={servers}
           currentServer={currentServer}
@@ -2049,39 +1574,7 @@ export default function App() {
           onDismissError={() => setConnectionError(null)}
           selectedGuideId={selectedGuideId}
           onSelectGuideId={handleSelectGuideId}
-          treeListings={treeListings}
-          openFolders={openFolders}
-          loadingPaths={loadingPaths}
-          filesError={filesError}
-          currentPath={currentPath}
-          basePath={basePath}
-          onToggleFolder={toggleFolder}
           onOpenFile={openFile}
-          activeFilePath={activeTabPath}
-          onLoadDir={loadDir}
-          onCreateFile={createFile}
-          onCreateFolder={createFolder}
-          onCreateFileAt={createFileInFolder}
-          onCreateFolderAt={createFolderInFolder}
-          onDeleteEntry={deleteEntry}
-          onCollapseAll={collapseAll}
-          onMakeGitRepo={onMakeGitRepo}
-          onAddAsProject={onAddAsProject}
-          onAddToLogs={onAddToLogs}
-          onUploadLocalFile={handleUploadLocalFile}
-          onUploadDroppedFiles={handleUploadDroppedFiles}
-          uploadBusy={fileTransferBusy}
-          fileTreeClipboard={fileTreeClipboard}
-          onFileTreeCopyPaths={(paths) => {
-            if (currentServer) setFileTreeClipboard({ serverId: currentServer.id, action: 'copy', paths });
-          }}
-          onFileTreeCutPaths={(paths) => {
-            if (currentServer) setFileTreeClipboard({ serverId: currentServer.id, action: 'cut', paths });
-          }}
-          onFileTreePasteInto={pasteIntoRemoteFolder}
-          onFileTreeRenamePath={promptRenamePath}
-          onFileTreeDuplicatePath={duplicatePathOnServer}
-          onFileTreeActionMessage={setFilesError}
           deployProjectPaths={deployProjectPaths}
           deploySelectedProjectPath={activeDeployProjectPath}
           onDeploySelectProject={setDeploySelectedProjectPath}
@@ -2090,312 +1583,161 @@ export default function App() {
           deployContextLoading={deployContextLoading}
           deployContextError={deployContextError}
         />
-      </div>
-      <div
-        role="separator"
-        style={{
-          opacity: sidebarVisible ? 1 : 0,
-          pointerEvents: sidebarVisible ? 'auto' : 'none',
-          width: sidebarVisible ? '3px' : '0px',
-          transition: resizeDrag === 'sidebar' ? 'none' : 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-        }}
-        className="shrink-0 cursor-col-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors duration-150"
-        onMouseDown={(e) => {
-          resizeStartRef.current = { x: e.clientX, y: 0, w: sidebarWidth, h: 0 };
-          setResizeDrag('sidebar');
-        }}
-      />
-      <div className="flex flex-1 flex-col min-w-0 min-h-0 relative">
-        {connectingToServer && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-bg-primary/80 backdrop-blur-sm">
-            <div className="rounded-2xl border border-border/40 bg-bg-secondary/70 px-8 py-6 flex flex-col items-center gap-4 shadow-2xl max-w-sm text-center">
-              <div className="w-12 h-12 border-2 border-accent border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-text-primary text-sm font-semibold">Connecting to {connectingToServer.name}{connectingToServer.projectLock ? '' : ' via SSH'}…</p>
-              {!connectingToServer.projectLock && (
-                <p className="text-xs text-text-secondary mt-0.5">{connectingToServer.host} ({connectingToServer.username})</p>
-              )}
-              {proxy?.enabled && connectingToServer.useProxy !== false && (
-                <p className="text-[12px] text-text-muted mt-0.5 bg-bg-tertiary/60 border border-border/40 px-2 py-0.5 rounded-full">Via SOCKS5 proxy</p>
-              )}
-              <Button variant="outline" className="mt-3"
-                onClick={cancelConnect}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
-        {connectionError && !currentServer && (
-          <div role="alert" className="absolute top-4 left-1/2 -translate-x-1/2 z-30 w-[480px] max-w-[calc(100vw-2rem)] rounded-xl border border-error/40 popover-surface shadow-2xl p-4 flex flex-col gap-3">
-            <p className="text-error text-sm font-semibold">Couldn't connect</p>
-            <div className="bg-bg-primary/60 border border-border/40 p-2.5 rounded-lg text-xs font-mono text-text-primary break-words max-h-36 overflow-y-auto leading-relaxed select-text">
-              {connectionError}
-            </div>
-            {proxy?.enabled && /Proxy|proxy|ECONNREFUSED|timed out|Tor/i.test(connectionError) && (
-              <p className="text-xs text-text-secondary leading-relaxed bg-error/5 border border-error/10 p-2.5 rounded-lg">
-                Tor proxy is on. Check that it's running (usually on port 9050) and that the server is reachable through it.
-              </p>
-            )}
-            <div className="flex justify-end">
-              <Button variant="outline"
-                onClick={() => setConnectionError(null)}
-              >
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        )}
-        <div className="flex-1 flex min-h-0 min-w-0">
-          <div className="flex-1 flex flex-col min-h-0 min-w-0">
-            {/* Keep EditorArea mounted (hidden) on other views so deploy shells aren't closed on tab switch */}
-            {(activeView === 'guide' || currentServer || (activeView === 'files' && openTabs.includes('notes://general'))) && (
-              <div className={['team','settings','logs','api','servers'].includes(activeView) || (activeView === 'commands' && currentServer) ? 'hidden' : 'flex-1 flex flex-col min-h-0 min-w-0'}>
-              <EditorArea
-                currentServer={currentServer}
-                servers={servers}
-                openServers={serverTabs.map((t) => t.server)}
-                onSelectServer={setCurrentServer}
-                activeView={activeView}
-                proxy={proxy}
-                selectedGuideId={selectedGuideId}
-                onPanelTab={setPanelTab}
-                onPanelOpen={() => setPanelOpen(true)}
-                onOpenTerminalAndRun={openTerminalAndRun}
-                serverSysInfo={serverSysInfo}
-                serverStatusLoading={serverStatusLoading}
-                onRefreshServerStatus={refreshServerStatus}
-                onViewChange={setActiveViewAndRoute}
-                openTabs={openTabs}
-                activeTabPath={activeTabPath}
-                contentByPath={contentByPath}
-                binaryByPath={binaryByPath}
-                savedContentByPath={savedContentByPath}
-                onContentChange={(path: string, content: string) =>
-                  setContentByPath((prev) => ({ ...prev, [path]: content }))
-                }
-                loadingPath={loadingPath}
-                fileLoadError={fileLoadError}
-                currentPath={currentPath}
-                basePath={basePath}
-                onSaveFile={handleSaveFile}
-                onOpenFileByPath={openFile}
-                onCreateFileByPath={createFileAtPath}
-                activeTabUsesSudo={activeTabPath ? !!tabSudoByPath[activeTabPath] : false}
-                onDownloadRemoteFile={handleDownloadRemoteFile}
-                onCloseTab={closeTab}
-                onSelectTab={(path: string) => {
-                  setActiveTabPath(path);
-                  setFileLoadError(null);
-                }}
-                composePaths={composePaths}
-                dockerContainers={dockerContainers}
-                dockerLoading={dockerLoading}
-                dockerError={dockerError}
-                setDockerError={setDockerError}
-                dockerServicesByPath={dockerServicesByPath}
-                dockerServicesLoading={dockerServicesLoading}
-                onRefreshDocker={refreshDocker}
-                projectRepos={repos}
-                projectTreeListings={repoTreeListings}
-                deploySelectedProjectPath={activeDeployProjectPath}
-                deployContextText={deployContextText}
-                deployContextLoading={deployContextLoading}
-                bottomPanelOpen={panelOpen}
-                bottomPanelTab={panelTab}
-                connectedSqlitePath={connectedSqlitePath}
-                onSqliteDisconnect={() => setConnectedSqlitePath(null)}
-              />
+      );
+      case 'projects': return currentServer ? (
+        <ProjectsPanel key={currentServer.id} repos={repos} selected={selectedRepoPath} onSelect={setSelectedRepoPath} onRemove={removeRepo} explorer={explorerProps(currentServer)} />
+      ) : <EmptyState icon={FolderGit2} title="No server connected" message="Projects you add on a server are listed here." />;
+      case 'inspector': return (
+        <Inspector
+          servers={servers}
+          currentServer={currentServer}
+          openServerIds={serverTabs.map((t) => t.server.id)}
+          proxy={proxy}
+          containers={dockerContainers}
+          basePath={repoBasePath}
+          openFiles={openTabs}
+          dirtyPaths={dirtyPaths}
+          sudoPaths={tabSudoByPath}
+          onUpdateServer={updateServer}
+          onSetProduction={setServerProduction}
+          onConnect={handleSelectServer}
+          onDisconnect={disconnect}
+          onRefreshDocker={refreshDocker}
+          onRunInTerminal={openTerminalAndRun}
+        />
+      );
+      case 'terminal':
+      case 'compose-logs':
+        if (id === 'terminal' && projectLock) return <EmptyState icon={Lock} title="No terminal here" message="A project connection does not include a shell." />;
+        return (
+          <Panel
+            currentServer={currentServer}
+            proxy={proxy}
+            panelTab={id === 'terminal' ? 'terminal' : 'logs'}
+            composePaths={composePaths}
+            onAddComposePath={addComposePath}
+            onRemoveComposePath={removeComposePath}
+            pendingTerminalCommand={pendingTerminalCommand}
+            pendingTerminalLabel={pendingTerminalLabel}
+            onClearPendingTerminalCommand={() => {
+              setPendingTerminalCommand(null);
+              setPendingTerminalLabel(null);
+            }}
+          />
+        );
+      case 'activity': return <ActivityPanel />;
+    }
+  };
+
+  // Mounted: every panel in the layout, live panels opened earlier, and (as before) Deploy and Database once connected,
+  // because deploy shortcuts and database restores run while their views are out of sight.
+  const keptRef = useRef(new Set<string>());
+  dock.open.forEach((id) => { if (panelMeta(id)?.keepAlive) keptRef.current.add(id); });
+  const mounted = PANELS.filter((p) => dock.open.includes(p.id) || keptRef.current.has(p.id) || (!!currentServer && !projectLock && (p.id === 'view:deploy' || p.id === 'view:database')));
+
+  return (
+    <GitBranchProvider server={currentServer} proxy={proxy} active={!!currentServer}>
+      <div className="wb-root">
+        <TitleBar
+          menus={APP_MENUS}
+          currentServer={currentServer}
+          serverTabs={serverTabs}
+          activeTabId={activeTabId}
+          onSelectTab={handleSelectTab}
+          onCloseTab={handleCloseTab}
+          onOpenAddServer={() => setActiveViewAndRoute('servers')}
+          servers={servers}
+          onSelectServer={handleSelectServer}
+          onViewChange={setActiveViewAndRoute}
+        />
+        <WorkspaceBar />
+        <UpdateBanner />
+        <HostKeyPrompt />
+        <div className="flex flex-1 min-h-0 min-w-0">
+          <ActivityBar
+            activeView={activeView}
+            onViewChange={setActiveViewAndRoute}
+            currentServer={currentServer}
+            onOpenProject={handleSelectServer}
+            onDisconnect={disconnect}
+          />
+          <main className="relative flex-1 min-w-0 min-h-0">
+            <Dock />
+          {connectingToServer && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-bg-primary/80 backdrop-blur-sm">
+              <div className="rounded-2xl border border-border/40 bg-bg-secondary/70 px-8 py-6 flex flex-col items-center gap-4 shadow-2xl max-w-sm text-center">
+                <div className="w-12 h-12 border-2 border-accent border-t-transparent rounded-full animate-spin mb-2" />
+                <p className="text-text-primary text-sm font-semibold">Connecting to {connectingToServer.name}{connectingToServer.projectLock ? '' : ' via SSH'}…</p>
+                {!connectingToServer.projectLock && (
+                  <p className="text-xs text-text-secondary mt-0.5">{connectingToServer.host} ({connectingToServer.username})</p>
+                )}
+                {proxy?.enabled && connectingToServer.useProxy !== false && (
+                  <p className="text-[12px] text-text-muted mt-0.5 bg-bg-tertiary/60 border border-border/40 px-2 py-0.5 rounded-full">Via SOCKS5 proxy</p>
+                )}
+                <Button variant="outline" className="mt-3"
+                  onClick={cancelConnect}
+                >
+                  Cancel
+                </Button>
               </div>
-            )}
-            {(runningDeploys > 0 || terminalBusy) && activeView !== 'deploy' && (
-              <button
-                type="button"
-                onClick={() => setActiveViewAndRoute('deploy')}
-                className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full bg-bg-secondary border border-accent/30 shadow-lg text-xs text-text-primary cursor-pointer hover:bg-accent/10"
-              >
-                <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-                Deploying{runningDeploys + (terminalBusy ? 1 : 0) > 1 ? ` (${runningDeploys + (terminalBusy ? 1 : 0)})` : ''} · View
-              </button>
-            )}
-            {activeView === 'team' ? (
-              <CloudTeamView onConnectServer={handleSelectServer} />
-            ) : activeView === 'settings' ? (
-              <SettingsView />
-            ) : activeView === 'commands' && currentServer ? (
-              <ProjectCommands currentServer={currentServer} proxy={proxy} />
-            ) : activeView === 'logs' ? (
-              <LogsView currentServer={currentServer} proxy={proxy} />
-            ) : activeView === 'api' ? (
-              <ApiView currentServer={currentServer} proxy={proxy} />
-            ) : activeView === 'servers' ? (
-              <NoServerView
-                servers={servers}
-                proxy={proxy}
-                connectingTo={connectingTo}
-                connectionError={connectionError}
-                onAddServer={addServer}
-                onUpdateServer={updateServer}
-                onRemoveServer={removeServer}
-                onSelectServer={handleSelectServer}
-                onProxyChange={setProxyAndRef}
-                onDismissError={() => setConnectionError(null)}
-                onViewGuide={handleSelectGuideId}
-              />
-            ) : !(activeView === 'guide' || currentServer || (activeView === 'files' && openTabs.includes('notes://general'))) ? (
-              <DisconnectedView
-                view={activeView as 'files' | 'docker' | 'database' | 'firewall' | 'deploy' | 'notes'}
-                servers={servers}
-                connectingTo={connectingTo}
-                onSelectServer={handleSelectServer}
-                onManageServers={() => setActiveViewAndRoute('servers')}
-              />
-            ) : null}
-          </div>
-          {currentServer && activeView === 'files' && (
-            <>
-              <div
-                role="separator"
-                className="w-[3px] shrink-0 cursor-col-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors duration-150"
-                onMouseDown={(e) => {
-                  resizeStartRef.current = { x: e.clientX, y: 0, w: rightPanelWidth, h: 0 };
-                  setResizeDrag('rightPanel');
-                }}
-              />
-              <div style={{ width: rightPanelWidth }} className="shrink-0 flex flex-col min-h-0 border-l border-border">
-                <RepoSidebar
-                  repos={repos}
-                  selectedRepoPath={selectedRepoPath}
-                  currentServer={currentServer}
-                  onSelectRepo={setSelectedRepoPath}
-                  onRemoveRepo={removeRepo}
-                  repoTreeListings={repoTreeListings}
-                  repoOpenFolders={repoOpenFolders}
-                  repoLoadingPaths={repoLoadingPaths}
-                  repoCurrentPath={selectedRepoPath ? (repoCurrentPathByRepo[selectedRepoPath] ?? '.') : '.'}
-                  repoBrowseDirForPaste={
-                    selectedRepoPath
-                      ? (() => {
-                           const rel = repoCurrentPathByRepo[selectedRepoPath] ?? '.';
-                           return rel === '.' ? selectedRepoPath : `${selectedRepoPath}/${rel}`;
-                        })()
-                      : '.'
-                  }
-                  onToggleRepoFolder={toggleRepoFolder}
-                  loadRepoDir={loadRepoDir}
-                  onOpenFile={openFile}
-                  onCreateFile={createFileInRepo}
-                  onCreateFolder={createFolderInRepo}
-                  onCreateFileAt={createFileInRepoAt}
-                  onCreateFolderAt={createFolderInRepoAt}
-                  onDeleteEntry={deleteEntryInRepo}
-                  onCollapseRepo={collapseRepo}
-                  basePath={basePath}
-                  fileTreeClipboard={fileTreeClipboard}
-                  onFileTreeCopyPaths={(paths) => {
-                    if (currentServer) setFileTreeClipboard({ serverId: currentServer.id, action: 'copy', paths });
-                  }}
-                  onFileTreeCutPaths={(paths) => {
-                    if (currentServer) setFileTreeClipboard({ serverId: currentServer.id, action: 'cut', paths });
-                  }}
-                  onFileTreePasteInto={pasteIntoRemoteFolder}
-                  onFileTreeRenamePath={promptRenamePath}
-                  onFileTreeDuplicatePath={duplicatePathOnServer}
-                  onFileTreeActionMessage={setFilesError}
-                />
-              </div>
-            </>
+            </div>
           )}
-        </div>
-        {currentServer && (
-          <>
-            {panelOpen && panelAvailable && (
-              <div
-                role="separator"
-                className="h-[3px] shrink-0 cursor-row-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors duration-150"
-                onMouseDown={(e) => {
-                  resizeStartRef.current = { x: 0, y: e.clientY, w: 0, h: panelHeight };
-                  setResizeDrag('panel');
-                }}
-              />
-            )}
-            <div
-              style={{
-                // Closed: just the tab bar, so it is easy to find again
-                height: !panelAvailable ? '0px' : panelOpen ? `${panelHeight}px` : '41px',
-                transition: resizeDrag === 'panel' ? 'none' : 'height 0.15s cubic-bezier(0.4, 0, 0.2, 1)',
-              }}
-              className={`shrink-0 flex flex-col min-h-0 overflow-hidden ${panelAvailable ? '' : 'invisible'}`}
-            >
-              <Panel
-                currentServer={currentServer}
-                proxy={proxy}
-                panelTab={panelTab}
-                open={panelOpen}
-                onToggleOpen={() => setPanelOpen((o) => !o)}
-                onTabChange={(tab) => { setPanelTab(tab); setPanelOpen(true); }}
-                composePaths={composePaths}
-                onAddComposePath={addComposePath}
-                onRemoveComposePath={removeComposePath}
-                pendingTerminalCommand={pendingTerminalCommand}
-                pendingTerminalLabel={pendingTerminalLabel}
-                onClearPendingTerminalCommand={() => {
-                  setPendingTerminalCommand(null);
-                  setPendingTerminalLabel(null);
-                }}
-              />
+          {connectionError && !currentServer && (
+            <div role="alert" className="absolute top-4 left-1/2 -translate-x-1/2 z-30 w-[480px] max-w-[calc(100vw-2rem)] rounded-xl border border-error/40 popover-surface shadow-2xl p-4 flex flex-col gap-3">
+              <p className="text-error text-sm font-semibold">Couldn't connect</p>
+              <div className="bg-bg-primary/60 border border-border/40 p-2.5 rounded-lg text-xs font-mono text-text-primary break-words max-h-36 overflow-y-auto leading-relaxed select-text">
+                {connectionError}
+              </div>
+              {proxy?.enabled && /Proxy|proxy|ECONNREFUSED|timed out|Tor/i.test(connectionError) && (
+                <p className="text-xs text-text-secondary leading-relaxed bg-error/5 border border-error/10 p-2.5 rounded-lg">
+                  Tor proxy is on. Check that it's running (usually on port 9050) and that the server is reachable through it.
+                </p>
+              )}
+              <div className="flex justify-end">
+                <Button variant="outline"
+                  onClick={() => setConnectionError(null)}
+                >
+                  Dismiss
+                </Button>
+              </div>
             </div>
-          </>
-        )}
-      </div>
-    </div>
-    <CustomContextMenu />
-    {currentServer && (
-      <QuickOpen
-        server={currentServer}
-        proxy={proxy}
-        onOpen={(filePath) => {
-          setActiveViewAndRoute('files');
-          openFile(filePath);
-        }}
-      />
-    )}
-    <ServerAlreadyConnectedToast
-      serverName={alreadyConnectedServerToast}
-      onDismiss={() => setAlreadyConnectedServerToast(null)}
-    />
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 items-end pointer-events-none">
-      <DeployJobsDock />
-      <DownloadToasts />
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className={`pointer-events-auto max-w-sm rounded-xl border shadow-lg backdrop-blur bg-bg-secondary/90 border-border/40 px-4 py-3 text-xs text-text-primary flex items-start gap-3`}
-        >
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold text-text-primary truncate">{toast.title}</div>
-            {toast.message && <div className="text-text-secondary mt-0.5 break-words">{toast.message}</div>}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {toast.onAction && toast.actionLabel && (
-              <Button variant="soft"
-                onClick={() => { toast.onAction?.(); dismissToast(toast.id); }}
-              >
-                {toast.actionLabel}
-              </Button>
-            )}
-            <button
-              type="button"
-              onClick={() => dismissToast(toast.id)}
-              className="text-text-muted hover:text-text-primary cursor-pointer"
-              aria-label="Dismiss"
-            >
-              ×
-            </button>
-          </div>
+          )}
+          </main>
         </div>
-      ))}
-    </div>
-  </div>
-  </GitBranchProvider>
+        <StatusBar
+          server={currentServer}
+          openServers={serverTabs.length}
+          connectingTo={connectingToServer?.name ?? null}
+          deploys={deployCount}
+          dirtyCount={dirtyPaths.length}
+          proxyOn={!!proxy.enabled}
+          branch={currentServer && <BranchLabel dir={activeTabPath && !activeTabPath.includes('://') ? resolveRemotePath(repoBasePath, activeTabPath.includes('/') ? activeTabPath.slice(0, activeTabPath.lastIndexOf('/')) : '.') : repoBasePath} />}
+        />
+        {mounted.map((p) => {
+          const view = viewOf(p.id);
+          return createPortal(<PanelBoundary name={p.title}>{view ? renderView(view) : renderTool(p.id as ToolId)}</PanelBoundary>, hostFor(p.id), p.id);
+        })}
+        <CustomContextMenu />
+        <MenuHost />
+        <TitleTooltips />
+        <CommandPalette context={dock.active ? { 'view:files': 'File', 'view:docker': 'Docker', 'view:servers': 'Server', terminal: 'Terminal' }[dock.active] ?? null : null} />
+        {currentServer && (
+          <QuickOpen
+            server={currentServer}
+            proxy={proxy}
+            onOpen={(filePath) => {
+              setActiveViewAndRoute('files');
+              openFile(filePath);
+            }}
+          />
+        )}
+        <ServerAlreadyConnectedToast serverName={alreadyConnectedServerToast} onDismiss={() => setAlreadyConnectedServerToast(null)} />
+        <div className="fixed bottom-9 right-4 z-50 flex flex-col gap-2 items-end pointer-events-none">
+          <DeployJobsDock />
+  <FileToasts />
+          <DownloadToasts />
+        </div>
+      </div>
+    </GitBranchProvider>
   );
 }

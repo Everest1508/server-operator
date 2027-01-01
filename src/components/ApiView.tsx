@@ -399,7 +399,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           style={pad}
           onClick={() => { setReq(n); setExec(null); setRun(null); }}
         >
-          <span className="text-[10px] font-bold text-accent w-9 shrink-0">{n.method}</span>
+          <span className="text-xs text-accent w-9 shrink-0">{n.method}</span>
           <span className="text-xs text-text-primary truncate flex-1">{n.name}</span>
           <button type="button" title="Remove request" onClick={(e) => { e.stopPropagation(); removeRequest(n.id, n.name); }} className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-error">
             <Trash2 size={11} />
@@ -414,12 +414,12 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
     <div className="flex-1 flex min-h-0 bg-bg-primary">
       {/* Collections + saved requests */}
       <div
-        className="w-64 shrink-0 border-r border-border/30 flex flex-col min-h-0"
+        className="w-60 shrink-0 border-r border-border bg-bg-secondary flex flex-col min-h-0"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); importFiles(e.dataTransfer.files); }}
       >
-        <div className="p-3 flex items-center gap-2">
-          <Button size="sm" variant="soft" className="flex-1" onClick={() => setPasteOpen(true)} title="Paste the JSON or pick files (you can also drop .json files here)">
+        <div className="p-2 flex items-center gap-1">
+          <Button size="sm" variant="outline" className="flex-1" onClick={() => setPasteOpen(true)} title="Paste the JSON or pick files (you can also drop .json files here)">
             <Upload size={12} /> Import Postman
           </Button>
           <Button size="sm" variant="ghost" onClick={newCollection} title="New empty collection">
@@ -437,7 +437,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
           </p>
         )}
         {currentServer && (
-          <div className="px-3 pb-3 border-b border-border/30">
+          <div className="px-2 pb-2 border-b border-border">
             <Button size="sm" variant="outline" className="w-full" onClick={findApis} loading={finding}>
               <Radar size={12} /> Find APIs on {currentServer.name}
             </Button>
@@ -468,9 +468,9 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
             const isOpen = open.has(c.id);
             return (
               <div key={c.id}>
-                <div className="group flex items-center gap-1 rounded-lg px-1 py-1 cursor-pointer hover:bg-bg-tertiary/50" onClick={() => toggle(c.id)}>
+                <div className="group flex items-center gap-1 rounded-md px-1 py-0.5 cursor-pointer hover:bg-bg-tertiary/50" onClick={() => toggle(c.id)}>
                   {isOpen ? <ChevronDown size={12} className="text-text-muted shrink-0" /> : <ChevronRight size={12} className="text-text-muted shrink-0" />}
-                  <span className="text-xs font-semibold text-text-primary truncate flex-1">{c.name}</span>
+                  <span className="text-xs text-text-primary truncate flex-1">{c.name}</span>
                   <button type="button" title="Add the request in the editor to this collection" onClick={(e) => { e.stopPropagation(); addToCollection(c.id); }} className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-accent">
                     <Plus size={12} />
                   </button>
@@ -489,7 +489,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
             );
           })}
           {cols.length === 0 && saved.length === 0 && <p className="text-[12px] text-text-muted px-2 py-3">Import a Postman collection (and its environment) to test it here, or build a request and press Save.</p>}
-          {saved.length > 0 && <p className="text-[12px] uppercase tracking-wide text-text-muted px-2 pt-3 pb-1">Saved requests</p>}
+          {saved.length > 0 && <p className="text-[12px] text-text-muted px-2 pt-3 pb-1">Saved requests</p>}
           {saved.map((s) => (
             <div
               key={s.id}
@@ -513,14 +513,14 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
 
       {/* Builder + response */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 p-4 gap-3 overflow-y-auto">
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           <Select value={req.method} onChange={(m) => update({ method: m })} options={METHODS} containerClassName="w-28 shrink-0" />
           <Input
             placeholder="Paste a URL or a curl command, e.g. https://api.example.com/users"
             value={req.url}
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && send()}
-            className="font-mono"
+            className="min-w-64 flex-1 font-mono"
           />
           <Button onClick={send} loading={loading} disabled={!req.url.trim()}>
             <Send size={14} /> Send
@@ -634,7 +634,7 @@ export function ApiView({ currentServer, proxy }: { currentServer?: ServerConnec
         </div>
 
         {/* Response, or the collection runner */}
-        <div className="flex-1 min-h-[200px] flex flex-col rounded-xl border border-border/30 overflow-hidden">
+        <div className="flex-1 min-h-[200px] flex flex-col border-t border-border overflow-hidden">
           {run && (
             <>
               <div className="flex items-center gap-3 px-3 py-2 border-b border-border/30 text-xs">

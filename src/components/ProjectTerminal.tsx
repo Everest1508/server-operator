@@ -1,9 +1,10 @@
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
-import { useThemeKey } from '../hooks/useAppTheme';
+import { terminalPrefs, useTerminalTheme } from '../terminal/terminalPrefs';
+import { Status } from './ui/view';
 import type { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Loader2 } from 'lucide-react';
-import { createTerminal, xtermThemeFromApp } from '../utils/terminalSetup';
+import { createTerminal } from '../utils/terminalSetup';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Button } from './ui/Button';
 
@@ -25,9 +26,7 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
   const containerRef = useRef<HTMLDivElement>(null);
   const shellIdRef = useRef<string | null>(null);
   const termRef = useRef<Terminal | null>(null);
-  const appTheme = useThemeKey();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const xtermTheme = useMemo(() => xtermThemeFromApp(), [appTheme]);
+  const xtermTheme = useTerminalTheme();
   const [shellId, setShellId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +73,7 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
     const api = window.serverOperator;
     let cancelled = false;
     api
-      .openShell({ connection: currentServer, proxy })
+      .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
       .then((res) => {
         if (cancelled) {
           // closed while still connecting: don't leave the shell running
@@ -183,7 +182,7 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
     setError(null);
     setStatus('connecting');
     window.serverOperator
-      .openShell({ connection: currentServer, proxy })
+      .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
       .then((res) => {
         setConnecting(false);
         if (!res.ok || !res.shellId) {
@@ -237,28 +236,15 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-bg-primary">
-      <div className="flex items-center gap-2 px-3 py-1 border-b border-border/20 bg-bg-secondary/40 text-[12px] font-mono select-none shrink-0">
-        <span
-          className={`w-2 h-2 rounded-full shrink-0 ${
-            status === 'connected'
-              ? 'bg-success'
-              : status === 'connecting'
-                ? 'bg-warning animate-pulse'
-                : 'bg-error'
-          }`}
-        />
-        <span className="text-text-secondary font-bold uppercase tracking-wide">
-          {status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Disconnected'}
-        </span>
-        {status === 'closed' && (
-          <Button variant="outline" className="ml-auto"
-            onClick={reconnect}
-          >
-            Reconnect
-          </Button>
-        )}
-      </div>
-      <div ref={containerRef} className="flex-1 min-h-0 w-full" style={{ minHeight: 120 }} />
+      {/* Only worth a line when something is wrong. */}
+      {status !== 'connected' && (
+        <div className="flex h-[26px] shrink-0 items-center gap-2 border-b border-border px-3 text-xs select-none">
+          <Status tone={status === 'connecting' ? 'warning' : 'error'} busy={status === 'connecting'}>{status === 'connecting' ? 'Connecting…' : 'Disconnected'}</Status>
+          {status === 'closed' && <Button variant="outline" size="sm" className="ml-auto" onClick={reconnect}>Reconnect</Button>}
+        </div>
+      )}
+      {/* The space is on a wrapper: xterm measures its own container and would count padding as room for text. */}
+      <div className="flex min-h-0 flex-1 py-1.5 pl-2.5" style={{ background: xtermTheme.background }}><div ref={containerRef} className="min-h-0 w-full" style={{ minHeight: 120 }} /></div>
     </div>
   );
 }

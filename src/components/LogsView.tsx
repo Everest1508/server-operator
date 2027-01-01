@@ -5,6 +5,7 @@ import { Input } from './ui/Input';
 import { EmptyState } from './ui/EmptyState';
 import { levelOf, isContinuation, segments, type Entry, type Level } from '../utils/logParse';
 import { escapeShellSingleQuotes as esc } from '../utils/shellQuote';
+import { Section, Status } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 
 type Kind = 'docker' | 'systemd' | 'file';
@@ -228,55 +229,50 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
   return (
     <div className="flex-1 flex min-h-0 bg-bg-primary">
       {/* Sources */}
-      <div className="w-64 shrink-0 border-r border-border/30 flex flex-col min-h-0">
-        <div className="p-3 flex items-center justify-between">
-          <span className="text-xs font-semibold text-text-primary">Log sources</span>
-          <Button size="sm" variant="ghost" onClick={discover} loading={loadingSources} title="Look again"><RefreshCw size={12} /></Button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
-          {grouped.map((g) => (
-            <div key={g.k} className="mb-2">
-              <p className="text-[12px] uppercase tracking-wide text-text-muted px-2 pb-1">{KIND_LABEL[g.k]}</p>
+      <div className="w-60 shrink-0 border-r border-border bg-bg-secondary flex flex-col min-h-0">
+        <div className="flex-1 overflow-y-auto">
+          {grouped.map((g, n) => (
+            <Section key={g.k} id={`logs-${g.k}`} title={KIND_LABEL[g.k]} count={g.items.length} flush actions={n === 0 ? <button type="button" className="wb-icon-btn" onClick={discover} disabled={loadingSources} title="Look for sources again" aria-label="Look for log sources again"><RefreshCw size={12} className={loadingSources ? 'animate-spin' : ''} /></button> : undefined}>
               {g.items.map((s) => (
-                <label key={s.key} className="flex items-center gap-2 rounded-lg px-2 py-1 cursor-pointer hover:bg-bg-tertiary/50" title={s.name}>
-                  <input type="checkbox" checked={!!live[s.key]} onChange={() => toggleSource(s)} className="accent-[var(--color-accent)]" />
-                  <span className="size-2 rounded-full shrink-0" style={{ background: color(s.name) }} />
-                  <span className="text-xs text-text-primary truncate">{s.kind === 'file' ? s.name.replace(/^\/var\/log\//, '') : s.name}</span>
+                <label key={s.key} className="wb-list-row cursor-pointer" title={s.name}>
+                  <input type="checkbox" checked={!!live[s.key]} onChange={() => toggleSource(s)} className="size-3.5" />
+                  <span className="truncate">{s.kind === 'file' ? s.name.replace(/^\/var\/log\//, '') : s.name}</span>
+                  {/* The colour names the source in the log, so it only matters once the source is on. */}
+                  {live[s.key] && <span className="end size-2 rounded-full" style={{ background: color(s.name) }} />}
                 </label>
               ))}
-            </div>
+            </Section>
           ))}
           {!grouped.length && !loadingSources && <p className="text-[12px] text-text-muted px-2 py-2">No sources yet.</p>}
           {error && <p className="text-[12px] text-warning px-2 py-2 break-words">{error}</p>}
         </div>
-        <div className="p-3 border-t border-border/30 flex gap-2">
+        <div className="p-2 border-t border-border flex gap-1.5">
           <Input size="sm" placeholder="/path/to/app.log" value={customPath} onChange={(e) => setCustomPath(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustom()} className="font-mono" />
-          <Button size="sm" variant="soft" onClick={addCustom} disabled={!customPath.trim()} title="Tail this file"><Plus size={12} /></Button>
+          <Button size="sm" variant="outline" aria-label="Follow this file" onClick={addCustom} disabled={!customPath.trim()} title="Tail this file"><Plus size={12} /></Button>
         </div>
       </div>
 
       {/* Viewer */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
-        <div className="p-3 space-y-2 border-b border-border/30">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Input size="sm" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" />
-            <button type="button" onClick={() => setRegex((r) => !r)} title="Treat the search as a regular expression" className={`text-[12px] font-mono px-2 py-1 rounded-lg ${regex ? 'bg-accent/20 text-accent' : 'text-text-muted hover:text-text-primary'}`}>.*</button>
-            <Input size="sm" placeholder="Hide lines matching (regex)" value={exclude} onChange={(e) => setExclude(e.target.value)} className="w-52" />
-            {badRegex && <span className="text-[12px] text-error">Invalid regex</span>}
-            <div className="flex gap-1 ml-1">
-              {LEVELS.map((l) => (
-                <button key={l.id} type="button" onClick={() => setLevels((v) => ({ ...v, [l.id]: !v[l.id] }))} className={`text-[12px] px-2 py-1 rounded-lg font-medium ${levels[l.id] ? l.on : 'text-text-muted line-through'}`}>
-                  {l.label}{l.id === 'error' && counts.error > 0 ? ` ${counts.error}` : l.id === 'warn' && counts.warn > 0 ? ` ${counts.warn}` : ''}
-                </button>
-              ))}
-            </div>
-            <span className="ml-auto flex gap-1">
-              <Button size="sm" variant={paused ? 'primary' : 'soft'} onClick={() => setPaused((p) => !p)}>{paused ? <><Play size={12} /> Resume</> : <><Pause size={12} /> Pause</>}</Button>
-              <Button size="sm" variant="ghost" onClick={exportLog} disabled={!shownAll.length} title="Save the lines you see (after filters) to a file"><Download size={12} /></Button>
-              <Button size="sm" variant="ghost" onClick={clear} title="Clear the screen"><Trash2 size={12} /></Button>
-            </span>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-bg-secondary px-2 py-1">
+          <Input size="sm" placeholder="Search" aria-label="Search the logs" value={search} onChange={(e) => setSearch(e.target.value)} className="w-52" />
+          <button type="button" onClick={() => setRegex((r) => !r)} aria-pressed={regex} aria-label="Regular expression" title="Treat the search as a regular expression" className="wb-icon-btn font-mono">.*</button>
+          <Input size="sm" placeholder="Hide lines matching" aria-label="Hide lines matching a regular expression" title="A regular expression" value={exclude} onChange={(e) => setExclude(e.target.value)} className="w-44" />
+          {badRegex && <span className="text-xs text-error">Not a valid expression</span>}
+          <div role="group" aria-label="Levels" className="wb-segmented ml-1">
+            {LEVELS.map((l) => {
+              const n = l.id === 'error' ? counts.error : l.id === 'warn' ? counts.warn : 0;
+              return <button key={l.id} type="button" aria-pressed={levels[l.id]} onClick={() => setLevels((v) => ({ ...v, [l.id]: !v[l.id] }))}><Status tone={!levels[l.id] ? 'muted' : l.id === 'error' ? 'error' : l.id === 'warn' ? 'warning' : l.id === 'info' ? 'accent' : 'muted'}>{l.label}{n > 0 && ` ${n}`}</Status></button>;
+            })}
           </div>
-          <div className="flex items-center gap-2 flex-wrap min-h-[22px]">
+          <span className="ml-auto flex items-center gap-0.5">
+            <button type="button" className="wb-icon-btn" aria-pressed={paused} onClick={() => setPaused((p) => !p)} title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume' : 'Pause'}>{paused ? <Play size={13} /> : <Pause size={13} />}</button>
+            <button type="button" className="wb-icon-btn" onClick={exportLog} disabled={!shownAll.length} title="Save the lines you see to a file" aria-label="Save to a file"><Download size={13} /></button>
+            <button type="button" className="wb-icon-btn" onClick={clear} title="Clear the screen" aria-label="Clear the screen"><Trash2 size={13} /></button>
+          </span>
+        </div>
+        {(trace || srcNames.length > 0) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1">
             {trace && (
               <span className="inline-flex items-center gap-1.5 text-[12px] bg-accent/15 text-accent rounded-lg px-2 py-1">
                 <Crosshair size={11} /> Tracing <span className="font-mono">{trace.length > 28 ? `${trace.slice(0, 28)}…` : trace}</span> across all sources
@@ -296,7 +292,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
             ))}
             {!trace && entries.length > 0 && <span className="text-[12px] text-text-muted ml-auto">Tip: click a highlighted ID or IP to follow it across every source.</span>}
           </div>
-        </div>
+        )}
 
         <div
           ref={listRef}
@@ -304,7 +300,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           className="flex-1 overflow-auto font-mono text-[12px] leading-[1.45] py-1"
         >
           {entries.length === 0 && (
-            <EmptyState icon={ScrollText} title="Pick something to watch" message="Tick a container, service or log file on the left. Lines stream in here, colour-coded, and you can search and filter them live." />
+            <EmptyState className="font-sans" icon={ScrollText} title="Pick something to watch" message="Tick a container, service or log file on the left. New lines appear here as they are written." />
           )}
           {entries.length > 0 && shown.length === 0 && <p className="p-4 text-xs text-text-muted font-sans">Nothing matches the filters.</p>}
           {shownAll.length > SHOW && <p className="px-3 py-1 text-[12px] text-text-muted font-sans">Showing the latest {SHOW} of {shownAll.length} matching lines. Narrow the filters or export to see all.</p>}
@@ -328,7 +324,7 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           })}
         </div>
         {!follow && entries.length > 0 && (
-          <button type="button" onClick={() => { setFollow(true); if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }} className="absolute bottom-4 right-6 text-[12px] bg-accent text-white rounded-full px-3 py-1 shadow">
+          <button type="button" onClick={() => { setFollow(true); if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }} className="absolute bottom-4 right-6 rounded-md bg-primary px-2.5 py-1 text-xs text-white shadow-md">
             Jump to latest
           </button>
         )}

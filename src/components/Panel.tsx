@@ -1,21 +1,19 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Terminal as TerminalIcon, FileText, Loader2, RefreshCw, Plus, Trash2, X, Search, Copy, Check, Eraser, FolderOpen, Columns2, ChevronUp, ChevronDown, CaseSensitive } from 'lucide-react';
+import { Terminal as TerminalIcon, FileText, Loader2, RefreshCw, Plus, Trash2, X, Search, Copy, Check, Eraser, FolderOpen, Columns2, ChevronUp, ChevronDown, CaseSensitive, Settings2 } from 'lucide-react';
+import { runCommand } from '../workbench/commands';
 import { EmptyState } from './ui/EmptyState';
 import { Button } from './ui/Button';
 import '@xterm/xterm/css/xterm.css';
-import { createTerminal, xtermThemeFromApp, type TerminalHandle } from '../utils/terminalSetup';
-import { useThemeKey } from '../hooks/useAppTheme';
+import { createTerminal, type TerminalHandle } from '../utils/terminalSetup';
+import { terminalPrefs, useTerminalTheme } from '../terminal/terminalPrefs';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Input } from './ui/Input';
 
 interface PanelProps {
   currentServer: ServerConnection | null;
   proxy: ProxySettings;
+  /** Which panel this instance is. Each keeps its own tabs. */
   panelTab: 'logs' | 'terminal';
-  /** Closed shows only the tab bar. */
-  open: boolean;
-  onToggleOpen: () => void;
-  onTabChange: (tab: 'logs' | 'terminal') => void;
   composePaths?: string[];
   onAddComposePath?: (path: string) => void;
   onRemoveComposePath?: (path: string) => void;
@@ -35,10 +33,8 @@ interface TerminalTab {
   pendingCommand?: string;
 }
 
-export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTabChange, composePaths = [], onAddComposePath, onRemoveComposePath, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
-  const appTheme = useThemeKey();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const xtermTheme = useMemo(() => xtermThemeFromApp(), [appTheme]);
+export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAddComposePath, onRemoveComposePath, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
+  const xtermTheme = useTerminalTheme();
   const [newComposePath, setNewComposePath] = useState('');
   const [servicesByPath, setServicesByPath] = useState<Record<string, string[]>>({});
   const [loadingServicesForPath, setLoadingServicesForPath] = useState<string | null>(null);
@@ -164,7 +160,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
     setTerminalTabs((prev) => [...prev, tab]);
     setActiveTerminalTabId(id);
     window.serverOperator
-      .openShell({ connection: currentServer, proxy })
+      .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
       .then((res) => {
         if (res.ok && res.shellId) {
           setTerminalTabs((prev) =>
@@ -279,7 +275,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
         prev.map((t) => (t.id === tabId ? { ...t, connecting: true, status: 'connecting', error: null } : t))
       );
       window.serverOperator
-        .openShell({ connection: currentServer, proxy })
+        .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
         .then((res) => {
           if (res.ok && res.shellId) {
             shellIdByTabRef.current.set(tabId, res.shellId);
@@ -304,11 +300,9 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
     [terminalTabs, currentServer, proxy]
   );
 
-  const activeTerminalTab = terminalTabs.find((t) => t.id === activeTerminalTabId);
-  const activeTerminalStatus: 'connecting' | 'connected' | 'closed' | null = activeTerminalTab?.status ?? null;
-
   // Listen for paste snippet requests
   useEffect(() => {
+    if (panelTab !== 'terminal') return;
     const handlePaste = (e: Event) => {
       const customEvent = e as CustomEvent<{ command: string }>;
       const cmdText = customEvent.detail.command;
@@ -335,7 +329,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
         setTerminalTabs((prev) => [...prev, tab]);
         setActiveTerminalTabId(id);
         window.serverOperator
-          .openShell({ connection: currentServer, proxy })
+          .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
           .then((res) => {
             if (res.ok && res.shellId) {
               setTerminalTabs((prev) =>
@@ -364,7 +358,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
     return () => {
       window.removeEventListener('paste-to-active-terminal', handlePaste as EventListener);
     };
-  }, [terminalTabs, activeTerminalTabId, currentServer, proxy]);
+  }, [panelTab, terminalTabs, activeTerminalTabId, currentServer, proxy]);
 
   const closeTerminalTab = useCallback((tabId: string) => {
     const tab = terminalTabs.find((t) => t.id === tabId);
@@ -412,7 +406,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
     else setActiveTerminalTabId(id);
     setFocusedTabId(id);
     window.serverOperator
-      .openShell({ connection: currentServer, proxy })
+      .openShell({ connection: currentServer, proxy, prompt: terminalPrefs.get().prompt })
       .then((res) => {
         if (res.ok && res.shellId) {
           setTerminalTabs((prev) =>
@@ -580,43 +574,27 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
     }
   }, [currentServer?.id, composePaths]);
 
+  // New, split and find, sent by the Terminal menu and shortcuts.
+  const terminalActionRef = useRef<(action: string) => void>(() => {});
+  terminalActionRef.current = (action) => {
+    if (action === 'new') addTerminalTab();
+    else if (action === 'split') addTerminalTab(true);
+    else if (action === 'find' && activeTerminalTabId) openSearch(focusedTabId === splitTabId && splitTabId ? splitTabId : activeTerminalTabId);
+  };
+  useEffect(() => {
+    if (panelTab !== 'terminal') return;
+    const onAction = (e: Event) => terminalActionRef.current((e as CustomEvent<string>).detail);
+    window.addEventListener('serop-terminal-action', onAction);
+    return () => window.removeEventListener('serop-terminal-action', onAction);
+  }, [panelTab]);
+
+  const showLogOptions = panelTab === 'logs' && !!currentServer && composePaths.length > 0;
+
   return (
-    <div className="flex-1 flex flex-col min-h-0 border-t border-border/20 bg-bg-secondary/35 select-none">
-      <div className="flex items-center justify-between border-b border-border/20 bg-bg-secondary/45 px-3 h-10 gap-1 shrink-0">
-        <div role="tablist" className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onTabChange('logs')}
-            role="tab"
-            aria-selected={open && panelTab === 'logs'}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              open && panelTab === 'logs'
-                ? 'bg-bg-primary text-text-primary shadow-sm'
-                : 'text-text-secondary hover:bg-bg-tertiary/40 hover:text-text-primary'
-            }`}
-          >
-            <FileText size={13} />
-            Logs
-          </button>
-          {!currentServer?.projectLock && (
-          <button
-            type="button"
-            onClick={() => onTabChange('terminal')}
-            role="tab"
-            aria-selected={open && panelTab === 'terminal'}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              open && panelTab === 'terminal'
-                ? 'bg-bg-primary text-text-primary shadow-sm'
-                : 'text-text-secondary hover:bg-bg-tertiary/40 hover:text-text-primary'
-            }`}
-          >
-            <TerminalIcon size={13} />
-            Terminal
-          </button>
-          )}
-        </div>
-        <div className="flex items-center gap-3 ml-auto">
-        {open && panelTab === 'logs' && currentServer && composePaths && composePaths.length > 0 && (
+    <div className="flex-1 flex flex-col min-h-0 bg-bg-primary select-none">
+      {showLogOptions && <div className="wb-panel-bar">
+        <div className="flex items-center gap-3">
+        {(
           <div className="flex items-center gap-2">
             <label htmlFor="log-tail" className="text-xs text-text-secondary">Start with last</label>
             <Input
@@ -642,35 +620,9 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
             <span className="text-xs text-text-secondary">lines</span>
           </div>
         )}
-        {panelTab === 'terminal' && currentServer && (
-          <div className="flex items-center gap-1.5 text-xs text-text-secondary font-mono">
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                activeTerminalStatus === 'connected'
-                  ? 'bg-success'
-                  : activeTerminalStatus === 'connecting'
-                    ? 'bg-warning animate-pulse'
-                    : activeTerminalStatus === 'closed'
-                      ? 'bg-error'
-                      : 'bg-text-muted'
-              }`}
-              title={activeTerminalStatus ? `Session ${activeTerminalStatus}` : 'No active session'}
-            />
-            {currentServer.connectionType === 'local' ? 'Local shell' : currentServer.projectLock ? currentServer.projectLock.projectName : `${currentServer.username}@${currentServer.host}`}
-          </div>
-        )}
-          <button
-            type="button"
-            onClick={onToggleOpen}
-            aria-label={open ? 'Close bottom panel' : 'Open bottom panel'}
-            aria-expanded={open}
-            className="p-1.5 rounded-lg text-text-secondary hover:bg-bg-tertiary/60 hover:text-text-primary transition-colors"
-          >
-            {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-          </button>
         </div>
-      </div>
-      <div className={`flex-1 overflow-auto min-h-0 flex flex-col ${open ? '' : 'invisible'}`}>
+      </div>}
+      <div className="flex-1 overflow-auto min-h-0 flex flex-col">
         {panelTab === 'logs' && (
           <>
             {currentServer && (
@@ -885,7 +837,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
               <>
                 <div className={`flex-1 flex min-h-0 ${resizingTerminalStrip ? 'select-none cursor-col-resize' : ''}`}>
                   {/* Terminal content area - one container per tab, only active visible */}
-                  <div className={`flex-1 min-h-0 flex overflow-hidden bg-[#1e1e1e] ${terminalTabs.length ? 'flex-row' : 'flex-col'}`}>
+                  <div className={`flex-1 min-h-0 flex overflow-hidden bg-bg-primary ${terminalTabs.length ? 'flex-row' : 'flex-col'}`}>
                     {terminalTabs.length === 0 && (
                       <EmptyState
                         className="bg-bg-primary"
@@ -913,7 +865,8 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                               split && focusedTabId === t.id ? 'ring-1 ring-inset ring-accent/30' : ''
                             }`}
                             style={{
-                              minHeight: 120,
+                              minHeight: 60,
+                              background: xtermTheme.background,
                               display: isLeft || isRight ? 'flex' : 'none',
                               order: isRight ? 1 : 0,
                             }}
@@ -921,7 +874,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                           >
                             {search?.tabId === t.id && (
                               <div
-                                className="absolute top-3 right-4 z-10 flex items-center gap-1 pl-2 pr-1 py-1 rounded-lg border border-border/40 popover-surface shadow-xl"
+                                className="field-frame absolute top-2 right-4 z-10 flex items-center gap-1 pl-2 pr-1 h-8 rounded-lg border border-border popover-surface shadow-lg"
                                 role="search"
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
@@ -974,7 +927,7 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                             ) : t.connecting ? (
                               <div className="flex items-center gap-2 p-4 text-xs font-mono">
                                 <Loader2 size={13} className="animate-spin text-accent" />
-                                <span className="text-text-secondary">Establishing secure SSH stream…</span>
+                                <span className="text-text-secondary">Opening shell…</span>
                               </div>
                             ) : null}
                             {t.status === 'closed' && !t.connecting && !t.error && (
@@ -1008,19 +961,18 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                     <div
                       role="separator"
                       aria-orientation="vertical"
-                      className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-accent/40 active:bg-accent transition-colors"
+                      className="wb-split"
                       onMouseDown={(e) => {
                         e.preventDefault();
                         terminalStripResizeStart.current = { x: e.clientX, w: terminalStripWidth };
                         setResizingTerminalStrip(true);
                       }}
-                      title="Drag to resize terminal tabs"
                     />
                   )}
                   {/* Terminal tabs on the right - VS Code style box tabs */}
                   {terminalTabs.length > 0 && (
                     <div
-                      className="shrink-0 flex flex-col gap-1.5 py-3 pr-3 pl-1.5 border-l border-border/20 bg-bg-secondary/45 min-w-0"
+                      className="shrink-0 flex flex-col overflow-y-auto bg-bg-secondary min-w-0"
                       style={{ width: terminalStripWidth }}
                     >
                       {terminalTabs.map((t) => (
@@ -1044,11 +996,8 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                               setRenamingTabId(t.id);
                             }
                           }}
-                          className={`flex items-center gap-1.5 w-full min-w-0 px-2.5 py-2 rounded-xl border text-left group transition-all duration-200 cursor-pointer overflow-hidden ${
-                            activeTerminalTabId === t.id || splitTabId === t.id
-                              ? 'border-accent/35 bg-accent/8 text-accent font-semibold shadow-sm'
-                              : 'border-transparent hover:bg-bg-tertiary/40 text-text-secondary hover:text-text-primary'
-                          }`}
+                          aria-selected={activeTerminalTabId === t.id || splitTabId === t.id}
+                          className="wb-list-row group cursor-pointer !px-2.5"
                           title={t.label}
                         >
                           <TerminalIcon size={13} className="shrink-0" />
@@ -1104,42 +1053,11 @@ export function Panel({ currentServer, proxy, panelTab, open, onToggleOpen, onTa
                           </button>
                         </div>
                       ))}
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => addTerminalTab()}
-                          className="flex-1 flex items-center justify-center py-2.5 rounded-xl border border-dashed border-border/30 text-text-muted hover:border-accent/40 hover:text-accent transition-colors cursor-pointer"
-                          title="New terminal"
-                          aria-label="New terminal"
-                        >
-                          <Plus size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => (splitTabId && splitTabId !== activeTerminalTabId ? setSplitTabId(null) : addTerminalTab(true))}
-                          aria-pressed={!!splitTabId && splitTabId !== activeTerminalTabId}
-                          className={`flex items-center justify-center px-2.5 py-2.5 rounded-xl border border-dashed transition-colors cursor-pointer ${
-                            splitTabId && splitTabId !== activeTerminalTabId
-                              ? 'border-accent/40 text-accent bg-accent/8'
-                              : 'border-border/30 text-text-muted hover:border-accent/40 hover:text-accent'
-                          }`}
-                          title={splitTabId && splitTabId !== activeTerminalTabId ? 'Close split view' : 'Split: open a terminal beside this one'}
-                          aria-label={splitTabId && splitTabId !== activeTerminalTabId ? 'Close split view' : 'Split terminal'}
-                        >
-                          <Columns2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const id = focusedTabId && (focusedTabId === activeTerminalTabId || focusedTabId === splitTabId) ? focusedTabId : activeTerminalTabId;
-                            if (id) openSearch(id);
-                          }}
-                          className="flex items-center justify-center px-2.5 py-2.5 rounded-xl border border-dashed border-border/30 text-text-muted hover:border-accent/40 hover:text-accent transition-colors cursor-pointer"
-                          title={`Find in terminal (${window.serverOperator?.platform === 'darwin' ? '⌘' : 'Ctrl+'}F)`}
-                          aria-label="Find in terminal"
-                        >
-                          <Search size={14} />
-                        </button>
+                      <div className="order-first flex h-7 shrink-0 items-center border-b border-border px-1">
+                        <button type="button" onClick={() => addTerminalTab()} className="wb-icon-btn" title="New terminal" aria-label="New terminal"><Plus size={14} /></button>
+                        <button type="button" onClick={() => (splitTabId && splitTabId !== activeTerminalTabId ? setSplitTabId(null) : addTerminalTab(true))} aria-pressed={!!splitTabId && splitTabId !== activeTerminalTabId} className="wb-icon-btn" title={splitTabId && splitTabId !== activeTerminalTabId ? 'Close split view' : 'Open a terminal beside this one'} aria-label={splitTabId && splitTabId !== activeTerminalTabId ? 'Close split view' : 'Split terminal'}><Columns2 size={13} /></button>
+                        <button type="button" onClick={() => { const id = focusedTabId && (focusedTabId === activeTerminalTabId || focusedTabId === splitTabId) ? focusedTabId : activeTerminalTabId; if (id) openSearch(id); }} className="wb-icon-btn" title={`Find (${window.serverOperator?.platform === 'darwin' ? '⌘' : 'Ctrl+'}F)`} aria-label="Find in terminal"><Search size={13} /></button>
+                        <button type="button" onClick={() => void runCommand('prefs.terminal')} className="wb-icon-btn ml-auto" title="Terminal settings" aria-label="Terminal settings"><Settings2 size={13} /></button>
                       </div>
                     </div>
                   )}

@@ -10,7 +10,6 @@ interface TooltipProps {
 export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
   const [active, setActive] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const [arrowStyle, setArrowStyle] = useState<React.CSSProperties>({});
   const [bubbleEl, setBubbleEl] = useState<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
 
@@ -34,8 +33,6 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
 
       let top = 0;
       let left = 0;
-      let arrowLeft: number | undefined;
-      let arrowTop: number | undefined;
 
       const gap = 6; // gap between trigger and bubble
 
@@ -48,9 +45,6 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
         const adjustedLeft = Math.max(minLeft, Math.min(left, maxLeft));
         left = adjustedLeft;
 
-        const triggerCenter = rect.left + rect.width / 2;
-        arrowLeft = triggerCenter - adjustedLeft - 3; // 3px is half of w-1.5 (6px)
-        arrowLeft = Math.max(8, Math.min(arrowLeft, bubbleRect.width - 14));
       } else if (position === 'bottom') {
         top = rect.bottom + gap;
         left = rect.left + rect.width / 2 - bubbleRect.width / 2;
@@ -60,9 +54,6 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
         const adjustedLeft = Math.max(minLeft, Math.min(left, maxLeft));
         left = adjustedLeft;
 
-        const triggerCenter = rect.left + rect.width / 2;
-        arrowLeft = triggerCenter - adjustedLeft - 3;
-        arrowLeft = Math.max(8, Math.min(arrowLeft, bubbleRect.width - 14));
       } else if (position === 'left') {
         top = rect.top + rect.height / 2 - bubbleRect.height / 2;
         left = rect.left - bubbleRect.width - gap;
@@ -72,9 +63,6 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
         const adjustedTop = Math.max(minTop, Math.min(top, maxTop));
         top = adjustedTop;
 
-        const triggerCenterY = rect.top + rect.height / 2;
-        arrowTop = triggerCenterY - adjustedTop - 3;
-        arrowTop = Math.max(8, Math.min(arrowTop, bubbleRect.height - 14));
       } else if (position === 'right') {
         top = rect.top + rect.height / 2 - bubbleRect.height / 2;
         left = rect.right + gap;
@@ -84,16 +72,9 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
         const adjustedTop = Math.max(minTop, Math.min(top, maxTop));
         top = adjustedTop;
 
-        const triggerCenterY = rect.top + rect.height / 2;
-        arrowTop = triggerCenterY - adjustedTop - 3;
-        arrowTop = Math.max(8, Math.min(arrowTop, bubbleRect.height - 14));
       }
 
       setCoords({ top, left });
-      setArrowStyle({
-        left: arrowLeft !== undefined ? `${arrowLeft}px` : undefined,
-        top: arrowTop !== undefined ? `${arrowTop}px` : undefined,
-      });
     };
 
     updatePosition();
@@ -106,14 +87,6 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
       window.removeEventListener('resize', hide);
     };
   }, [active, bubbleEl, position]);
-
-  // Rotated square arrows matching position
-  const arrow: Record<string, string> = {
-    top:    'bottom-[-4px] border-r border-b',
-    bottom: 'top-[-4px] border-l border-t',
-    left:   'right-[-4px] border-r border-t',
-    right:  'left-[-4px] border-l border-b',
-  };
 
   return (
     <div
@@ -136,16 +109,8 @@ export function Tooltip({ content, children, position = 'top' }: TooltipProps) {
             animation: coords ? 'tooltip-fade-in 0.08s ease-out both' : 'none',
           }}
         >
-          {/* Bubble */}
-          <div className="relative w-max max-w-[280px] px-2.5 py-1.5 rounded-lg bg-bg-tertiary/95 border border-border/40 text-[12px] leading-tight text-text-primary shadow-2xl font-sans whitespace-normal break-words">
-            {content}
-            {/* Arrow */}
-            {coords && (
-              <div
-                style={arrowStyle}
-                className={`absolute w-1.5 h-1.5 rotate-45 bg-bg-tertiary/95 border-border/40 ${arrow[position]}`}
-              />
-            )}
+  <div className="wb-tip !static w-max">
+{content}
           </div>
         </div>,
         document.body

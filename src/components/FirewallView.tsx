@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
-import { ShieldCheck, ShieldOff, RefreshCw, Plus, Trash2, AlertTriangle, Lock, Unlock, Globe, Layers, ScanSearch } from 'lucide-react';
+import { ShieldCheck, ShieldOff, RefreshCw, Plus, Trash2, Lock, Unlock, Globe, Layers, ScanSearch } from 'lucide-react';
+import { Message, Status, ViewBar } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Select } from './Select';
 import { confirmDialog } from '../utils/confirm';
@@ -278,36 +279,14 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
 
   return (
     <div className="flex-grow flex flex-col bg-bg-primary text-text-primary min-h-0 font-sans">
-      {/* Header */}
-      <div className="flex items-center gap-3 border-b border-border/20 bg-bg-secondary/35 px-6 py-4 shrink-0 select-none">
-        <div className="p-2.5 rounded-xl bg-bg-tertiary text-accent border border-border/15">
-          <ShieldCheck size={18} />
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold text-text-primary">Security, firewall and ports</h2>
-          <p className="text-[12px] text-text-secondary mt-0.5">{currentServer.name} · {currentServer.username}@{currentServer.host}</p>
-        </div>
-      </div>
+      <ViewBar
+        label="Security"
+        tabs={[{ id: 'security', label: 'Security check' }, { id: 'ports', label: 'Open ports' }, { id: 'firewall', label: 'Firewall rules' }, { id: 'groups', label: 'Presets' }, { id: 'scanner', label: 'Port scanner' }]}
+        active={tab}
+        onChange={(id) => { setTab(id); if (id === 'ports' && openPorts.length === 0) loadOpenPorts(); if (id === 'firewall' && ufwStatus === null) loadUfw(); }}
+      />
 
-      {/* Tabs */}
-      <div role="tablist" className="flex border-b border-border/20 shrink-0 select-none bg-bg-secondary/20">
-        {([['security', 'Security check'], ['ports', 'Open ports'], ['firewall', 'Firewall rules'], ['groups', 'Presets'], ['scanner', 'Port scanner']] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => { setTab(id); if (id === 'ports' && openPorts.length === 0) loadOpenPorts(); if (id === 'firewall' && ufwStatus === null) loadUfw(); }}
-            className={`px-5 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-              tab === id ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex-1 overflow-auto p-6 min-h-0">
+      <div className="flex-1 overflow-auto p-3 min-h-0">
 
         {/* ── Security check ── */}
         {tab === 'security' && <SecurityScan currentServer={currentServer} proxy={proxy} />}
@@ -317,9 +296,9 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between select-none">
               <h3 className="text-sm font-semibold text-text-primary">Ports this server is listening on</h3>
-              <button type="button" onClick={loadOpenPorts} disabled={portsLoading} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-border/30 rounded-xl hover:bg-bg-tertiary disabled:opacity-50 cursor-pointer">
+              <Button variant="outline" size="sm" onClick={loadOpenPorts} disabled={portsLoading}>
                 <RefreshCw size={12} className={portsLoading ? 'animate-spin text-accent' : ''} /> Refresh
-              </button>
+              </Button>
             </div>
 
             {portsError && <ErrorBox text={portsError} />}
@@ -331,11 +310,11 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
             {portsLoading && <LoadingRow />}
 
             {openPorts.length > 0 && (
-              <table className="w-full text-left text-xs font-mono border-collapse">
+              <table className="wb-grid">
                 <thead>
-                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
+                  <tr>
                     {['Port', 'Protocol', 'Address', 'State', 'Process'].map(h => (
-                      <th key={h} className="px-3 py-2 font-medium">{h}</th>
+                      <th key={h}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -346,9 +325,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                       <td className="px-3 py-1.5 text-text-secondary">{p.proto}</td>
                       <td className="px-3 py-1.5 text-text-muted">{p.localAddress}</td>
                       <td className="px-3 py-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${p.state === 'LISTEN' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
-                          {p.state}
-                        </span>
+                        <Status tone={p.state === 'LISTEN' ? 'success' : 'muted'}>{p.state === 'LISTEN' ? 'Listening' : p.state === 'UNCONN' ? 'Open' : p.state}</Status>
                       </td>
                       <td className="px-3 py-1.5 text-text-muted truncate max-w-[180px]">{p.process || '—'}</td>
                     </tr>
@@ -366,21 +343,19 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
               <div className="flex items-center gap-3">
                 <h3 className="text-sm font-semibold text-text-primary">Firewall (UFW)</h3>
                 {ufwEnabled !== null && (
-                  <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${ufwEnabled ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
-                    {ufwEnabled ? 'On' : 'Off'}
-                  </span>
+                  <Status tone={ufwEnabled ? 'success' : 'error'}>{ufwEnabled ? 'On' : 'Off'}</Status>
                 )}
               </div>
               <div className="flex gap-2">
                 {ufwEnabled !== null && (
-                  <button type="button" onClick={handleToggleUfw} disabled={actionLoading === 'toggle'} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border cursor-pointer disabled:opacity-50 transition-colors ${ufwEnabled ? 'border-error/30 text-error hover:bg-error/10' : 'border-success/30 text-success hover:bg-success/10'}`}>
+                  <Button variant={ufwEnabled ? 'softDestructive' : 'outline'} size="sm" onClick={handleToggleUfw} disabled={actionLoading === 'toggle'}>
                     {actionLoading === 'toggle' ? <RefreshCw size={11} className="animate-spin" /> : ufwEnabled ? <ShieldOff size={11} /> : <ShieldCheck size={11} />}
                     {ufwEnabled ? 'Turn off' : 'Turn on'}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" onClick={loadUfw} disabled={ufwLoading} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-border/30 rounded-xl hover:bg-bg-tertiary disabled:opacity-50 cursor-pointer">
+                <Button variant="outline" size="sm" onClick={loadUfw} disabled={ufwLoading}>
                   <RefreshCw size={12} className={ufwLoading ? 'animate-spin text-accent' : ''} /> Refresh
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -390,7 +365,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
 
             {/* Add rule form */}
             {ufwStatus !== null && (
-              <div className="border border-border/20 rounded-xl p-4 bg-bg-secondary/20 flex flex-col gap-3">
+              <div className="flex flex-col gap-2 border-b border-border pb-3">
                 <h4 className="text-xs font-semibold text-text-secondary select-none">Add a rule</h4>
                 <div className="flex flex-wrap gap-2 items-end">
                   <div className="flex flex-col gap-1">
@@ -438,9 +413,9 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
 
             {/* Rules table */}
             {ufwRules.length > 0 && (
-              <table className="w-full text-left text-xs font-mono border-collapse">
+              <table className="wb-grid">
                 <thead>
-                  <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
+                  <tr>
                     <th className="px-3 py-2 font-medium">#</th>
                     <th className="px-3 py-2 font-medium">To</th>
                     <th className="px-3 py-2 font-medium">Action</th>
@@ -454,9 +429,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                       <td className="px-3 py-1.5 text-text-muted">{i + 1}</td>
                       <td className="px-3 py-1.5 font-bold text-text-primary">{r.to}</td>
                       <td className="px-3 py-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[12px] font-medium  ${r.action.includes('ALLOW') ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
-                          {r.action}
-                        </span>
+                        <Status tone={r.action.includes('ALLOW') ? 'success' : 'error'}>{r.action}</Status>
                       </td>
                       <td className="px-3 py-1.5 text-text-muted">{r.from}</td>
                       <td className="px-3 py-1.5">
@@ -480,7 +453,6 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
         {tab === 'groups' && (
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between select-none">
-              <h3 className="text-sm font-semibold text-text-primary">Presets</h3>
             </div>
             <p className="text-xs text-text-muted leading-relaxed">A preset adds the usual Allow rules for a role in one go. You can review or delete each rule afterwards in Firewall rules.</p>
 
@@ -488,7 +460,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {PRESET_GROUPS.map(group => (
-                <div key={group.name} className="border border-border/20 rounded-xl p-4 bg-bg-secondary/20 flex flex-col gap-3">
+                <div key={group.name} className="flex flex-col gap-2 border-b border-border pb-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Layers size={14} className="text-accent" />
@@ -519,14 +491,13 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
         {tab === 'scanner' && (
           <div className="flex flex-col gap-5">
             <div className="flex items-center justify-between select-none">
-              <h3 className="text-sm font-semibold text-text-primary">Port scanner</h3>
             </div>
             <p className="text-xs text-text-muted leading-relaxed">
               Find machines on the server's network that have a port open. The scan runs on the server, using <strong className="text-text-secondary">nmap</strong> if it's installed, or plain bash if not.
             </p>
 
             {/* Scan form */}
-            <div className="border border-border/20 rounded-xl p-4 bg-bg-secondary/20 flex flex-col gap-3">
+            <div className="flex flex-col gap-2 border-b border-border pb-3">
               <div className="flex flex-wrap gap-2 items-end">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-text-secondary">Subnet</label>
@@ -595,9 +566,9 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                   <span className="text-xs font-semibold text-text-secondary">Results</span>
                   <span className="text-[12px] font-medium px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">{scanResults.length} host{scanResults.length !== 1 ? 's' : ''} with port {scanPort} open</span>
                 </div>
-                <table className="w-full text-left text-xs font-mono border-collapse">
+                <table className="wb-grid">
                   <thead>
-                    <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary text-[12px] select-none">
+                    <tr>
                       <th className="px-3 py-2 font-medium">IP address</th>
                       <th className="px-3 py-2 font-medium">Port {scanPort}</th>
                       <th className="px-3 py-2 font-medium">Connect</th>
@@ -612,7 +583,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                         <tr key={i} className="hover:bg-bg-tertiary/20">
                           <td className="px-3 py-1.5 font-bold text-text-primary">{r.ip}</td>
                           <td className="px-3 py-1.5">
-                            <span className="px-2 py-0.5 rounded-full text-[12px] font-medium  bg-success/10 text-success">open</span>
+                            <Status tone="success">Open</Status>
                           </td>
                           <td className="px-3 py-1.5">
                             {tunnel ? (
@@ -686,22 +657,8 @@ function parseUfwRules(raw: string): UfwRule[] {
   return rules;
 }
 
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <div role="alert" className="p-3 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex gap-1.5 items-start font-mono select-text">
-      <AlertTriangle size={13} className="shrink-0 mt-0.5" />
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function ActionMsg({ msg }: { msg: { type: 'ok' | 'err'; text: string } }) {
-  return (
-    <div role="status" className={`p-2.5 rounded-xl text-xs font-mono select-text ${msg.type === 'ok' ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
-      {msg.text}
-    </div>
-  );
-}
+const ErrorBox = ({ text }: { text: string }) => <Message>{text}</Message>;
+const ActionMsg = ({ msg }: { msg: { type: 'ok' | 'err'; text: string } }) => <Message tone={msg.type === 'ok' ? 'success' : 'error'}>{msg.text}</Message>;
 
 function EmptyState({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (

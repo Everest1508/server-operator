@@ -132,3 +132,40 @@ export function confirmDialog(message: string, opts: ConfirmOptions = {}): Promi
 export function alertDialog(message: string, title = 'Heads up'): Promise<void> {
   return confirmDialog(message, { title, confirmLabel: 'OK', danger: false, hideCancel: true, server: null }).then(() => undefined);
 }
+
+function PromptDialog({ title, label, initial, confirmLabel, onClose }: { title: string; label: string; initial: string; confirmLabel: string; onClose: (value: string | null) => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(null); }}>
+      <DialogContent overlayClassName="z-[1000000]" className="z-[1000000] max-w-sm" aria-describedby={undefined}>
+        <DialogTitle>{title}</DialogTitle>
+        <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) onClose(value.trim()); }}>
+          <Input value={value} onChange={(e) => setValue(e.target.value)} aria-label={label} autoFocus spellCheck={false} onFocus={(e) => {
+            // Select the name without its extension, as file managers do.
+            const dot = initial.lastIndexOf('.');
+            e.target.setSelectionRange(0, dot > 0 ? dot : initial.length);
+          }} />
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => onClose(null)}>Cancel</Button>
+            <Button type="submit" disabled={!value.trim()}>{confirmLabel}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Asks for one line of text. Electron has no window.prompt. Resolves to null when cancelled. */
+export function promptDialog(opts: { title: string; label: string; initial?: string; confirmLabel?: string }): Promise<string | null> {
+  return new Promise((resolve) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    root.render(
+      <PromptDialog title={opts.title} label={opts.label} initial={opts.initial ?? ''} confirmLabel={opts.confirmLabel ?? 'OK'} onClose={(value) => {
+        root.unmount();
+        host.remove();
+        resolve(value);
+      }} />,
+    );
+  });
+}

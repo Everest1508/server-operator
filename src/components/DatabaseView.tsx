@@ -1,66 +1,48 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  Database, 
-  Play, 
-  Search, 
-  Download, 
-  RefreshCw, 
-  AlertTriangle, 
-  Wifi, 
-  WifiOff, 
-  HelpCircle,
-  ChevronRight,
-  Server as ServerIcon,
-  Cloud,
-  Upload,
-  ChevronDown,
-  Pencil,
-  Trash2,
-  Plus,
-  Check,
-  X,
-} from 'lucide-react';
+import { Cloud, Database, Eye, KeyRound, MoreHorizontal, Plus, RefreshCw, SquareTerminal, Table2, Unplug, X } from 'lucide-react';
+import { useMonaco } from '@monaco-editor/react';
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
 import type { ServerConnection, ProxySettings } from '../types';
-import { useAppTheme, isLightTheme } from '../hooks/useAppTheme';
-import Editor, { useMonaco } from '@monaco-editor/react';
 import { Select } from './Select';
+import { Field, Message, Section } from './ui/view';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { confirmDialog } from '../utils/confirm';
-import { QueryLibrary, recordQueryHistory } from './QueryLibrary';
-import type * as Monaco from 'monaco-editor';
-import { Textarea } from './ui/Textarea';
+import { showMenu, type MenuEntry } from '../workbench/Menu';
+import { dbApi, quoteTable, saveText, tableKey, type DbType, type Filter, type Overview, type TableRef } from '../database/dbApi';
+import { TableTab } from '../database/TableTab';
+import { SqlTab } from '../database/SqlTab';
+import { KeyTab } from '../database/KeyTab';
 
-type DbType = 'mysql' | 'postgres' | 'redis' | 'sqlite';
 type ExportMode = 'schema' | 'data' | 'full';
+interface Target { dbType: DbType; host: string; port: string; username: string; password: string; database: string; filePath: string }
+interface DockerDatabaseTarget extends Omit<Target, 'filePath'> { id: string; name: string; image: string; state?: string; status?: string; source: 'published-port' | 'container-ip' | 'default-port' }
+type Tab = { id: string; kind: 'table' | 'key'; table: TableRef; filters?: Filter[] } | { id: string; kind: 'sql'; title: string; initial?: string };
 
-interface TableColumnMeta {
-  name: string;
-  type: string;
-  nullable: boolean;
-  isPrimary: boolean;
-}
+const ENGINES: Record<DbType, { label: string; port: string; user: string; database: string }> = {
+  mysql: { label: 'MySQL or MariaDB', port: '3306', user: 'root', database: '' },
+  postgres: { label: 'PostgreSQL', port: '5432', user: 'postgres', database: '' },
+  redis: { label: 'Redis', port: '6379', user: '', database: '0' },
+  sqlite: { label: 'SQLite file', port: '', user: '', database: '' },
+};
+const blank = (dbType: DbType): Target => ({ dbType, host: '127.0.0.1', port: ENGINES[dbType].port, username: ENGINES[dbType].user, password: '', database: ENGINES[dbType].database, filePath: '' });
+const describe = (t: Omit<Target, 'password'>) => (t.dbType === 'sqlite' ? t.filePath : `${t.username ? `${t.username}@` : ''}${t.host}:${t.port}${t.database ? `/${t.database}` : ''}`);
 
-interface DockerDatabaseTarget {
-  id: string;
-  name: string;
-  image: string;
-  state?: string;
-  status?: string;
-  dbType: DbType;
-  host: string;
-  port: string;
-  username: string;
-  password: string;
-  database: string;
-  source: 'published-port' | 'container-ip' | 'default-port';
+/** Databases used on a server, without passwords. */
+const recentKey = (serverId: string) => `serop-db-recent:${serverId}`;
+function readRecent(serverId: string): Omit<Target, 'password'>[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(recentKey(serverId)) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 }
 
 interface DatabaseViewProps {
-  currentServer: ServerConnection | null;
+  currentServer: ServerConnection;
   proxy: ProxySettings;
   activeView?: string;
   connectedSqlitePath?: string | null;
@@ -68,611 +50,217 @@ interface DatabaseViewProps {
 }
 
 export function DatabaseView({ currentServer, proxy, activeView, connectedSqlitePath, onSqliteDisconnect }: DatabaseViewProps) {
-  const appTheme = useAppTheme();
-  const monacoTheme = isLightTheme(appTheme) ? 'vs-light' : 'vs-dark';
-  // Connection Form State
-  const [dbType, setDbType] = useState<DbType>('mysql');
-  const [host, setHost] = useState('127.0.0.1');
-  const [port, setPort] = useState('3306');
-  const [username, setUsername] = useState('root');
-  const [password, setPassword] = useState('');
-  const [database, setDatabase] = useState('');
+  const serverId = currentServer.id;
+  const [form, setForm] = useState<Target>(() => blank('mysql'));
   const [showPassword, setShowPassword] = useState(false);
-  const [sqliteFilePath, setSqliteFilePath] = useState('');
-  const skipNextEngineDefaults = useRef(false);
+  const [recent, setRecent] = useState(() => readRecent(serverId));
+  /** The database in use. Null: none. */
+  const [conn, setConn] = useState<Target | null>(null);
+  const [connecting, setConnecting] = useState('');
+  const [error, setError] = useState('');
+
+  const [docker, setDocker] = useState<DockerDatabaseTarget[]>([]);
+  const [dockerLoading, setDockerLoading] = useState(false);
+  const [dockerError, setDockerError] = useState('');
+
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [overviewError, setOverviewError] = useState('');
+  const [reading, setReading] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [activeTab, setActiveTab] = useState('');
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const nextSql = useRef(1);
+
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [working, setWorking] = useState('');
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
   const importFullFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [cloudBackups, setCloudBackups] = useState<any[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState('');
 
-  // Cloudinary Backup State
-  const [cloudinaryBackups, setCloudinaryBackups] = useState<any[]>([]);
-  const [cloudinaryBackupsLoading, setCloudinaryBackupsLoading] = useState(false);
-  const [cloudinaryBackupsError, setCloudinaryBackupsError] = useState<string | null>(null);
-  const [cloudinaryOpen, setCloudinaryOpen] = useState(false);
-  const [cloudinaryUploading, setCloudinaryUploading] = useState(false);
-  const [cloudinaryRestoring, setCloudinaryRestoring] = useState<string | null>(null);
-  const [cloudinaryMessage, setCloudinaryMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const scope = conn ? `${serverId}:${conn.dbType}:${(conn.dbType === 'sqlite' ? conn.filePath : conn.database) || 'default'}` : '';
 
-  // Execution State
-  const [status, setStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
-  const [error, setError] = useState<string | null>(null);
-  const [localPort, setLocalPort] = useState<number | null>(null);
-  const [queryLoading, setQueryLoading] = useState(false);
-  const [exportLoading, setExportLoading] = useState<ExportMode | null>(null);
-  const [importLoading, setImportLoading] = useState(false);
-  const [importLog, setImportLog] = useState<string[]>([]);
-  const [dockerDatabases, setDockerDatabases] = useState<DockerDatabaseTarget[]>([]);
-  const [dockerDatabasesLoading, setDockerDatabasesLoading] = useState(false);
-  const [dockerDatabasesError, setDockerDatabasesError] = useState<string | null>(null);
-  const [selectedDockerDatabaseId, setSelectedDockerDatabaseId] = useState<string | null>(null);
-
-  // Metadata Panel
-  const [tables, setTables] = useState<string[]>([]);
-  const [redisKeys, setRedisKeys] = useState<string[]>([]);
-  const [metadataSearch, setMetadataSearch] = useState('');
-  const [metadataLoading, setMetadataLoading] = useState(false);
-
-  // Query Workspace
-  const [queryText, setQueryText] = useState('');
-  // The SQL editor, so "run" can use just the selected text, and whether anything is selected.
-  const sqlEditorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
-  const [hasSqlSelection, setHasSqlSelection] = useState(false);
-  const [queryError, setQueryError] = useState<string | null>(null);
-  const [queryResult, setQueryResult] = useState<any[] | null>(null);
-  const [resultsSearch, setResultsSearch] = useState('');
-  const [executionTime, setExecutionTime] = useState<number | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const [lastExecutedQuery, setLastExecutedQuery] = useState('');
-  const [activeTableName, setActiveTableName] = useState<string | null>(null);
-  const [tableColumns, setTableColumns] = useState<TableColumnMeta[]>([]);
-  const [tableEditorLoading, setTableEditorLoading] = useState(false);
-  const [tableEditorError, setTableEditorError] = useState<string | null>(null);
-  const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
-  const [editingRowValues, setEditingRowValues] = useState<Record<string, string>>({});
-  const [addingRow, setAddingRow] = useState(false);
-  const [newRowValues, setNewRowValues] = useState<Record<string, string>>({});
-  const [rowMutationLoading, setRowMutationLoading] = useState(false);
-
-  // Auto-connect when a sqlite file was opened from the file explorer
-  useEffect(() => {
-    if (!connectedSqlitePath) return;
-    setDbType('sqlite');
-    setSqliteFilePath(connectedSqlitePath);
-    setStatus('connected');
-    setLocalPort(0);
-    setError(null);
-    fetchSchema();
-  }, [connectedSqlitePath]);
-
-  // Default Port Helper
-  useEffect(() => {
-    if (skipNextEngineDefaults.current) {
-      skipNextEngineDefaults.current = false;
-      return;
-    }
-    if (dbType === 'mysql') {
-      setPort('3306');
-      setUsername('root');
-    } else if (dbType === 'postgres') {
-      setPort('5432');
-      setUsername('postgres');
-    } else if (dbType === 'redis') {
-      setPort('6379');
-      setUsername('');
-      setDatabase('0'); // Redis DB Index
-    } else if (dbType === 'sqlite') {
-      setSqliteFilePath('');
-    }
-    // Clear state on engine switch
-    setQueryResult(null);
-    setTables([]);
-    setRedisKeys([]);
-    setQueryText('');
-    setQueryError(null);
-    setExecutionTime(null);
-    setCurrentPage(1);
-  }, [dbType]);
-
-  const refreshDockerDatabases = async () => {
-    if (!currentServer || !window.serverOperator?.getDockerDatabases) return;
-    setDockerDatabasesLoading(true);
-    setDockerDatabasesError(null);
-    try {
-      const res = await window.serverOperator.getDockerDatabases({ connection: currentServer, proxy });
-      if (res.ok) {
-        setDockerDatabases(res.databases || []);
-      } else {
-        setDockerDatabases([]);
-        setDockerDatabasesError(res.error || 'Failed to scan Docker databases');
-      }
-    } catch (err: any) {
-      setDockerDatabases([]);
-      setDockerDatabasesError(err.message || String(err));
-    } finally {
-      setDockerDatabasesLoading(false);
-    }
+  const refresh = async () => {
+    setReading(true);
+    const r = await dbApi.overview(serverId);
+    setReading(false);
+    setOverviewError(r.ok ? '' : r.error);
+    if (r.ok) setOverview(r);
   };
 
-  // This view stays mounted while hidden, so only scan (over SSH) once it's actually opened.
-  const scannedServerIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (activeView !== 'database' || !currentServer || scannedServerIdRef.current === currentServer.id) return;
-    scannedServerIdRef.current = currentServer.id;
-    refreshDockerDatabases();
-  }, [currentServer?.id, activeView]);
+  const newQuery = (initial?: string, title?: string) => {
+    const n = nextSql.current++;
+    const id = `sql-${n}`;
+    setTabs((t) => [...t, { id, kind: 'sql', title: title ?? (n === 1 ? 'Query' : `Query ${n}`), initial }]);
+    setActiveTab(id);
+  };
+  const start = (target: Target) => {
+    setConn(target);
+    setConnecting('');
+    setError('');
+    setNotice(null);
+    setOverview(null);
+    setSearch('');
+    setDirty({});
+    nextSql.current = 2;
+    setTabs([{ id: 'sql-1', kind: 'sql', title: target.dbType === 'redis' ? 'Commands' : 'Query' }]);
+    setActiveTab('sql-1');
+    void refresh();
+  };
 
-  // Handle server switch cleanup (only when server ID actually changes)
-  const prevServerIdRef = useRef<string | null>(currentServer?.id || null);
-  useEffect(() => {
-    if (prevServerIdRef.current && prevServerIdRef.current !== currentServer?.id) {
-      handleDisconnect();
-    }
-    prevServerIdRef.current = currentServer?.id || null;
-  }, [currentServer?.id]);
+  const attempt = useRef(0);
+  const connect = async (target: Target, name: string) => {
+    if (!window.serverOperator || connecting) return;
+    const mine = ++attempt.current;
+    setConnecting(name);
+    setError('');
+    setForm(target);
+    const { dbType, filePath, ...rest } = target;
+    const late = new Promise<{ ok: false; error: string }>((resolve) => setTimeout(() => resolve({ ok: false, error: 'No answer after 20 seconds. Check the address and that the database is running.' }), 20000));
+    const r = await Promise.race([
+      window.serverOperator.connectDatabase({ connection: currentServer, proxy, dbType, config: dbType === 'sqlite' ? { filePath } : rest }),
+      late,
+    ]).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+    if (mine !== attempt.current) return;
+    setConnecting('');
+    if (!r.ok) { setConn(null); setTabs([]); setError(r.error || 'Could not connect'); return; }
+    const { password: _, ...safe } = target;
+    const list = [safe, ...readRecent(serverId).filter((x) => describe(x) !== describe(safe) || x.dbType !== safe.dbType)].slice(0, 6);
+    try { localStorage.setItem(recentKey(serverId), JSON.stringify(list)); } catch { /* storage full */ }
+    setRecent(list);
+    start(target);
+  };
 
-  // Monaco Autocomplete Provider
+  const unsaved = Object.values(dirty).filter(Boolean).length;
+  const mayLeave = async () => !unsaved || confirmDialog('Some tables have unsaved changes. Discard them?', { confirmLabel: 'Discard', server: null });
+  const reset = () => { attempt.current++; setConn(null); setConnecting(''); setTabs([]); setOverview(null); setNotice(null); setDirty({}); };
+  const disconnect = async () => {
+    if (!await mayLeave()) return;
+    const wasFile = conn?.dbType === 'sqlite';
+    reset();
+    await window.serverOperator?.disconnectDatabase({ serverId });
+    if (wasFile) onSqliteDisconnect?.();
+  };
+
+  // A SQLite file opened from the file explorer is already connected.
+  useEffect(() => {
+    if (connectedSqlitePath) start({ ...blank('sqlite'), filePath: connectedSqlitePath });
+  }, [connectedSqlitePath]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const findDocker = async () => {
+    if (!window.serverOperator?.getDockerDatabases) return;
+    setDockerLoading(true);
+    const r = await window.serverOperator.getDockerDatabases({ connection: currentServer, proxy }).catch((e) => ({ ok: false as const, error: String(e), databases: undefined }));
+    setDockerLoading(false);
+    setDockerError(r.ok ? '' : r.error || 'Could not look for containers');
+    setDocker((r.databases as DockerDatabaseTarget[]) || []);
+  };
+  // The view stays mounted while hidden, so it only looks once it is opened.
+  const looked = useRef('');
+  useEffect(() => {
+    if (activeView !== 'database' || looked.current === serverId) return;
+    looked.current = serverId;
+    void findDocker();
+  }, [serverId, activeView]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Another server: let go of the database on the one before.
+  const previous = useRef(serverId);
+  useEffect(() => {
+    if (previous.current === serverId) return;
+    void window.serverOperator?.disconnectDatabase({ serverId: previous.current });
+    previous.current = serverId;
+    reset();
+    setDocker([]);
+    setError('');
+    setRecent(readRecent(serverId));
+  }, [serverId]);
+
+  // Table and column names while typing SQL.
   const monaco = useMonaco();
   useEffect(() => {
-    if (!monaco || tables.length === 0) return;
-
+    if (!monaco || !overview || conn?.dbType === 'redis') return;
+    const kinds = monaco.languages.CompletionItemKind;
     const provider = monaco.languages.registerCompletionItemProvider('sql', {
+      triggerCharacters: ['.'],
       provideCompletionItems: (model, position) => {
         const word = model.getWordUntilPosition(position);
-        const range = {
-          startLineNumber: position.lineNumber,
-          endLineNumber: position.lineNumber,
-          startColumn: word.startColumn,
-          endColumn: word.endColumn,
+        const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+        const text = model.getValue();
+        const before = model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1);
+        const names = Object.keys(overview.columns);
+        const owner = before.match(/["`]?(\w+)["`]?\.$/)?.[1];
+        // `o.` after `orders o` offers the columns of orders.
+        const alias = owner && text.match(new RegExp(`["\`]?([\\w.]+)["\`]?\\s+(?:as\\s+)?${owner}\\b`, 'i'))?.[1];
+        const used = owner ? names.filter((n) => n === owner || n === alias) : names.filter((n) => new RegExp(`\\b${n.replace(/[^\w.]/g, '\\$&')}\\b`, 'i').test(text));
+        const columns = [...new Map(used.flatMap((t) => overview.columns[t].map((c) => [c, t] as const)))];
+        return {
+          suggestions: [
+            ...columns.map(([label, table]) => ({ label, kind: kinds.Field, insertText: label, detail: table, sortText: `0${label}`, range })),
+            ...(owner ? [] : overview.tables.map((t) => ({ label: tableKey(t), kind: kinds.Class, insertText: tableKey(t), detail: t.view ? 'view' : 'table', sortText: `1${t.name}`, range }))),
+            ...(owner ? [] : ['SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT JOIN', 'ON', 'GROUP BY', 'ORDER BY', 'LIMIT', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'AND', 'OR', 'NOT', 'NULL', 'COUNT(*)', 'DISTINCT', 'HAVING', 'AS', 'DESC'].map((k) => ({ label: k, kind: kinds.Keyword, insertText: k, sortText: `2${k}`, range }))),
+          ],
         };
-
-        const suggestions = tables.map((tableName) => ({
-          label: tableName,
-          kind: monaco.languages.CompletionItemKind.Class,
-          insertText: tableName,
-          detail: 'Table name',
-          range,
-        }));
-
-        return { suggestions };
       },
     });
+    return () => provider.dispose();
+  }, [monaco, overview, conn?.dbType]);
 
-    return () => {
-      provider.dispose();
-    };
-  }, [monaco, tables]);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<any>).detail;
-      if (detail?.type === 'start') {
-        setImportLog([`Starting import (${detail.total || '?'} statements)...`]);
-      } else if (detail?.type === 'progress') {
-        setImportLog((prev) => [...prev.slice(-99), `[${detail.executed}/${detail.total}] ${detail.lastStatement || ''}`]);
-      } else if (detail?.type === 'complete') {
-        setImportLog((prev) => [...prev, `Import complete: ${detail.executed} statements executed.`]);
-      } else if (detail?.type === 'error') {
-        setImportLog((prev) => [...prev, `Error: ${detail.error}`]);
-      }
-    };
-    window.addEventListener('import-progress', handler);
-    return () => window.removeEventListener('import-progress', handler);
-  }, []);
-
-  const quoteIdentifier = (name: string) => {
-    if (dbType === 'mysql') return `\`${String(name).replace(/`/g, '``')}\``;
-    return `"${String(name).replace(/"/g, '""')}"`;
+  const openTable = (table: TableRef, filters: Filter[] = []) => {
+    const known = overview?.tables.find((t) => tableKey(t) === tableKey(table)) ?? table;
+    const id = `${conn?.dbType === 'redis' ? 'key' : 'table'}:${tableKey(table)}${filters.length ? `?${JSON.stringify(filters)}` : ''}`;
+    setTabs((t) => (t.some((x) => x.id === id) ? t : [...t, { id, kind: conn?.dbType === 'redis' ? 'key' : 'table', table: known, filters }]));
+    setActiveTab(id);
   };
-
-  const buildTableBrowseQuery = (tableName: string) => `SELECT * FROM ${quoteIdentifier(tableName)} LIMIT 100;`;
-
-  const formatDateForColumn = (value: Date, columnType = '') => {
-    const t = (columnType || '').toLowerCase();
-    if (t.includes('with time zone')) return value.toISOString();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const datePart = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-    const hasTime = /timestamp|datetime|time/.test(t);
-    if (!hasTime) return datePart;
-    const timePart = `${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`;
-    if (/^time\b/.test(t) && !/timestamp/.test(t)) return timePart;
-    return `${datePart} ${timePart}`;
-  };
-
-  const formatCellValueForEdit = (value: unknown, columnType = '') => {
-    if (value instanceof Date) return formatDateForColumn(value, columnType);
-    return String(value);
-  };
-
-  const parseCellInputValue = (value: string) => {
-    const trimmed = value.trim();
-    if (trimmed === 'NULL') return null;
-    if (/GMT[+-]\d{4}/.test(trimmed) && /\(.+\)$/.test(trimmed)) {
-      const parsed = new Date(trimmed);
-      if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
-    }
-    return value;
-  };
-
-  const sqlValueLiteral = (value: unknown, columnType?: string) => {
-    if (value === null || value === undefined) return 'NULL';
-    if (value instanceof Date) return `'${formatDateForColumn(value, columnType ?? '').replace(/'/g, "''")}'`;
-    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'NULL';
-    if (typeof value === 'bigint') return String(value);
-    if (typeof value === 'boolean') return dbType === 'postgres' ? (value ? 'TRUE' : 'FALSE') : (value ? '1' : '0');
-    const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
-    return `'${str.replace(/'/g, "''")}'`;
-  };
-
-  const rowIdentityKey = (row: Record<string, any>) => {
-    const primaryColumns = tableColumns.filter((column) => column.isPrimary).map((column) => column.name);
-    const columnsForIdentity = primaryColumns.length ? primaryColumns : Object.keys(row);
-    return JSON.stringify(columnsForIdentity.map((column) => [column, row[column] ?? null]));
-  };
-
-  const buildRowPredicate = (row: Record<string, any>) => {
-    const primaryColumns = tableColumns.filter((column) => column.isPrimary).map((column) => column.name);
-    const columnsForPredicate = primaryColumns.length ? primaryColumns : Object.keys(row);
-    return columnsForPredicate.map((column) => {
-      const value = row[column];
-      const ident = quoteIdentifier(column);
-      const columnType = tableColumns.find((c) => c.name === column)?.type;
-      return value === null || value === undefined
-        ? `${ident} IS NULL`
-        : `${ident} = ${sqlValueLiteral(value, columnType)}`;
-    }).join(' AND ');
-  };
-
-  const runSqlQuery = async (query: string, options?: { keepEditorText?: boolean }) => {
-    if (!currentServer || !window.serverOperator || !query.trim()) return { ok: false, error: 'No active database connection' };
-    setQueryLoading(true);
-    setQueryError(null);
-    setQueryResult(null);
-    setExecutionTime(null);
-    setCurrentPage(1);
-    setLastExecutedQuery(query.trim());
-    if (!options?.keepEditorText) setQueryText(query);
-
-    const startTime = performance.now();
-    try {
-      const res = await window.serverOperator.queryDatabase({
-        serverId: currentServer.id,
-        query: query.trim(),
-      });
-      const endTime = performance.now();
-      setExecutionTime(Math.round(endTime - startTime));
-
-      if (res.ok) {
-        let data = res.result;
-        if (dbType === 'redis') {
-          if (!Array.isArray(data)) {
-            data = typeof data === 'object' && data !== null ? [data] : [{ result: String(data) }];
-          } else {
-            data = data.map((item) => typeof item === 'object' ? item : { value: item });
-          }
-        }
-        const rows = Array.isArray(data) ? data : [];
-        setQueryResult(rows);
-        return { ok: true, rows };
-      }
-
-      setQueryError(res.error || 'Query failed');
-      return { ok: false, error: res.error || 'Query failed' };
-    } catch (err: any) {
-      const message = err.message || String(err);
-      setQueryError(message);
-      return { ok: false, error: message };
-    } finally {
-      setQueryLoading(false);
-    }
-  };
-
-  const loadTableColumns = async (tableName: string) => {
-    if (!currentServer || !window.serverOperator || dbType === 'redis') return;
-    setTableEditorLoading(true);
-    setTableEditorError(null);
-    try {
-      let query = '';
-      if (dbType === 'mysql') {
-        query = `SHOW COLUMNS FROM ${quoteIdentifier(tableName)};`;
-      } else if (dbType === 'postgres') {
-        query = `
-          SELECT
-            c.column_name AS name,
-            c.data_type AS type,
-            c.is_nullable = 'YES' AS nullable,
-            EXISTS (
-              SELECT 1
-              FROM information_schema.table_constraints tc
-              JOIN information_schema.key_column_usage kcu
-                ON tc.constraint_name = kcu.constraint_name
-               AND tc.table_schema = kcu.table_schema
-             WHERE tc.constraint_type = 'PRIMARY KEY'
-               AND tc.table_schema = 'public'
-               AND tc.table_name = ${sqlValueLiteral(tableName)}
-               AND kcu.column_name = c.column_name
-            ) AS is_primary
-          FROM information_schema.columns c
-          WHERE c.table_schema = 'public' AND c.table_name = ${sqlValueLiteral(tableName)}
-          ORDER BY c.ordinal_position;
-        `;
-      } else if (dbType === 'sqlite') {
-        query = `PRAGMA table_info(${sqlValueLiteral(tableName)});`;
-      }
-
-      const res = await window.serverOperator.queryDatabase({ serverId: currentServer.id, query });
-      if (!res.ok) {
-        setTableColumns([]);
-        setTableEditorError(res.error || 'Failed to load table columns');
-        return;
-      }
-
-      const rows = Array.isArray(res.result) ? res.result : [];
-      const columns = rows.map((row: any) => {
-        if (dbType === 'mysql') {
-          return {
-            name: String(row.Field),
-            type: String(row.Type || ''),
-            nullable: String(row.Null || '').toUpperCase() === 'YES',
-            isPrimary: String(row.Key || '').toUpperCase() === 'PRI',
-          };
-        }
-        if (dbType === 'postgres') {
-          return {
-            name: String(row.name),
-            type: String(row.type || ''),
-            nullable: Boolean(row.nullable),
-            isPrimary: Boolean(row.is_primary),
-          };
-        }
-        return {
-          name: String(row.name),
-          type: String(row.type || ''),
-          nullable: !Boolean(row.notnull),
-          isPrimary: Number(row.pk) > 0,
-        };
-      });
-      setTableColumns(columns);
-    } catch (err: any) {
-      setTableColumns([]);
-      setTableEditorError(err.message || String(err));
-    } finally {
-      setTableEditorLoading(false);
-    }
-  };
-
-  const handleConnect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentServer || !window.serverOperator) return;
-
-    setStatus('connecting');
-    setError(null);
-    setQueryResult(null);
-    setTables([]);
-    setRedisKeys([]);
-
-    try {
-      const config: Record<string, string> = dbType === 'sqlite'
-        ? { filePath: sqliteFilePath }
-        : { host, port, username, password, database };
-      
-      const connectPromise = window.serverOperator.connectDatabase({
-        connection: currentServer,
-        proxy,
-        dbType,
-        config,
-      });
-
-      const timeoutPromise = new Promise<{ ok: boolean; error?: string; localPort?: number }>((resolve) =>
-        setTimeout(() => resolve({ ok: false, error: 'Database connection timed out (15 seconds)' }), 15000)
-      );
-
-      const res = await Promise.race([connectPromise, timeoutPromise]);
-
-      if (res.ok) {
-        if (dbType === 'sqlite') {
-          setLocalPort(0);
-        } else if (res.localPort) {
-          setLocalPort(res.localPort);
-        }
-        setStatus('connected');
-        fetchSchema();
-      } else {
-        setStatus('error');
-        setError(res.error || 'Connection failed');
-      }
-    } catch (err: any) {
-      setStatus('error');
-      setError(err.message || String(err));
-    }
-  };
-
-  const handleDisconnect = async () => {
-    if (!currentServer || !window.serverOperator) return;
-    try {
-      await window.serverOperator.disconnectDatabase({ serverId: currentServer.id });
-    } catch (e) {
-      console.error('Error disconnecting database:', e);
-    }
-    setStatus('disconnected');
-    setLocalPort(null);
-    setQueryResult(null);
-    setTables([]);
-    setRedisKeys([]);
-    setQueryText('');
-    setQueryError(null);
-    setExecutionTime(null);
-    setCurrentPage(1);
-    setLastExecutedQuery('');
-    setActiveTableName(null);
-    setTableColumns([]);
-    setTableEditorError(null);
-    setEditingRowKey(null);
-    setEditingRowValues({});
-    setAddingRow(false);
-    setNewRowValues({});
-    if (dbType === 'sqlite') {
-      setSqliteFilePath('');
-      onSqliteDisconnect?.();
-    }
-  };
-
-  const fetchSchema = async () => {
-    if (!currentServer || !window.serverOperator) return;
-    setMetadataLoading(true);
-    try {
-      const res = await window.serverOperator.getDatabaseSchema({ serverId: currentServer.id });
-      if (res.ok) {
-        if (dbType === 'redis') {
-          setRedisKeys(res.keys || []);
-        } else {
-          setTables(res.tables || []);
-        }
-      }
-    } catch (e) {
-      console.error('Failed to fetch DB schema:', e);
-    } finally {
-      setMetadataLoading(false);
-    }
-  };
-
-  const applyDockerDatabase = (target: DockerDatabaseTarget) => {
-    skipNextEngineDefaults.current = true;
-    setSelectedDockerDatabaseId(target.id);
-    setDbType(target.dbType);
-    setHost(target.host);
-    setPort(target.port);
-    setUsername(target.username);
-    setPassword(target.password);
-    setDatabase(target.database);
-    setError(null);
-    setStatus('disconnected');
-  };
-
-  const historyScope = `${currentServer?.id ?? 'none'}:${dbType}:${database || 'default'}`;
-  const handleRunQuery = async () => {
-    // With text selected in the SQL editor, only that part runs.
-    const editor = dbType === 'redis' ? null : sqlEditorRef.current;
-    const selection = editor?.getSelection();
-    const selected = selection && !selection.isEmpty() ? editor?.getModel()?.getValueInRange(selection) ?? '' : '';
-    const toRun = selected.trim() ? selected : queryText;
-    if (!toRun.trim()) return;
-    const started = performance.now();
-    const res = await runSqlQuery(toRun, { keepEditorText: !!selected.trim() });
-    if (currentServer) {
-      recordQueryHistory(historyScope, {
-        query: toRun,
-        at: Date.now(),
-        ok: !!res?.ok,
-        rows: res && 'rows' in res && Array.isArray(res.rows) ? res.rows.length : undefined,
-        ms: Math.round(performance.now() - started),
-        error: res && !res.ok && 'error' in res ? res.error : undefined,
-      });
-    }
-  };
-  const runQueryRef = useRef(handleRunQuery);
-  runQueryRef.current = handleRunQuery;
-
-  const handleMetadataItemClick = (item: string) => {
-    if (dbType === 'redis') {
-      const query = `GET ${item}`;
-      setActiveTableName(null);
-      setTableColumns([]);
-      setQueryText(query);
-      setTimeout(() => {
-        handleRunQuery();
-      }, 50);
-    } else {
-      const query = buildTableBrowseQuery(item);
-      setActiveTableName(item);
-      setEditingRowKey(null);
-      setAddingRow(false);
-      setNewRowValues({});
-      void loadTableColumns(item);
-      setQueryText(query);
-    }
-  };
-
-  const exportQueryResultToCSV = () => {
-    if (!queryResult || queryResult.length === 0) return;
-
-    const headers = Object.keys(queryResult[0]);
-    let csv = headers.join(',') + '\n';
-
-    for (const row of queryResult) {
-      const values = headers.map(header => {
-        const val = row[header];
-        if (val === null || val === undefined) return '';
-        const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-        return `"${str.replace(/"/g, '""')}"`;
-      });
-      csv += values.join(',') + '\n';
-    }
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `query_result_${Date.now()}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const downloadTextFile = (content: string, filename: string, type: string) => {
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const closeTab = async (id: string) => {
+    if (dirty[id] && !await confirmDialog('This table has unsaved changes. Discard them?', { confirmLabel: 'Discard', server: null })) return;
+    setDirty(({ [id]: _, ...rest }) => rest);
+    const i = tabs.findIndex((t) => t.id === id);
+    const rest = tabs.filter((t) => t.id !== id);
+    setTabs(rest);
+    if (activeTab === id) setActiveTab(rest[Math.min(i, rest.length - 1)]?.id ?? '');
   };
 
   const handleExportSql = async (mode: ExportMode) => {
     if (!currentServer || !window.serverOperator?.exportDatabaseSql) return;
-    setExportLoading(mode);
-    setQueryError(null);
+    setWorking('Exporting…');
+    setNotice(null);
 
     try {
       const res = await window.serverOperator.exportDatabaseSql({ serverId: currentServer.id, mode });
       if (res.ok && res.sql) {
-        downloadTextFile(res.sql, res.filename || `database-${mode}.sql`, 'application/sql;charset=utf-8;');
+        saveText(res.sql, res.filename || `database-${mode}.sql`, 'application/sql');
       } else {
-        setQueryError(res.error || 'SQL export failed');
+        setNotice({ tone: 'error', text: res.error || 'SQL export failed' });
       }
     } catch (err: any) {
-      setQueryError(err.message || String(err));
+      setNotice({ tone: 'error', text: err.message || String(err) });
     } finally {
-      setExportLoading(null);
+      setWorking('');
     }
   };
 
   const handleImportSqlFile = async (file: File | null) => {
     if (!file || !currentServer || !window.serverOperator?.importDatabaseSql) return;
-    setImportLoading(true);
-    setImportLog([]);
-    setQueryError(null);
-    setQueryResult(null);
-    setExecutionTime(null);
+    setWorking('Importing…');
+    setNotice(null);
 
     try {
       const sql = await file.text();
       const res = await window.serverOperator.importDatabaseSql({ serverId: currentServer.id, sql });
       if (res.ok) {
-        setQueryResult([{ result: `Imported ${res.statements || 0} SQL statements from ${file.name}` }]);
-        await fetchSchema();
+        setNotice({ tone: 'success', text: `Imported ${res.statements || 0} SQL statements from ${file.name}` });
+        await refresh();
       } else {
         const extra = res.lastStatement ? `\n\nFailed on: ${res.lastStatement}` : '';
-        setQueryError((res.error || 'SQL import failed') + extra);
+        setNotice({ tone: 'error', text: (res.error || 'SQL import failed') + extra });
       }
     } catch (err: any) {
-      setQueryError(err.message || String(err));
+      setNotice({ tone: 'error', text: err.message || String(err) });
     } finally {
-      setImportLoading(false);
+      setWorking('');
       if (importFileInputRef.current) importFileInputRef.current.value = '';
     }
   };
@@ -683,56 +271,53 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
       if (importFullFileInputRef.current) importFullFileInputRef.current.value = '';
       return;
     }
-    setImportLoading(true);
-    setImportLog([]);
-    setQueryError(null);
-    setQueryResult(null);
-    setExecutionTime(null);
+    setWorking('Importing…');
+    setNotice(null);
 
     try {
       const sql = await file.text();
       const res = await window.serverOperator.importFullDatabaseSql({ serverId: currentServer.id, sql });
       if (res.ok) {
-        setQueryResult([{ result: `Imported ${res.statements || 0} SQL statements from ${file.name} (full wipe + import)` }]);
-        await fetchSchema();
+        setNotice({ tone: 'success', text: `Imported ${res.statements || 0} SQL statements from ${file.name} (full wipe + import)` });
+        await refresh();
       } else {
         const extra = res.lastStatement ? `\n\nFailed on: ${res.lastStatement}` : '';
-        setQueryError((res.error || 'Full import failed') + extra);
+        setNotice({ tone: 'error', text: (res.error || 'Full import failed') + extra });
       }
     } catch (err: any) {
-      setQueryError(err.message || String(err));
+      setNotice({ tone: 'error', text: err.message || String(err) });
     } finally {
-      setImportLoading(false);
+      setWorking('');
       if (importFullFileInputRef.current) importFullFileInputRef.current.value = '';
     }
   };
 
   const loadCloudinaryBackups = async () => {
     if (!window.serverOperator?.cloudinaryListBackups) return;
-    setCloudinaryBackupsLoading(true);
-    setCloudinaryBackupsError(null);
+    setCloudLoading(true);
+    setCloudError('');
     try {
       const res = await window.serverOperator.cloudinaryListBackups();
       if (res.ok) {
-        setCloudinaryBackups(res.backups || []);
+        setCloudBackups(res.backups || []);
       } else {
-        setCloudinaryBackupsError(res.error || 'Failed to list Cloudinary backups');
+        setCloudError(res.error || 'Failed to list Cloudinary backups');
       }
     } catch (err: any) {
-      setCloudinaryBackupsError(err.message || String(err));
+      setCloudError(err.message || String(err));
     } finally {
-      setCloudinaryBackupsLoading(false);
+      setCloudLoading(false);
     }
   };
 
   const handleBackupToCloudinary = async () => {
     if (!window.serverOperator?.cloudinaryUploadBackup || !window.serverOperator?.exportDatabaseSql) return;
-    setCloudinaryUploading(true);
-    setCloudinaryMessage(null);
+    setWorking('Backing up…');
+    setNotice(null);
     try {
       const exportRes = await window.serverOperator.exportDatabaseSql({ serverId: currentServer!.id, mode: 'full' });
       if (!exportRes.ok || !exportRes.sql) {
-        setCloudinaryMessage({ type: 'error', text: exportRes.error || 'Export failed' });
+        setNotice({ tone: 'error', text: exportRes.error || 'Export failed' });
         return;
       }
       const filename = exportRes.filename || `database-backup-${Date.now()}.sql`;
@@ -740,1090 +325,210 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
         sql: exportRes.sql,
         filename,
         serverName: currentServer?.name || '',
-        dbType,
-        dbName: database,
+        dbType: conn?.dbType || '',
+        dbName: conn?.database || '',
       });
       if (uploadRes.ok) {
-        setCloudinaryMessage({ type: 'success', text: `Backup uploaded successfully!` });
-        setCloudinaryOpen(true);
+        setNotice({ tone: 'success', text: 'Backed up to Cloudinary.' });
         loadCloudinaryBackups();
       } else {
-        setCloudinaryMessage({ type: 'error', text: uploadRes.error || 'Upload failed' });
+        setNotice({ tone: 'error', text: uploadRes.error || 'Upload failed' });
       }
     } catch (err: any) {
-      setCloudinaryMessage({ type: 'error', text: err.message || String(err) });
+      setNotice({ tone: 'error', text: err.message || String(err) });
     } finally {
-      setCloudinaryUploading(false);
+      setWorking('');
     }
   };
 
   const handleRestoreFromCloudinary = async (publicId: string) => {
     if (!window.serverOperator?.cloudinaryDownloadBackup || !window.serverOperator?.importDatabaseSql) return;
-    const name = cloudinaryBackups.find((b) => b.publicId === publicId)?.filename || 'this backup';
+    const name = cloudBackups.find((b) => b.publicId === publicId)?.filename || 'this backup';
     if (!await confirmDialog(`Restore "${name}" into the connected database?\n\nIts SQL runs against your data and may overwrite existing rows.`)) return;
-    setCloudinaryRestoring(publicId);
-    setCloudinaryMessage(null);
+    setWorking('Restoring…');
+    setNotice(null);
     try {
       const downloadRes = await window.serverOperator.cloudinaryDownloadBackup({ publicId });
       if (!downloadRes.ok || !downloadRes.sql) {
-        setCloudinaryMessage({ type: 'error', text: downloadRes.error || 'Download failed' });
+        setNotice({ tone: 'error', text: downloadRes.error || 'Download failed' });
         return;
       }
       const importRes = await window.serverOperator.importDatabaseSql({ serverId: currentServer!.id, sql: downloadRes.sql });
       if (importRes.ok) {
-        setCloudinaryMessage({ type: 'success', text: `Restored! ${importRes.statements || 0} SQL statements executed.` });
-        await fetchSchema();
+        setNotice({ tone: 'success', text: `Restored. ${importRes.statements || 0} statements ran.` });
+        await refresh();
       } else {
-        setCloudinaryMessage({ type: 'error', text: importRes.error || 'Import failed' });
+        setNotice({ tone: 'error', text: importRes.error || 'Import failed' });
       }
     } catch (err: any) {
-      setCloudinaryMessage({ type: 'error', text: err.message || String(err) });
+      setNotice({ tone: 'error', text: err.message || String(err) });
     } finally {
-      setCloudinaryRestoring(null);
+      setWorking('');
     }
   };
 
-  const filteredMetadata = dbType === 'redis' 
-    ? redisKeys.filter(k => k.toLowerCase().includes(metadataSearch.toLowerCase()))
-    : tables.filter(t => t.toLowerCase().includes(metadataSearch.toLowerCase()));
+  const databaseMenu = (): MenuEntry[] => [
+    { heading: 'Export' },
+    { label: 'Everything…', disabled: !!working, run: () => handleExportSql('full') },
+    { label: 'Tables only, no rows…', disabled: !!working, run: () => handleExportSql('schema') },
+    { label: 'Rows only…', disabled: !!working, run: () => handleExportSql('data') },
+    { label: 'Back up to Cloudinary', disabled: !!working, run: handleBackupToCloudinary },
+    'sep',
+    { heading: 'Import' },
+    { label: 'Run a .sql file…', disabled: !!working, run: () => importFileInputRef.current?.click() },
+    { label: 'Empty the database, then run a .sql file…', danger: true, disabled: !!working, run: () => importFullFileInputRef.current?.click() },
+  ];
 
-  const isEditableTableView =
-    dbType !== 'redis' &&
-    !!activeTableName &&
-    !!queryResult;
-
-  const filteredResults = queryResult 
-    ? queryResult.filter(row => {
-        return Object.values(row).some(val => 
-          String(val).toLowerCase().includes(resultsSearch.toLowerCase())
-        );
-      })
-    : null;
-
-  const totalRows = filteredResults ? filteredResults.length : 0;
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
-  const activePage = Math.min(currentPage, totalPages);
-
-  const paginatedResults = filteredResults 
-    ? filteredResults.slice((activePage - 1) * pageSize, activePage * pageSize)
-    : null;
-
-  const displayResults = dbType === 'redis' 
-    ? filteredResults 
-    : paginatedResults;
-
-  const beginEditRow = (row: Record<string, any>) => {
-    const values = Object.fromEntries(Object.keys(row).map((key) => {
-      const column = tableColumns.find((c) => c.name === key);
-      return [key, row[key] === null || row[key] === undefined ? 'NULL' : formatCellValueForEdit(row[key], column?.type)];
-    }));
-    setEditingRowKey(rowIdentityKey(row));
-    setEditingRowValues(values);
-    setAddingRow(false);
-  };
-
-  const cancelEditRow = () => {
-    setEditingRowKey(null);
-    setEditingRowValues({});
-  };
-
-  const beginAddRow = () => {
-    const values = Object.fromEntries(tableColumns.map((column) => [column.name, '']));
-    setAddingRow(true);
-    setNewRowValues(values);
-    setEditingRowKey(null);
-  };
-
-  const cancelAddRow = () => {
-    setAddingRow(false);
-    setNewRowValues({});
-  };
-
-  const refreshActiveTable = async () => {
-    if (!activeTableName) return;
-    await runSqlQuery(buildTableBrowseQuery(activeTableName), { keepEditorText: true });
-  };
-
-  const saveEditedRow = async (originalRow: Record<string, any>) => {
-    if (!currentServer || !activeTableName) return;
-    const setClause = tableColumns
-      .map((column) => `${quoteIdentifier(column.name)} = ${sqlValueLiteral(parseCellInputValue(editingRowValues[column.name] ?? ''))}`)
-      .join(', ');
-    const whereClause = buildRowPredicate(originalRow);
-    if (!whereClause) {
-      setQueryError('Cannot update row without a stable row identity.');
-      return;
-    }
-
-    setRowMutationLoading(true);
-    try {
-      const query = `UPDATE ${quoteIdentifier(activeTableName)} SET ${setClause} WHERE ${whereClause};`;
-      const res = await window.serverOperator!.queryDatabase({ serverId: currentServer.id, query });
-      if (!res.ok) {
-        setQueryError(res.error || 'Failed to update row');
-        return;
-      }
-      cancelEditRow();
-      await refreshActiveTable();
-    } finally {
-      setRowMutationLoading(false);
-    }
-  };
-
-  const deleteRow = async (row: Record<string, any>) => {
-    if (!currentServer || !activeTableName) return;
-    const whereClause = buildRowPredicate(row);
-    if (!whereClause) {
-      setQueryError('Cannot delete row without a stable row identity.');
-      return;
-    }
-    if (!await confirmDialog('Delete this row? This action cannot be undone.', { confirmLabel: 'Delete row' })) return;
-
-    setRowMutationLoading(true);
-    try {
-      const query = `DELETE FROM ${quoteIdentifier(activeTableName)} WHERE ${whereClause};`;
-      const res = await window.serverOperator!.queryDatabase({ serverId: currentServer.id, query });
-      if (!res.ok) {
-        setQueryError(res.error || 'Failed to delete row');
-        return;
-      }
-      await refreshActiveTable();
-    } finally {
-      setRowMutationLoading(false);
-    }
-  };
-
-  const insertRow = async () => {
-    if (!currentServer || !activeTableName) return;
-    const columns = tableColumns.filter((column) => {
-      const raw = newRowValues[column.name] ?? '';
-      return raw.trim() !== '' || !column.isPrimary;
-    });
-    if (!columns.length) {
-      setQueryError('Enter at least one value before inserting a row.');
-      return;
-    }
-
-    const names = columns.map((column) => quoteIdentifier(column.name)).join(', ');
-    const values = columns.map((column) => sqlValueLiteral(parseCellInputValue(newRowValues[column.name] ?? ''))).join(', ');
-
-    setRowMutationLoading(true);
-    try {
-      const query = `INSERT INTO ${quoteIdentifier(activeTableName)} (${names}) VALUES (${values});`;
-      const res = await window.serverOperator!.queryDatabase({ serverId: currentServer.id, query });
-      if (!res.ok) {
-        setQueryError(res.error || 'Failed to insert row');
-        return;
-      }
-      cancelAddRow();
-      await refreshActiveTable();
-    } finally {
-      setRowMutationLoading(false);
-    }
-  };
-
-  if (!currentServer) {
-    return (
-      <div className="flex-grow flex flex-col items-center justify-center text-center gap-2 bg-bg-primary select-none px-6">
-        <ServerIcon size={28} className="text-text-muted" />
-        <p className="text-sm font-semibold text-text-primary">No server selected</p>
-        <p className="text-xs text-text-secondary max-w-xs">Open a server from the sidebar, then connect to a database on it.</p>
-      </div>
-    );
-  }
+  const sidebar = document.getElementById('database-sidebar-panel');
+  const found = (overview?.tables ?? []).filter((t) => tableKey(t).toLowerCase().includes(search.toLowerCase()));
+  const groups = [
+    { title: conn?.dbType === 'redis' ? 'Keys' : 'Tables', items: found.filter((t) => !t.view && !t.schema) },
+    ...[...new Set(found.filter((t) => t.schema && !t.view).map((t) => t.schema!))].map((s) => ({ title: s, items: found.filter((t) => t.schema === s && !t.view) })),
+    { title: 'Views', items: found.filter((t) => t.view) },
+  ].filter((g) => g.items.length);
+  const current = tabs.find((t) => t.id === activeTab);
+  const field = (key: keyof Target) => ({ id: `db-${key}`, size: 'sm' as const, value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value }) });
 
   return (
-    <div className="flex-grow flex flex-col bg-bg-primary text-text-primary min-h-0 overflow-hidden font-sans">
-      {/* Top Header Controls bar */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-border/20 bg-bg-secondary/35 px-6 py-4 gap-4 shrink-0 select-none">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-bg-tertiary text-accent border border-border/15 shrink-0">
-            <Database size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-text-primary">Database</h2>
-              {status === 'connected' ? (
-                dbType === 'sqlite' ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
-                    <Database size={11} /> SQLite file open
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-success/10 text-success border border-success/20 px-2.5 py-0.5 rounded-full">
-                    <Wifi size={11} /> Connected via local port {localPort}
-                  </span>
-                )
-              ) : status === 'connecting' ? (
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-warning/10 text-warning border border-warning/20 px-2.5 py-0.5 rounded-full">
-                  <RefreshCw size={11} className="animate-spin" /> Connecting…
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold bg-bg-tertiary border border-border/30 text-text-muted px-2.5 py-0.5 rounded-full">
-                  <WifiOff size={11} /> Not connected
-                </span>
-              )}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg-primary text-text-primary">
+      {activeView === 'database' && sidebar && createPortal(
+        !conn ? <p className="wb-note p-3">Tables are listed here once you connect.</p> : (
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="flex shrink-0 items-center gap-0.5 border-b border-border py-1 pl-2 pr-1">
+              {overview && overview.databases.length > 1
+                ? <Select size="sm" containerClassName="min-w-0 flex-1" value={overview.current ?? ''} onChange={async (database) => { if (database !== overview.current && await mayLeave()) void connect({ ...conn, database }, database); }} options={[...(overview.current ? [] : [{ value: '', label: 'Choose a database…' }]), ...overview.databases.map((d) => ({ value: d, label: d }))]} />
+                : <span className="min-w-0 flex-1 truncate pl-1 text-xs" title={describe(conn)}>{conn.dbType === 'sqlite' ? conn.filePath.split(/[\\/]/).pop() : overview?.current || describe(conn)}</span>}
+              <button type="button" className="wb-icon-btn" title="Read the list again" aria-label="Reload the list" disabled={reading} onClick={() => void refresh()}><RefreshCw size={12} className={reading ? 'animate-spin' : ''} /></button>
+              {conn.dbType !== 'redis' && <button type="button" className="wb-icon-btn" title="Export, import and backup" aria-label="Database menu" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Database', databaseMenu())}><MoreHorizontal size={14} /></button>}
+              <button type="button" className="wb-icon-btn" title="Disconnect" aria-label="Disconnect" onClick={() => void disconnect()}><Unplug size={13} /></button>
             </div>
-            <p className="text-[12px] text-text-secondary mt-0.5">{currentServer.name}{currentServer.connectionType === 'local' ? '' : ` · ${currentServer.username}@${currentServer.host}`}</p>
-          </div>
-        </div>
-      </div>
-
-      {activeView === 'database' && typeof document !== 'undefined' && document.getElementById('database-sidebar-panel') && createPortal(
-        <div className="flex flex-col min-h-0 h-full">
-          {/* Connection settings form */}
-          {status !== 'connected' && status !== 'connecting' ? (
-            <form onSubmit={handleConnect} className="p-4 border-b border-border/20 flex flex-col gap-3">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-text-secondary">Databases in Docker</h3>
-                  <button
-                    type="button"
-                    onClick={refreshDockerDatabases}
-                    disabled={dockerDatabasesLoading}
-                    className="p-1 rounded-md text-text-secondary hover:bg-bg-tertiary disabled:opacity-50 cursor-pointer"
-                    title="Rescan Docker" aria-label="Rescan Docker"
-                  >
-                    <RefreshCw size={12} className={dockerDatabasesLoading ? 'animate-spin text-accent' : ''} />
-                  </button>
-                </div>
-
-                {dockerDatabasesError ? (
-                  <div className="p-2.5 rounded-xl bg-error/10 border border-error/20 text-error text-[12px] leading-relaxed">
-                    {dockerDatabasesError}
-                  </div>
-                ) : dockerDatabasesLoading && dockerDatabases.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[12px] text-text-muted text-center">
-                    Looking for database containers…
-                  </div>
-                ) : dockerDatabases.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-border/20 bg-bg-primary/35 text-[12px] text-text-muted text-center">
-                    No database containers found. Start one, then rescan.
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    {dockerDatabases.map((target) => {
-                      const active = selectedDockerDatabaseId === target.id;
-                      const sourceLabel = target.source === 'published-port'
-                        ? 'published'
-                        : target.source === 'container-ip'
-                          ? 'container IP'
-                          : 'default';
-                      return (
-                        <button
-                          key={target.id}
-                          type="button"
-                          onClick={() => applyDockerDatabase(target)}
-                          className={`w-full text-left rounded-xl border px-3 py-2 transition-all cursor-pointer ${
-                            active
-                              ? 'border-accent/50 bg-accent/10'
-                              : 'border-border/20 bg-bg-primary/35 hover:bg-bg-tertiary/40'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-text-primary truncate">{target.name}</span>
-                            <span className="text-[12px]  font-semibold text-accent bg-accent/10 border border-accent/20 px-1.5 py-0.5 rounded-md">
-                              {target.dbType}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[12px] font-mono text-text-muted truncate">
-                            {target.host}:{target.port} · {sourceLabel}
-                          </div>
-                          <div className="mt-0.5 text-[12px] text-text-secondary truncate">
-                            {target.image || 'unknown image'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <h3 className="text-xs font-semibold text-text-secondary">Connection</h3>
-              
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="engine-select">Engine</label>
-                <Select
-                  value={dbType}
-                  onChange={(val) => setDbType(val as any)}
-                  options={[
-                    { value: 'mysql', label: 'MySQL' },
-                    { value: 'postgres', label: 'PostgreSQL' },
-                    { value: 'redis', label: 'Redis' },
-                    { value: 'sqlite', label: 'SQLite (remote file)' },
-                  ]}
-                />
-              </div>
-
-              {dbType === 'sqlite' ? (
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="sqlite-path-input">SQLite file path (on the server)</label>
-                  <Input size="sm"
-                    id="sqlite-path-input"
-                    type="text"
-                    value={sqliteFilePath}
-                    onChange={(e) => setSqliteFilePath(e.target.value)}
-                    placeholder="/var/data/app.db"
-                  />
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2 flex flex-col gap-1">
-                      <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="host-input">Host</label>
-                      <Input size="sm"
-                        id="host-input"
-                        type="text"
-                        value={host}
-                        onChange={(e) => setHost(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="port-input">Port</label>
-                      <Input size="sm"
-                        id="port-input"
-                        type="text"
-                        value={port}
-                        onChange={(e) => setPort(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {dbType !== 'redis' && (
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="user-input">Username</label>
-                      <Input size="sm"
-                        id="user-input"
-                        type="text"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="pass-input">Password</label>
-                    <div className="relative flex items-center">
-                      <Input size="sm"
-                        id="pass-input"
-                        type={showPassword ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Optional"
- className="pr-10"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 text-text-secondary hover:text-text-primary focus:outline-none cursor-pointer"
-                      >
-                        {showPassword ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary mb-0.5" htmlFor="db-input">
-                      {dbType === 'redis' ? 'Database index' : 'Database'}
-                    </label>
-                    <Input size="sm"
-                      id="db-input"
-                      type="text"
-                      value={database}
-                      onChange={(e) => setDatabase(e.target.value)}
-                      placeholder={dbType === 'redis' ? '0' : 'Database name'}
-                    />
-                  </div>
-                </>
-              )}
-
-              <Button className="w-full mt-3"
-                type="submit"
-              >
-                {dbType === 'sqlite' ? 'Open file' : 'Connect'}
-              </Button>
-
-              {status === 'error' && error && (
-                <div className="mt-2 p-3 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex gap-1.5 items-start font-mono break-all select-text">
-                  <AlertTriangle size={13} className="shrink-0 mt-0.5" />
-                  <span>{error}</span>
-                </div>
-              )}
-            </form>
-          ) : (
-            <div className="p-4 border-b border-border/20 flex flex-col gap-2 bg-bg-tertiary/20 select-text">
-              <div className="flex justify-between items-center select-none">
-                <h3 className="text-xs font-semibold text-text-secondary">Connected</h3>
-                <span className="px-2.5 py-0.5 rounded-lg text-[12px] font-semibold  bg-accent/15 text-accent border border-accent/20">
-                  {dbType}
-                </span>
-              </div>
-              <p className="text-xs font-mono text-text-primary break-all mt-1 leading-relaxed">
-                {dbType === 'sqlite' ? (
-                  <>File: {sqliteFilePath || '—'}</>
-                ) : (
-                  <>Target: {host}:{port} {database && <><br />DB: {database}</>}</>
-                )}
-              </p>
-              <Button variant="softDestructive" className="w-full"
-                onClick={handleDisconnect}
-              >
-                {dbType === 'sqlite' ? 'Close file' : 'Disconnect'}
-              </Button>
-            </div>
-          )}
-
-          {/* Schema Explorer */}
-          {status === 'connected' && (
-            <div className="flex-grow flex flex-col min-h-[200px]">
-              <div className="p-4 pb-2 flex justify-between items-center select-none">
-                <h3 className="text-xs font-semibold text-text-secondary">
-                  {dbType === 'redis' ? 'Keys Explorer' : 'Tables Explorer'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={fetchSchema}
-                  disabled={metadataLoading}
-                  className="p-1 rounded-md text-text-secondary hover:bg-bg-tertiary disabled:opacity-50 cursor-pointer"
-                  title="Reload tables" aria-label="Reload tables"
-                >
-                  <RefreshCw size={12} className={metadataLoading ? 'animate-spin text-accent' : ''} />
-                </button>
-              </div>
-
-              {/* Search filter for explorer list */}
-              <div className="px-4 mb-3 relative select-none">
-                <Search size={12} className="absolute left-7 top-2.5 text-text-muted" />
-                <Input size="sm"
-                  type="text"
-                  placeholder={dbType === 'redis' ? 'Filter keys…' : 'Filter tables…'}
-                  value={metadataSearch}
-                  onChange={(e) => setMetadataSearch(e.target.value)}
- className="pl-8 pr-3"
-                />
-              </div>
-
-              {/* List */}
-              <div className="flex-1 overflow-y-auto px-2 pb-4 select-text">
-                {metadataLoading && filteredMetadata.length === 0 ? (
-                  <div className="text-center py-8 text-xs text-text-muted select-none">
-                    Loading database outline…
-                  </div>
-                ) : filteredMetadata.length === 0 ? (
-                  <div className="text-center py-8 text-xs text-text-muted select-none">
-                    {metadataSearch ? 'No matches found.' : (dbType === 'redis' ? 'No keys detected.' : 'No public tables detected.')}
-                  </div>
-                ) : (
-                  <ul className="space-y-0.5">
-                    {filteredMetadata.map((item) => (
-                      <li key={item}>
-                        <button
-                          type="button"
-                          onClick={() => handleMetadataItemClick(item)}
-                          className="w-full text-left px-3 py-1.5 rounded-xl text-xs font-mono text-text-primary hover:bg-bg-tertiary/50 hover:text-accent transition-all duration-150 truncate flex items-center gap-1.5 cursor-pointer"
-                          title={item}
-                        >
-                          <ChevronRight size={10} className="text-text-secondary shrink-0" />
-                          <span className="truncate">{item}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Cloudinary Backups */}
-          <div className="border-t border-border/20">
-            <button
-              type="button"
-              onClick={() => {
-                setCloudinaryOpen((o) => !o);
-                if (!cloudinaryOpen && cloudinaryBackups.length === 0) loadCloudinaryBackups();
-              }}
-              className="w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-bg-tertiary/30 transition-colors cursor-pointer select-none"
-            >
-              <span className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-                <Cloud size={12} />
-                Cloudinary Backups
-              </span>
-              <div className="flex items-center gap-2">
-                {cloudinaryBackups.length > 0 && (
-                  <span className="text-[12px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/20">
-                    {cloudinaryBackups.length}
-                  </span>
-                )}
-                <ChevronDown size={12} className={`text-text-secondary transition-transform ${cloudinaryOpen ? '' : '-rotate-90'}`} />
-              </div>
-            </button>
-            {cloudinaryOpen && (
-              <div className="px-4 pb-4 space-y-2">
-                <Button variant="outline" size="sm"
-                  onClick={loadCloudinaryBackups}
-                  disabled={cloudinaryBackupsLoading}
-                >
-                  {cloudinaryBackupsLoading ? <RefreshCw size={10} className="animate-spin" /> : <RefreshCw size={10} />}
-                  Refresh
-                </Button>
-
-                {cloudinaryBackupsError && (
-                  <p className="text-[12px] text-error font-mono bg-error/10 p-2 rounded-lg">{cloudinaryBackupsError}</p>
-                )}
-
-                {cloudinaryBackups.length === 0 && !cloudinaryBackupsLoading && !cloudinaryBackupsError && (
-                  <p className="text-[12px] text-text-muted text-center py-4 ">
-                    No Cloudinary backups found. Configure Cloudinary in Settings, then use "Back up to Cloudinary".
-                  </p>
-                )}
-
-                <div className="max-h-48 overflow-y-auto space-y-1.5">
-                  {cloudinaryBackups.map((backup) => (
-                    <div
-                      key={backup.publicId}
-                      className="rounded-lg border border-border/20 bg-bg-primary/40 p-2.5 text-[12px]"
+            <div className="shrink-0 px-2 py-1.5"><Input size="sm" placeholder={conn.dbType === 'redis' ? 'Find a key' : 'Find a table'} aria-label={conn.dbType === 'redis' ? 'Find a key' : 'Find a table'} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) openTable(found[0]); if (e.key === 'Escape') setSearch(''); }} /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {overviewError && <div className="p-2"><Message>{overviewError}</Message></div>}
+              {groups.map((g) => (
+                <Section key={g.title} id={`db-list-${g.title}`} title={g.title} count={g.items.length} flush>
+                  {g.items.slice(0, 1000).map((t) => (
+                    <button
+                      key={tableKey(t)}
+                      type="button"
+                      className="wb-list-row"
+                      title={tableKey(t)}
+                      aria-current={!!current && current.kind !== 'sql' && tableKey(current.table) === tableKey(t)}
+                      onClick={() => openTable(t)}
+                      onContextMenu={conn.dbType === 'redis' ? undefined : (e) => showMenu(e, t.name, [
+                        { label: 'Open', run: () => openTable(t) },
+                        { label: 'New query on this table', run: () => newQuery(`SELECT *\nFROM ${quoteTable(conn.dbType, t)}\nLIMIT 100;`, t.name) },
+                        { label: 'Copy name', run: () => void navigator.clipboard.writeText(tableKey(t)) },
+                      ])}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-text-primary truncate" title={backup.filename}>
-                            {backup.filename}
-                          </p>
-                          <p className="text-text-muted mt-0.5">
-                            {backup.serverName && `${backup.serverName} · `}
-                            {backup.dbType && `${backup.dbType} · `}
-                            {backup.dbName && `${backup.dbName} · `}
-                            {backup.createdAt && new Date(backup.createdAt).toLocaleDateString()}
-                          </p>
-                          <p className="text-text-muted">
-                            {backup.size ? `${(backup.size / 1024).toFixed(1)} KB` : ''}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRestoreFromCloudinary(backup.publicId)}
-                          disabled={cloudinaryRestoring === backup.publicId}
-                          className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-warning/15 text-warning text-[12px] font-semibold hover:bg-warning/25 disabled:opacity-50 cursor-pointer transition-colors"
-                        >
-                          {cloudinaryRestoring === backup.publicId ? <RefreshCw size={9} className="animate-spin" /> : <Download size={9} />}
-                          Restore
-                        </button>
-                      </div>
+                      {conn.dbType === 'redis' ? <KeyRound size={13} strokeWidth={1.75} /> : t.view ? <Eye size={13} strokeWidth={1.75} /> : <Table2 size={13} strokeWidth={1.75} />}
+                      <span className="truncate">{t.name}</span>
+                      {t.rows !== undefined && t.rows > 0 && <span className="end tabular-nums" title="About this many rows">{Intl.NumberFormat('en', { notation: 'compact' }).format(t.rows)}</span>}
+                    </button>
+                  ))}
+                </Section>
+              ))}
+              {overview && !groups.length && <p className="wb-note px-3 py-2">{search ? 'Nothing matches.' : conn.dbType === 'redis' ? 'No keys.' : 'No tables yet.'}</p>}
+              {(overview?.more || groups.some((g) => g.items.length > 1000)) && <p className="wb-note px-3 py-2">The list is cut short. Search to find the rest, or read a key in Commands.</p>}
+              {conn.dbType !== 'redis' && (
+                <Section id="db-cloudinary" title="Cloudinary backups" count={cloudBackups.length || undefined} startFolded flush actions={<button type="button" onClick={loadCloudinaryBackups} disabled={cloudLoading} className="wb-icon-btn" title="Load the list" aria-label="Load Cloudinary backups"><RefreshCw size={12} className={cloudLoading ? 'animate-spin' : ''} /></button>}>
+                  {cloudError && <div className="px-3 pb-1.5"><Message>{cloudError}</Message></div>}
+                  {!cloudBackups.length && !cloudError && <p className="wb-note px-3">Press the reload button to list them. Set up Cloudinary in Settings first.</p>}
+                  {cloudBackups.map((b) => (
+                    <div key={b.publicId} className="wb-list-row" title={[b.filename, b.serverName, b.dbType, b.dbName, b.createdAt && new Date(b.createdAt).toLocaleString(), b.size && `${(b.size / 1024).toFixed(1)} KB`].filter(Boolean).join('\n')}>
+                      <Cloud size={13} strokeWidth={1.75} /><span className="truncate">{b.filename}</span>
+                      <span className="end"><Button variant="outline" size="sm" disabled={!!working} onClick={() => handleRestoreFromCloudinary(b.publicId)}>Restore</Button></span>
                     </div>
                   ))}
-                </div>
-
-                {cloudinaryMessage && (
-                  <div className={`p-2 rounded-lg text-[12px] font-mono ${
-                    cloudinaryMessage.type === 'success' ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
-                  }`}>
-                    {cloudinaryMessage.text}
-                  </div>
-                )}
-              </div>
-            )}
+                </Section>
+              )}
+            </div>
           </div>
-        </div>,
-        document.getElementById('database-sidebar-panel')!
+        ),
+        sidebar,
       )}
 
-      {/* Query Editor & Result Grid Workspace */}
-      <div className="flex-1 flex flex-col min-h-0 bg-bg-primary">
-          {status !== 'connected' ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-text-secondary text-xs font-sans gap-2.5 p-6 text-center select-none max-w-lg mx-auto">
-              <Database size={24} className="text-text-muted mb-1" />
-              <p className="font-semibold text-text-primary text-sm">Connect to a database</p>
-              <p className="text-text-muted leading-relaxed">
-                Pick a database container or enter connection details in the sidebar. The connection goes through your SSH session, so the database port doesn't need to be public.
-              </p>
-            </div>
-          ) : (
-            <div className="flex-grow flex flex-col min-h-0">
-              {/* Query input editor */}
-              <div className="border-b border-border/20 p-4 flex flex-col gap-3 shrink-0">
-                {dbType === 'redis' ? (
-                  <>
-                    <div className="flex flex-wrap justify-between items-center gap-2 select-none">
-                      <h3 className="text-xs font-semibold text-text-secondary">
-                        Redis Console
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <QueryLibrary scope={historyScope} currentQuery={queryText} onLoad={setQueryText} />
-                        <button
-                          type="button"
-                          onClick={() => setQueryText('')}
-                          className="px-2.5 py-1 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-lg transition-all cursor-pointer font-semibold"
-                        >
-                          Clear
-                        </button>
-                        <Button
-                          onClick={handleRunQuery}
-                          disabled={queryLoading || !queryText.trim()}
-                        >
-                          {queryLoading ? <RefreshCw size={12} className="animate-spin" /> : <Play size={12} />}
-                          Run Query
-                        </Button>
-                      </div>
-                    </div>
-
-                    <Textarea
-                      value={queryText}
-                      onChange={(e) => setQueryText(e.target.value)}
-                      placeholder="e.g. GET mykey&#10;     HGETALL user:100&#10;     KEYS *" className="h-24 font-mono resize-none select-text"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap justify-between items-center gap-2 select-none">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-xs font-semibold text-text-secondary">
-                          SQL editor
-                        </h3>
-                        <QueryLibrary scope={historyScope} currentQuery={queryText} onLoad={setQueryText} />
-                      </div>
-                      {dbType !== 'sqlite' && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            ref={importFileInputRef}
-                            type="file"
-                            accept=".sql,application/sql,text/sql,text/plain"
-                            className="hidden"
-                            onChange={(e) => handleImportSqlFile(e.target.files?.[0] || null)}
-                          />
-                          <input
-                            ref={importFullFileInputRef}
-                            type="file"
-                            accept=".sql,application/sql,text/sql,text/plain"
-                            className="hidden"
-                            onChange={(e) => handleImportFullSqlFile(e.target.files?.[0] || null)}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => importFileInputRef.current?.click()}
-                            disabled={importLoading || !!exportLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-warning/35 bg-warning/10 text-warning hover:bg-warning/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                          >
-                            {importLoading ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} className="rotate-180" />}
-                            Import SQL
-                          </button>
-                          <Button variant="softDestructive" size="sm"
-                            onClick={() => importFullFileInputRef.current?.click()}
-                            disabled={importLoading || !!exportLoading}
-                            title="Deletes everything in the database, then imports a SQL file"
-                          >
-                            {importLoading ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} className="rotate-180" />}
-                            Wipe and import
-                          </Button>
-                          <button
-                            type="button"
-                            onClick={() => handleExportSql('schema')}
-                            disabled={!!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                          >
-                            {exportLoading === 'schema' ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} />}
-                            Export Schema
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExportSql('data')}
-                            disabled={!!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-border/30 bg-bg-secondary hover:bg-bg-tertiary rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                          >
-                            {exportLoading === 'data' ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} />}
-                            Export Data
-                          </button>
-                          <Button variant="soft" size="sm"
-                            onClick={() => handleExportSql('full')}
-                            disabled={!!exportLoading || importLoading}
-                          >
-                            {exportLoading === 'full' ? <RefreshCw size={10} className="animate-spin" /> : <Download size={10} />}
-                            Export Full
-                          </Button>
-                          <button
-                            type="button"
-                            onClick={handleBackupToCloudinary}
-                            disabled={!!cloudinaryUploading || !!exportLoading || importLoading}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold border border-sky-500/35 bg-sky-500/10 text-sky-400 hover:bg-sky-500/15 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                          >
-                            {cloudinaryUploading ? <RefreshCw size={10} className="animate-spin" /> : <Cloud size={10} />}
-                            Back up to Cloudinary
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {importLog.length > 0 && (
-                      <div className="border border-border/20 bg-bg-tertiary/30 rounded-xl overflow-hidden shadow-sm mb-2">
-                        <div className="max-h-24 overflow-y-auto p-2 text-[12px] font-mono text-text-muted leading-relaxed select-text">
-                          {importLog.map((line, i) => (
-                            <div key={i} className={line.startsWith('Error') ? 'text-error' : line.includes('complete') ? 'text-success' : ''}>{line}</div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="border border-border/20 bg-bg-secondary/35 rounded-xl overflow-hidden flex flex-col shadow-sm">
-                      <div className="h-36">
-                        <Editor
-                          height="100%"
-                          language="sql"
-                          theme={monacoTheme}
-                          value={queryText}
-                          onChange={(val) => setQueryText(val || '')}
-                          onMount={(editor, monaco) => {
-                            sqlEditorRef.current = editor;
-                            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => void runQueryRef.current());
-                            editor.onDidChangeCursorSelection(() => setHasSqlSelection(!(editor.getSelection()?.isEmpty() ?? true)));
-                            editor.onDidDispose(() => { if (sqlEditorRef.current === editor) sqlEditorRef.current = null; });
-                          }}
-                          options={{
-                            minimap: { enabled: false },
-                            contextmenu: false,
-                            scrollBeyondLastLine: false,
-                            fontSize: 12,
-                            fontFamily: "var(--font-mono), Menlo, Monaco, Consolas, monospace",
-                            lineNumbers: 'on',
-                            automaticLayout: true,
-                            scrollbar: {
-                              verticalScrollbarSize: 8,
-                              horizontalScrollbarSize: 8,
-                            },
-                            suggest: {
-                              showKeywords: true,
-                              showSnippets: true,
-                            },
-                            wordWrap: 'on',
-                          }}
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/20 px-4 py-2.5 bg-bg-secondary/45 text-xs select-none">
-                        <div className="min-w-0 flex items-center gap-3">
-                          {executionTime !== null && filteredResults && (
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-text-secondary">
-                              <span>Duration: <strong className="text-text-primary">{executionTime}ms</strong></span>
-                              <span className="w-[1px] h-3 bg-border/20" />
-                              <span>Total Rows: <strong className="text-text-primary">{filteredResults.length}</strong></span>
-                              <span className="w-[1px] h-3 bg-border/20" />
-                              <span>Page: <strong className="text-text-primary">{activePage}/{totalPages}</strong></span>
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setQueryText('')}
-                            className="px-2.5 py-1 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-lg transition-all cursor-pointer font-semibold whitespace-nowrap"
-                          >
-                            Clear
-                          </button>
-                          <Button
-                            onClick={handleRunQuery}
-                            disabled={queryLoading || !queryText.trim()}
-                            title={`${hasSqlSelection ? 'Run only the selected text' : 'Run the query'} (${window.serverOperator?.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter)`}
-                          >
-                            {queryLoading ? <RefreshCw size={12} className="animate-spin" /> : <Play size={12} />}
-                            {hasSqlSelection ? 'Run selection' : 'Run Query'}
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {queryError && (
-                  <div className="p-3 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex gap-1.5 items-start font-mono select-text">
-                    <AlertTriangle size={14} className="shrink-0 mt-0.5 text-error" />
-                    <span>{queryError}</span>
-                  </div>
-                )}
-                {tableEditorError && (
-                  <div className="p-3 rounded-xl bg-warning/10 border border-warning/20 text-warning text-xs flex gap-1.5 items-start font-mono select-text">
-                    <AlertTriangle size={14} className="shrink-0 mt-0.5 text-warning" />
-                    <span>{tableEditorError}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Query Results View Grid */}
-              <div className="flex-grow flex flex-col min-h-0">
-                {/* Results controls */}
-                {filteredResults && (
-                  <div className="border-b border-border/20 px-4 py-2.5 bg-bg-secondary/35 flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-bold text-text-primary">Results</h4>
-                      <span className="text-[12px] font-semibold px-2 py-0.5 bg-bg-tertiary border border-border/30 rounded-xl text-text-secondary font-sans">
-                        {filteredResults.length} row{filteredResults.length === 1 ? '' : 's'}
-                      </span>
-                      {isEditableTableView && activeTableName && (
-                        <span className="text-[12px] font-semibold px-2 py-0.5 bg-accent/10 border border-accent/20 rounded-xl text-accent font-sans">
-                          Editable: {activeTableName}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isEditableTableView && tableColumns.length > 0 && (
-                        <Button variant="soft" size="sm"
-                          onClick={beginAddRow}
-                          disabled={addingRow || rowMutationLoading}
-                        >
-                          <Plus size={10} /> Add Row
-                        </Button>
-                      )}
-                      {/* Filter records input */}
-                      <div className="relative">
-                        <Search size={10} className="absolute left-2.5 top-2.5 text-text-muted" />
-                        <Input size="sm"
-                          type="text"
-                          placeholder="Filter rows…"
-                          value={resultsSearch}
-                          onChange={(e) => setResultsSearch(e.target.value)}
- className="pl-6.5 pr-2.5 text-[12px] w-36"
-                        />
-                      </div>
-                      
-                      <Button variant="outline" size="sm"
-                        onClick={exportQueryResultToCSV}
-                        disabled={filteredResults.length === 0}
-                      >
-                        <Download size={10} /> Export CSV
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Spreadsheet-like Table Grid */}
-                <div className="flex-1 overflow-auto min-h-0 bg-bg-primary">
-                  {!filteredResults ? (
-                    <div className="h-full flex flex-col items-center justify-center text-text-secondary text-xs p-6 text-center font-sans select-none max-w-sm mx-auto gap-2">
-                      <HelpCircle size={18} className="text-text-muted" />
-                      <p className="font-semibold text-text-primary">Run a query</p>
-                      <p className="text-[12px] text-text-muted leading-relaxed">
-                        Write a query in the editor above, or double-click a table in the sidebar to select from it.
-                      </p>
-                    </div>
-                  ) : filteredResults.length === 0 ? (
-                    <div className="h-full flex items-center justify-center text-text-muted text-xs p-6 font-sans  select-none">
-                      The statement ran but returned no rows.
-                    </div>
-                  ) : (
-                    <table className="w-full border-collapse text-left font-mono text-[12px] leading-relaxed select-text">
-                      <thead>
-                        <tr className="border-b border-border/20 bg-bg-secondary/35 text-text-secondary sticky top-0 z-10 select-none">
-                          <th className="px-3.5 py-2 font-bold border-r border-border/20">#</th>
-                          {isEditableTableView && (
-                            <th className="px-3.5 py-2 font-bold border-r border-border/20 whitespace-nowrap">Actions</th>
-                          )}
-                          {Object.keys(filteredResults[0]).map((header) => (
-                            <th key={header} className="px-3.5 py-2 font-bold border-r border-border/20 max-w-xs truncate" title={header}>
-                              {header}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/10 text-text-primary">
-                        {isEditableTableView && addingRow && tableColumns.length > 0 && (
-                          <tr className="bg-accent/5 border-b border-accent/10">
-                            <td className="px-3.5 py-2 border-r border-border/10 text-text-muted select-none">New</td>
-                            <td className="px-3.5 py-2 border-r border-border/10">
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={insertRow}
-                                  disabled={rowMutationLoading}
-                                  className="p-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 disabled:opacity-50 transition-colors cursor-pointer"
-                                  title="Insert row"
-                                >
-                                  {rowMutationLoading ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={cancelAddRow}
-                                  disabled={rowMutationLoading}
-                                  className="p-1.5 rounded-lg bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-tertiary disabled:opacity-50 transition-colors cursor-pointer"
-                                  title="Cancel"
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            </td>
-                            {tableColumns.map((column) => (
-                              <td key={column.name} className="px-3.5 py-2 border-r border-border/10 align-top">
-                                <Input size="sm"
-                                  type="text"
-                                  value={newRowValues[column.name] ?? ''}
-                                  onChange={(e) => setNewRowValues((prev) => ({ ...prev, [column.name]: e.target.value }))}
-                                  placeholder={column.nullable ? 'NULL' : column.type || column.name}
- className="px-2.5 text-[12px]"
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        )}
-                        {displayResults && displayResults.map((row, idx) => {
-                          const rowNum = dbType === 'redis' 
-                            ? idx + 1 
-                            : (activePage - 1) * pageSize + idx + 1;
-                          const rowKey = rowIdentityKey(row);
-                          const isEditing = editingRowKey === rowKey;
-                          return (
-                            <tr key={idx} className="hover:bg-bg-tertiary/20 transition-colors duration-150">
-                              <td className="px-3.5 py-1.5 border-r border-border/10 text-text-muted select-none">
-                                {rowNum}
-                              </td>
-                              {isEditableTableView && (
-                                <td className="px-3.5 py-1.5 border-r border-border/10 align-top select-none">
-                                  {isEditing ? (
-                                    <div className="flex items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => saveEditedRow(row)}
-                                        disabled={rowMutationLoading}
-                                        className="p-1.5 rounded-lg bg-success/15 text-success hover:bg-success/25 disabled:opacity-50 transition-colors cursor-pointer"
-                                        title="Save row"
-                                      >
-                                        {rowMutationLoading ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={cancelEditRow}
-                                        disabled={rowMutationLoading}
-                                        className="p-1.5 rounded-lg bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-tertiary disabled:opacity-50 transition-colors cursor-pointer"
-                                        title="Cancel"
-                                      >
-                                        <X size={12} />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => beginEditRow(row)}
-                                        disabled={rowMutationLoading}
-                                        className="p-1.5 rounded-lg bg-accent/15 text-accent hover:bg-accent/25 disabled:opacity-50 transition-colors cursor-pointer"
-                                        title="Edit row"
-                                      >
-                                        <Pencil size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => deleteRow(row)}
-                                        disabled={rowMutationLoading}
-                                        className="p-1.5 rounded-lg bg-error/15 text-error hover:bg-error/25 disabled:opacity-50 transition-colors cursor-pointer"
-                                        title="Delete row"
-                                      >
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </div>
-                                  )}
-                                </td>
-                              )}
-                              {Object.keys(filteredResults[0]).map((header) => {
-                                const val = row[header];
-                                const renderVal = val === null || val === undefined 
-                                  ? <span className="text-text-muted ">NULL</span>
-                                  : typeof val === 'object' 
-                                    ? JSON.stringify(val) 
-                                    : String(val);
-                                
-                                return (
-                                  <td key={header} className="px-3.5 py-1.5 border-r border-border/10 truncate max-w-md" title={String(renderVal)}>
-                                    {isEditing ? (
-                                      <Input size="sm"
-                                        type="text"
-                                        value={editingRowValues[header] ?? ''}
-                                        onChange={(e) => setEditingRowValues((prev) => ({ ...prev, [header]: e.target.value }))}
-                                        placeholder="NULL"
- className="px-2.5 text-[12px]"
-                                      />
-                                    ) : renderVal}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
+      {!conn ? (
+        <div className="wb-page">
+          {error && <div className="p-3 pb-0"><Message>{error}</Message></div>}
+          {recent.length > 0 && (
+            <Section id="db-recent" title="Used before" flush>
+              {recent.map((r) => (
+                <div key={r.dbType + describe(r)} className="wb-list-row group">
+                  <Database size={14} strokeWidth={1.75} />
+                  <button type="button" className="flex min-w-0 flex-1 cursor-pointer gap-2 text-left" disabled={!!connecting} onClick={() => {
+                    // Passwords are not kept, so one from a running container is used, or it is asked for.
+                    const box = docker.find((d) => d.dbType === r.dbType && d.host === r.host && d.port === r.port && d.username === r.username);
+                    const target = { ...r, password: box?.password ?? '' };
+                    if (r.dbType === 'sqlite' || box) void connect(target, describe(r));
+                    else { setForm(target); setTimeout(() => document.getElementById('db-password')?.focus()); }
+                  }}>
+                    <span className="truncate font-mono">{describe(r)}</span><span className="text-text-muted">{ENGINES[r.dbType]?.label}</span>
+                  </button>
+                  <button type="button" className="wb-icon-btn end" title="Forget" aria-label={`Forget ${describe(r)}`} onClick={() => { const list = recent.filter((x) => x !== r); localStorage.setItem(recentKey(serverId), JSON.stringify(list)); setRecent(list); }}><X size={12} /></button>
                 </div>
-
-                {/* Pagination footer for SQL engines */}
-                {dbType !== 'redis' && filteredResults && filteredResults.length > 0 && (
-                  <div className="border-t border-border/20 px-4 py-2 bg-bg-secondary/45 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs text-text-secondary font-sans select-none">
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center gap-1.5">
-                        <span>Page Limit:</span>
-                        <Select
-                          value={String(pageSize)}
-                          onChange={(val) => {
-                            setPageSize(Number(val));
-                            setCurrentPage(1);
-                          }}
-                          size="sm"
-                          containerClassName="w-20"
-                          options={[
-                            { value: '10', label: '10' },
-                            { value: '25', label: '25' },
-                            { value: '50', label: '50' },
-                            { value: '100', label: '100' },
-                          ]}
-                        />
-                      </div>
-                      <span>
-                        Showing <strong className="text-text-primary">{(activePage - 1) * pageSize + 1}</strong> to{' '}
-                        <strong className="text-text-primary font-semibold">
-                          {Math.min(activePage * pageSize, totalRows)}
-                        </strong>{' '}
-                        of <strong className="text-text-primary">{totalRows}</strong> rows
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(1)}
-                        disabled={activePage === 1}
-                        className="px-3 py-1.5 border border-border/30 hover:bg-bg-tertiary disabled:opacity-40 disabled:hover:bg-transparent rounded-xl text-xs transition-colors cursor-pointer font-semibold shadow-xs"
-                        title="First Page"
-                      >
-                        First
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                        disabled={activePage === 1}
-                        className="px-3 py-1.5 border border-border/30 hover:bg-bg-tertiary disabled:opacity-40 disabled:hover:bg-transparent rounded-xl text-xs transition-colors cursor-pointer font-semibold shadow-xs"
-                        title="Previous Page"
-                      >
-                        Prev
-                      </button>
-                      <span className="px-2.5 font-mono text-text-primary font-bold">
-                        {activePage} / {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                        disabled={activePage === totalPages}
-                        className="px-3 py-1.5 border border-border/30 hover:bg-bg-tertiary disabled:opacity-40 disabled:hover:bg-transparent rounded-xl text-xs transition-colors cursor-pointer font-semibold shadow-xs"
-                        title="Next Page"
-                      >
-                        Next
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(totalPages)}
-                        disabled={activePage === totalPages}
-                        className="px-3 py-1.5 border border-border/30 hover:bg-bg-tertiary disabled:opacity-40 disabled:hover:bg-transparent rounded-xl text-xs transition-colors cursor-pointer font-semibold shadow-xs"
-                        title="Last Page"
-                      >
-                        Last
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+              ))}
+            </Section>
           )}
+          <Section id="db-docker" title="Running in Docker" count={docker.length || undefined} flush actions={<button type="button" onClick={() => void findDocker()} disabled={dockerLoading} className="wb-icon-btn" title="Look again" aria-label="Look for databases again"><RefreshCw size={12} className={dockerLoading ? 'animate-spin' : ''} /></button>}>
+            {dockerError ? <div className="px-3"><Message>{dockerError}</Message></div>
+              : !docker.length ? <p className="wb-note px-3">{dockerLoading ? 'Looking…' : 'No database containers are running here.'}</p>
+                : docker.map(({ id, name, image, source, state: _s, status: _t, ...t }) => (
+                  <button key={id} type="button" className="wb-list-row" disabled={!!connecting} title={`${image.startsWith('sha256:') ? '' : `${image}\n`}${describe({ ...t, filePath: '' })}${source === 'container-ip' ? '\nThrough the container’s own address' : ''}`} onClick={() => void connect({ ...t, filePath: '' }, name)}>
+                    <Database size={14} strokeWidth={1.75} />
+                    <span className="w-60 shrink-0 truncate">{name}</span>
+                    <span className="truncate text-text-muted">{ENGINES[t.dbType]?.label ?? t.dbType}{t.database && t.dbType !== 'redis' ? `, ${t.database}` : ''}</span>
+                    <span className="end">{connecting === name ? 'Connecting…' : t.port}</span>
+                  </button>
+                ))}
+          </Section>
+          <form onSubmit={(e) => { e.preventDefault(); void connect(form, 'form'); }}>
+            <Section id="db-connection" title="Connect to another database" note={currentServer.connectionType === 'local' ? undefined : 'The connection goes through SSH, so the database port can stay closed to the internet.'}>
+              <Field label="Type"><Select size="sm" value={form.dbType} onChange={(v) => setForm(blank(v as DbType))} options={Object.entries(ENGINES).map(([value, e]) => ({ value, label: e.label }))} /></Field>
+              {form.dbType === 'sqlite' ? <Field label="File" htmlFor="db-filePath"><Input {...field('filePath')} placeholder="/var/data/app.db" className="font-mono" /></Field> : (
+                <>
+                  <Field label="Host and port" htmlFor="db-host"><span className="flex gap-1.5"><Input {...field('host')} /><Input {...field('port')} aria-label="Port" className="w-20 shrink-0" /></span></Field>
+                  {form.dbType !== 'redis' && <Field label="User" htmlFor="db-username"><Input {...field('username')} /></Field>}
+                  <Field label="Password" htmlFor="db-password">
+                    <span className="relative flex items-center">
+                      <Input {...field('password')} type={showPassword ? 'text' : 'password'} className="pr-8" />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide' : 'Show'} className="wb-icon-btn absolute right-0">{showPassword ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />}</button>
+                    </span>
+                  </Field>
+                  <Field label={form.dbType === 'redis' ? 'Number' : 'Database'} htmlFor="db-database"><Input {...field('database')} placeholder={form.dbType === 'redis' ? '0' : 'Leave empty to choose after connecting'} /></Field>
+                </>
+              )}
+              <Field label=""><Button size="sm" type="submit" loading={connecting === 'form'} disabled={!!connecting || (form.dbType === 'sqlite' && !form.filePath.trim())}>{form.dbType === 'sqlite' ? 'Open' : 'Connect'}</Button></Field>
+            </Section>
+          </form>
         </div>
-      </div>
+      ) : (
+        <>
+          <input ref={importFileInputRef} type="file" accept=".sql,application/sql,text/sql,text/plain" className="hidden" onChange={(e) => handleImportSqlFile(e.target.files?.[0] || null)} />
+          <input ref={importFullFileInputRef} type="file" accept=".sql,application/sql,text/sql,text/plain" className="hidden" onChange={(e) => handleImportFullSqlFile(e.target.files?.[0] || null)} />
+          <div className="wb-filebar text-xs">
+            <div role="tablist" aria-label="Open tables and queries" className="wb-filetabs">
+              {tabs.map((t) => {
+                const Icon = t.kind === 'sql' ? SquareTerminal : t.kind === 'key' ? KeyRound : Table2;
+                const name = t.kind === 'sql' ? t.title : t.table.name;
+                return (
+                  <div key={t.id} role="tab" tabIndex={0} aria-selected={t.id === activeTab} title={t.kind === 'sql' ? undefined : tableKey(t.table) + (t.filters?.length ? '\nFiltered' : '')} onClick={() => setActiveTab(t.id)} onAuxClick={(e) => { if (e.button === 1) void closeTab(t.id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab(t.id); } }}>
+                    <Icon size={13} strokeWidth={1.75} /><span className="truncate">{name}</span>
+                    <button type="button" aria-label={`Close ${name}`} data-dirty={dirty[t.id] || undefined} onClick={(e) => { e.stopPropagation(); void closeTab(t.id); }}><X size={12} /></button>
+                  </div>
+                );
+              })}
+            </div>
+            <span className="flex items-center pr-1"><button type="button" className="wb-icon-btn" title="New query" aria-label="New query" onClick={() => newQuery()}><Plus size={14} /></button></span>
+          </div>
+          {(working || notice) && <div className="flex items-start gap-1 p-2"><div className="min-w-0 flex-1"><Message tone={working ? 'info' : notice!.tone}>{working || notice!.text}</Message></div>{!working && <button type="button" className="wb-icon-btn" title="Close" aria-label="Close message" onClick={() => setNotice(null)}><X size={12} /></button>}</div>}
+          {tabs.map((t) => (t.kind === 'sql'
+            ? <SqlTab key={`${scope}:${t.id}`} serverId={serverId} dbType={conn.dbType} scope={scope} draftKey={`serop-db-draft:${scope}:${t.id}`} initial={t.initial} visible={t.id === activeTab} onWrote={() => void refresh()} />
+            : t.kind === 'key' ? <KeyTab key={`${scope}:${t.id}`} serverId={serverId} name={t.table.name} visible={t.id === activeTab} />
+              : <TableTab key={`${scope}:${t.id}`} serverId={serverId} dbType={conn.dbType} table={t.table} startFilters={t.filters} visible={t.id === activeTab} onDirty={(d) => setDirty((all) => ({ ...all, [t.id]: d }))} onOpenTable={openTable} />))}
+          {!tabs.length && <p className="p-3 text-xs text-text-muted">Pick a table on the left, or start a new query with +.</p>}
+        </>
+      )}
+    </div>
   );
 }

@@ -164,6 +164,9 @@ export function loadThemeChoice(): string {
   return 'default';
 }
 
+/** Fired after the theme changes, whoever changed it. */
+export const THEME_APPLIED_EVENT = 'serop-theme-applied';
+
 /**
  * Applies a theme to the page and saves the choice.
  * A custom theme sets data-app-theme to its base ("default" or "light"), then overrides the colors it defines.
@@ -194,6 +197,7 @@ export function applyTheme(choice: string) {
   } catch {
     // ignore
   }
+  window.dispatchEvent(new Event(THEME_APPLIED_EVENT));
 }
 
 export type ThemeSource = 'installer' | 'admin' | 'user' | 'imported';

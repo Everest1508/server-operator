@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Box, RefreshCw, Loader2, FileText, RotateCw, X, Play, Square, MoreVertical, Pause, Trash2, Zap, Terminal, Database, AlertCircle, Copy, Check, Search } from 'lucide-react';
 import { motion } from 'motion/react';
+import { select, useSelection } from '../workbench/selection';
 import type { ServerConnection, ProxySettings } from '../types';
 import type { DockerContainer } from '../types';
 import { Tooltip } from './Tooltip';
 import { FloatingMenu } from './FloatingMenu';
 import { confirmDialog } from '../utils/confirm';
-import { Button } from './ui/Button';
+import { Button, buttonVariants } from './ui/Button';
 import { Input } from './ui/Input';
 
 const TAB_ALL = '__all__';
@@ -37,11 +38,11 @@ function isLocalWorkspaceConnection(server: ServerConnection | null | undefined)
 // Local commands on Windows run through cmd.exe, which does not understand
 // POSIX single-quote escaping ('...\'...'). Remote SSH targets are always a
 // POSIX shell regardless of host OS, so only switch quoting for local+Windows.
-function usesWindowsShell(server: ServerConnection | null | undefined): boolean {
+export function usesWindowsShell(server: ServerConnection | null | undefined): boolean {
   return isLocalWorkspaceConnection(server) && window.serverOperator?.platform === 'win32';
 }
 
-function quoteShellArg(s: string, windowsShell: boolean): string {
+export function quoteShellArg(s: string, windowsShell: boolean): string {
   const str = s || '';
   return windowsShell ? `"${str.replace(/"/g, '\\"')}"` : `'${str.replace(/'/g, "'\\''")}'`;
 }
@@ -143,6 +144,8 @@ function LogPanel({ title, content, preRef, onClose }: { title: string; content:
 function DockerRow({
   name, subtitle, tone, statusText, primary, menu, busyId, disabled,
   logsOpen, logsLoading, onToggleLogs, menuId, openKey, setOpenKey, menuRef, logs, selected, onSelect,
+  onInspect,
+  inspected,
 }: {
   name: string;
   subtitle?: string;
@@ -163,16 +166,19 @@ function DockerRow({
   selected?: boolean;
   /** Shows a checkbox for bulk actions. */
   onSelect?: (on: boolean) => void;
+  /** Shows this row in the inspector. */
+  onInspect?: () => void;
+  inspected?: boolean;
 }) {
   const open = openKey === menuId;
   const style = TONE_STYLE[tone];
   const spinner = <Loader2 size={14} className="animate-spin text-accent" />;
   return (
     <div className={selected ? 'bg-accent/10' : 'bg-bg-secondary/40'}>
-      <div className="flex items-center gap-3 px-3 py-1.5 hover:bg-bg-tertiary/40 transition-colors">
+      <div onClick={onInspect} data-selected={inspected || undefined} className={`flex items-center gap-3 px-3 py-1.5 transition-colors ${inspected ? 'bg-accent/12' : 'hover:bg-bg-tertiary/40'}`}>
         {onSelect && <input type="checkbox" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${name}`} className="size-3.5 shrink-0 cursor-pointer" />}
         <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} aria-hidden />
-        <p className="min-w-0 flex-1 text-[13px] font-medium text-text-primary truncate" title={name}>{name}</p>
+        <p className="min-w-0 flex-1 text-[13px] font-medium text-text-primary truncate" title={name}>{onInspect ? <button type="button" className="max-w-full truncate text-left" onClick={onInspect}>{name}</button> : name}</p>
         {subtitle && <p className="hidden md:block min-w-0 flex-1 text-xs font-mono text-text-muted truncate" title={subtitle}>{subtitle}</p>}
         {statusText && <span className={`hidden sm:block w-44 shrink-0 truncate text-xs ${style.text}`} title={statusText}>{statusText}</span>}
         <div className="flex w-[116px] items-center justify-end gap-0.5 shrink-0">
@@ -262,6 +268,7 @@ export function DockerView({
   useEffect(() => {
     if (locked && composePaths[0] && activeTab !== composePaths[0]) setActiveTab(composePaths[0]);
   }, [locked, composePaths[0], activeTab]);
+  const selection = useSelection();
   const [containerAction, setContainerAction] = useState<string | null>(null);
   const [composeServiceAction, setComposeServiceAction] = useState<string | null>(null);
   const [restartAllInProgress, setRestartAllInProgress] = useState(false);
@@ -586,30 +593,26 @@ export function DockerView({
   };
   const pickedLabel = `${picked.length} container${picked.length === 1 ? '' : 's'}`;
 
-  const tabCls = (active: boolean) =>
-    `shrink-0 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors truncate max-w-[180px] ${
-      active ? 'bg-bg-tertiary text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/40'
-    }`;
-  const toolBtn = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:bg-bg-tertiary hover:text-text-primary border border-border/30 transition-colors disabled:opacity-50 cursor-pointer';
+  const toolBtn = buttonVariants({ variant: 'outline', size: 'sm' });
 
   return (
     <div className="flex-1 flex flex-col bg-bg-primary min-h-0">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/30 bg-bg-secondary/30 shrink-0">
-        <div role="tablist" className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 p-0.5 scrollbar-none">
+      <div className="wb-viewbar">
+        <div role="tablist" className="wb-viewtabs">
           {!locked && (
-          <button type="button" role="tab" aria-selected={showAllContainers} onClick={() => setActiveTab(TAB_ALL)} className={tabCls(showAllContainers)}>
+          <button type="button" role="tab" aria-selected={showAllContainers} onClick={() => setActiveTab(TAB_ALL)}>
             Containers
           </button>
           )}
           {composePaths.map((p) => (
             <Tooltip key={p} content={p} position="bottom">
-              <button type="button" role="tab" aria-selected={activeTab === p} onClick={() => setActiveTab(p)} className={tabCls(activeTab === p)}>
+              <button type="button" role="tab" aria-selected={activeTab === p} onClick={() => setActiveTab(p)}>
                 {shortName(p)}
               </button>
             </Tooltip>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 ml-4">
+        <div className="wb-viewbar-end">
           <Tooltip content={activeTab === TAB_ALL ? 'Restart all running containers' : 'Restart all services in this compose project'} position="bottom">
             <button
               type="button"
@@ -635,7 +638,7 @@ export function DockerView({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto p-4 space-y-3">
+      <div className="flex-1 overflow-auto p-3 space-y-2">
         {showAllContainers && (
           <>
             {error && (
@@ -643,14 +646,14 @@ export function DockerView({
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="p-5 rounded-xl border border-error/20 bg-error/5 flex flex-col gap-4 text-xs"
+                  className="border-l-2 border-error pl-3 flex flex-col gap-3 text-xs"
                   role="alert"
                 >
                   <div className="flex items-start gap-3">
                     <AlertCircle size={18} className="text-error shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold text-text-primary text-sm">Docker permission denied</h3>
-                      <p className="text-text-secondary mt-1 font-mono text-[12px] whitespace-pre-wrap break-all bg-bg-primary/50 p-3 rounded-lg border border-border/30 select-text">{error}</p>
+                      <p className="text-text-secondary mt-1 font-mono text-[12px] whitespace-pre-wrap break-all select-text">{error}</p>
                     </div>
                   </div>
                   <div className="border-t border-border/30 pt-4">
@@ -660,7 +663,7 @@ export function DockerView({
                     </p>
                     <div className="space-y-2">
                       {[['sudo usermod -aG docker $USER', 'cmd1'], ['newgrp docker', 'cmd2']].map(([cmd, id]) => (
-                        <div key={id} className="flex items-center justify-between gap-3 p-2 bg-bg-tertiary/40 rounded-lg border border-border/20">
+                        <div key={id} className="flex items-center justify-between gap-3 py-0.5">
                           <code className="text-[12px] font-mono text-text-primary select-all">{cmd}</code>
                           <button type="button" aria-label={`Copy ${cmd}`} onClick={() => copyToClipboard(cmd, id)} className={iconBtn}>
                             {copiedCmd === id ? <Check size={13} className="text-success" /> : <Copy size={13} />}
@@ -680,7 +683,7 @@ export function DockerView({
                   </div>
                 </motion.div>
               ) : (
-                <div role="alert" className="rounded-xl border border-error/20 bg-error/5 text-error px-4 py-3 text-xs flex items-start gap-2">
+                <div role="alert" className="border-l-2 border-error text-error px-3 py-1 text-xs flex items-start gap-2">
                   <AlertCircle size={14} className="shrink-0 mt-0.5" />
                   <span className="min-w-0 break-words select-text flex-1">{error}</span>
                   <button type="button" aria-label="Dismiss" onClick={() => setError(null)} className="text-error/70 hover:text-error cursor-pointer shrink-0"><X size={13} /></button>
@@ -715,9 +718,9 @@ export function DockerView({
                     </>
                   ) : (
                     <>
-                      <div role="group" aria-label="Filter by status" className="flex items-center gap-0.5">
+                      <div role="group" aria-label="Filter by status" className="wb-segmented text-xs">
                         {([['all', 'All', containers.length], ['running', 'Running', runningCount], ['stopped', 'Not running', containers.length - runningCount]] as const).map(([id, label, n]) => (
-                          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={tabCls(filter === id)}>
+                          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
                             {label} <span className="tabular-nums opacity-75">{n}</span>
                           </button>
                         ))}
@@ -734,7 +737,7 @@ export function DockerView({
                     No containers match. <button type="button" className="text-accent hover:underline" onClick={() => { setSearch(''); setFilter('all'); }}>Show all</button>
                   </p>
                 )}
-                <div className={`rounded-xl border border-border/50 divide-y divide-border/40 overflow-hidden ${shown.length ? '' : 'hidden'}`}>
+                <div className={`border-y border-border divide-y divide-border/60 -mx-3 ${shown.length ? '' : 'hidden'}`}>
                   {shown.map((c: DockerContainer, i: number) => {
                     const containerId = c.ID || c.Names || '';
                     const containerKey = `all-${containerId}`;
@@ -774,6 +777,8 @@ export function DockerView({
                       <DockerRow
                         key={c.ID || c.Names || i}
                         name={label}
+                        onInspect={() => select({ kind: 'container', id: c.ID || c.Names || '' })}
+                        inspected={selection.kind === 'container' && selection.id === (c.ID || c.Names)}
                         subtitle={image || undefined}
                         tone={tone}
                         selected={selected.has(containerId)}
@@ -816,7 +821,7 @@ export function DockerView({
                     <p className="text-xs text-text-secondary mt-1 max-w-sm">Check that this folder has a docker-compose.yml or compose.yaml.</p>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-border/50 divide-y divide-border/40 overflow-hidden">
+                  <div className="border-y border-border divide-y divide-border/60 -mx-3">
                     {currentServices.map((svc: string) => {
                       const key = logKey(activeTab, svc);
                       const win = usesWindowsShell(currentServer);

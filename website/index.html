@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "2.20.1",
+      "softwareVersion": "3.0.0",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -405,25 +405,55 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 2.20.1</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 3.0.0</h2>
           <p class="section__subtitle">
-            The Deploy terminal stays connected when you switch between servers.
+            Serop is now a real desktop workbench: panels you can arrange, a new file explorer, a rebuilt database screen and a colourful terminal you can make your own.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v2.20.1</span>
-                <h3>Stay Connected</h3>
+                <span class="release-badge">v3.0.0</span>
+                <h3>Workbench</h3>
               </div>
-              <p>2026-12-31</p>
+              <p>2027-01-01</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Deploy</h4>
+                <h4>Workbench</h4>
                 <ul>
-                    <li>The Deploy terminal no longer reconnects when you switch servers. Its output and running commands are still there when you switch back.</li>
-                    <li>The project you picked in Deploy is remembered for each server while its tab is open.</li>
-                    <li>Shortcuts and deploys run on the server you started them on, even if you switch right after clicking.</li>
+                    <li>Drag, split, resize and hide panels, and save the layout as a workspace. Serop comes with workspaces for development, monitoring, databases and more.</li>
+                    <li>The command palette (Ctrl+Shift+P) runs any action, and every keyboard shortcut can be changed in Settings.</li>
+                    <li>The Inspector shows the details of what you select and lets you change them.</li>
+                    <li>Every screen now has the same compact look, in dark and light themes.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Files</h4>
+                <ul>
+                    <li>One explorer for local folders and servers, with search inside files, permissions, archives, and copying between servers.</li>
+                    <li>Deleted and replaced files go to a trash folder, so you can get them back.</li>
+                    <li>Open any file by its path, such as one in /etc, and save protected files as root in one step.</li>
+                    <li>Creating a file with a name that already exists no longer empties the old file.</li>
+                    <li>Fast typing in the editor no longer loses letters.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Database</h4>
+                <ul>
+                    <li>Click a container to connect and a table to see its rows. Tables and queries open in tabs.</li>
+                    <li>Sort, filter and edit rows in the table. Changes are saved together, or not at all.</li>
+                    <li>SQL suggests table and column names, can be stopped, and asks before changing a whole table.</li>
+                    <li>Changes to a SQLite file on a server are now saved on that server. Before, they were lost when you disconnected.</li>
+                    <li>Edits can no longer reach the wrong table or change identical rows, and blank fields in a new row are no longer saved as empty text.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Terminal</h4>
+                <ul>
+                    <li>Commands are coloured while you type in bash and zsh, and the prompt shows the folder and git branch in colour.</li>
+                    <li>Choose from 12 colour themes or make your own, and set the font, size, cursor and prompt in Settings &gt; Terminal.</li>
+                    <li>Ask AI in Deploy folds away to give the terminal the full width.</li>
+                    <li>Local terminals on Linux and macOS show a prompt and run full-screen tools, and closing one ends its shell.</li>
                 </ul>
               </article>
             </div>
@@ -523,7 +553,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v2.20.1</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.0.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

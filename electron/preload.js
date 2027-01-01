@@ -40,6 +40,13 @@ ipcRenderer.on('deploy:job-started', (_event, payload) => {
 ipcRenderer.on('deploy:job-finished', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('deploy:job-finished', { detail: payload }));
 });
+ipcRenderer.on('file-transfer', (_event, payload) => {
+  window.dispatchEvent(new CustomEvent('file-transfer', { detail: payload }));
+});
+
+// File explorer operations (electron/fileOps.js). Only these names can be called.
+const FILE_OPS = ['list', 'create', 'rename', 'transfer', 'trash', 'delete', 'trash-list', 'trash-restore', 'trash-empty', 'permissions', 'read', 'write', 'sudo-unlock', 'sudo-ready', 'search', 'git-status', 'archive', 'extract', 'upload', 'download', 'copy-between', 'cancel'];
+
 ipcRenderer.on('download-progress', (_event, payload) => {
   window.dispatchEvent(new CustomEvent('download-progress', { detail: payload }));
 });
@@ -75,13 +82,10 @@ contextBridge.exposeInMainWorld('serverOperator', {
   startLogStream: (opts) => ipcRenderer.invoke('server:start-log-stream', opts),
   stopComposeLogsStream: (opts) => ipcRenderer.invoke('server:stop-compose-logs-stream', opts),
   readFile: (opts) => ipcRenderer.invoke('server:read-file', opts),
-  writeFile: (opts) => ipcRenderer.invoke('server:write-file', opts),
   listDir: (opts) => ipcRenderer.invoke('server:list-dir', opts),
   statFile: (opts) => ipcRenderer.invoke('server:stat-file', opts),
   mkdir: (opts) => ipcRenderer.invoke('server:mkdir', opts),
-  deletePath: (opts) => ipcRenderer.invoke('server:deletePath', opts),
-  uploadLocalFile: (opts) => ipcRenderer.invoke('server:upload-local-file', opts),
-  uploadLocalPaths: (opts) => ipcRenderer.invoke('server:upload-local-paths', opts),
+  files: Object.fromEntries(FILE_OPS.map((op) => [op, (opts) => ipcRenderer.invoke(`files:${op}`, opts)])),
   // Electron 32+ no longer puts .path on dropped File objects
   getPathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch (_) { return ''; } },
   findFiles: (opts) => ipcRenderer.invoke('server:find-files', opts),
@@ -102,8 +106,7 @@ contextBridge.exposeInMainWorld('serverOperator', {
   clearLogFile: () => ipcRenderer.invoke('app:clear-log-file'),
   connectDatabase: (opts) => ipcRenderer.invoke('database:connect', opts),
   disconnectDatabase: (opts) => ipcRenderer.invoke('database:disconnect', opts),
-  queryDatabase: (opts) => ipcRenderer.invoke('database:query', opts),
-  getDatabaseSchema: (opts) => ipcRenderer.invoke('database:get-schema', opts),
+  db: (action, opts) => ipcRenderer.invoke(`db:${action}`, opts),
   exportDatabaseSql: (opts) => ipcRenderer.invoke('database:export-sql', opts),
   importDatabaseSql: (opts) => ipcRenderer.invoke('database:import-sql', opts),
   importFullDatabaseSql: (opts) => ipcRenderer.invoke('database:import-sql-full', opts),

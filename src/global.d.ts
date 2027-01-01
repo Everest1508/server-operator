@@ -63,16 +63,14 @@ export interface ServerOperatorAPI {
     size?: number;
     error?: string;
   }>;
-  writeFile: (opts: { connection: ServerConnection; filePath: string; content: string; proxy?: ProxySettings; useSudo?: boolean }) => Promise<{
-    ok: boolean;
-    error?: string;
-  }>;
   listDir: (opts: { connection: ServerConnection; dirPath?: string; proxy?: ProxySettings }) => Promise<{
     ok: boolean;
     stdout?: string;
     items?: Array<{ name: string; isDir: boolean; isSymlink?: boolean; size?: number; mtime?: number }>;
     error?: string;
   }>;
+  /** File explorer operations, local and over SSH (electron/fileOps.js). Wrapped by src/explorer/fileApi.ts. */
+  files?: Record<string, (opts: Record<string, unknown>) => Promise<any>>;
   statFile: (opts: { connection: ServerConnection; filePath: string; proxy?: ProxySettings }) => Promise<{
     ok: boolean;
     mtime?: number;
@@ -82,23 +80,6 @@ export interface ServerOperatorAPI {
   mkdir: (opts: { connection: ServerConnection; dirPath: string; proxy?: ProxySettings }) => Promise<{
     ok: boolean;
     error?: string;
-  }>;
-  deletePath: (opts: { connection: ServerConnection; filePath: string; proxy?: ProxySettings }) => Promise<{
-    ok: boolean;
-    error?: string;
-  }>;
-  uploadLocalFile: (opts: {
-    connection: ServerConnection;
-    proxy?: ProxySettings;
-    /** Relative directory on the server (same as file tree), e.g. "." or "src/config". */
-    remoteDir: string;
-  }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; remotePath?: string }>;
-  /** Upload files dropped from Finder / Explorer into remoteDir. Folders are skipped. */
-  uploadLocalPaths?: (opts: { connection: ServerConnection; proxy?: ProxySettings; remoteDir: string; localPaths: string[] }) => Promise<{
-    ok: boolean;
-    uploaded: string[];
-    skipped: string[];
-    failed: { name: string; error: string }[];
   }>;
   /** Local path of a dropped File (Electron 32+ no longer sets File.path). */
   getPathForFile?: (file: File) => string;
@@ -137,7 +118,7 @@ export interface ServerOperatorAPI {
     code?: number;
     error?: string;
   }>;
-  openShell: (opts: { connection: ServerConnection; proxy?: ProxySettings; cols?: number; rows?: number }) => Promise<{ ok: boolean; shellId?: string; error?: string }>;
+  openShell: (opts: { connection: ServerConnection; proxy?: ProxySettings; cols?: number; rows?: number; prompt?: string }) => Promise<{ ok: boolean; shellId?: string; error?: string }>;
   closeShell: (opts: { shellId: string }) => Promise<void>;
   shellWrite: (opts: { shellId: string; data: string }) => Promise<void>;
   loadThemeFolders: () => Promise<{ file: string; source: 'installer' | 'admin' | 'user'; text?: string; error?: string }[]>;
@@ -159,8 +140,8 @@ export interface ServerOperatorAPI {
     config: Record<string, string>;
   }) => Promise<{ ok: boolean; localPort?: number; error?: string }>;
   disconnectDatabase: (opts: { serverId: string }) => Promise<{ ok: boolean; error?: string }>;
-  queryDatabase: (opts: { serverId: string; query: string }) => Promise<{ ok: boolean; result?: any; error?: string }>;
-  getDatabaseSchema: (opts: { serverId: string }) => Promise<{ ok: boolean; tables?: string[]; keys?: string[]; error?: string }>;
+  /** See src/database/dbApi.ts for the actions and their types. */
+  db: (action: string, opts: { serverId: string } & Record<string, unknown>) => Promise<any>;
   exportDatabaseSql: (opts: { serverId: string; mode: 'schema' | 'data' | 'full' }) => Promise<{ ok: boolean; sql?: string; filename?: string; error?: string }>;
   importDatabaseSql: (opts: { serverId: string; sql: string }) => Promise<{ ok: boolean; statements?: number; error?: string; lastStatement?: string }>;
   importFullDatabaseSql: (opts: { serverId: string; sql: string }) => Promise<{ ok: boolean; statements?: number; error?: string; lastStatement?: string }>;

@@ -23,6 +23,61 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '3.0.0',
+    codename: 'Workbench',
+    date: '2027-01-01',
+    summary:
+      "Serop is now a real desktop workbench: panels you can arrange, a new file explorer, a rebuilt database screen and a colourful terminal you can make your own.",
+    groups: [
+      {
+        label: 'Workbench',
+        icon: Layers,
+        color: '#60a5fa',
+        items: [
+          { type: 'feat', text: "Drag, split, resize and hide panels, and save the layout as a workspace. Serop comes with workspaces for development, monitoring, databases and more." },
+          { type: 'feat', text: "The command palette (Ctrl+Shift+P) runs any action, and every keyboard shortcut can be changed in Settings." },
+          { type: 'feat', text: "The Inspector shows the details of what you select and lets you change them." },
+          { type: 'improve', text: "Every screen now has the same compact look, in dark and light themes." },
+        ],
+      },
+      {
+        label: 'Files',
+        icon: FolderTree,
+        color: '#fbbf24',
+        items: [
+          { type: 'feat', text: "One explorer for local folders and servers, with search inside files, permissions, archives, and copying between servers." },
+          { type: 'feat', text: "Deleted and replaced files go to a trash folder, so you can get them back." },
+          { type: 'feat', text: "Open any file by its path, such as one in /etc, and save protected files as root in one step." },
+          { type: 'fix', text: "Creating a file with a name that already exists no longer empties the old file." },
+          { type: 'fix', text: "Fast typing in the editor no longer loses letters." },
+        ],
+      },
+      {
+        label: 'Database',
+        icon: Database,
+        color: '#34d399',
+        items: [
+          { type: 'feat', text: "Click a container to connect and a table to see its rows. Tables and queries open in tabs." },
+          { type: 'feat', text: "Sort, filter and edit rows in the table. Changes are saved together, or not at all." },
+          { type: 'feat', text: "SQL suggests table and column names, can be stopped, and asks before changing a whole table." },
+          { type: 'fix', text: "Changes to a SQLite file on a server are now saved on that server. Before, they were lost when you disconnected." },
+          { type: 'fix', text: "Edits can no longer reach the wrong table or change identical rows, and blank fields in a new row are no longer saved as empty text." },
+        ],
+      },
+      {
+        label: 'Terminal',
+        icon: TerminalSquare,
+        color: '#a78bfa',
+        items: [
+          { type: 'feat', text: "Commands are coloured while you type in bash and zsh, and the prompt shows the folder and git branch in colour." },
+          { type: 'feat', text: "Choose from 12 colour themes or make your own, and set the font, size, cursor and prompt in Settings > Terminal." },
+          { type: 'feat', text: "Ask AI in Deploy folds away to give the terminal the full width." },
+          { type: 'fix', text: "Local terminals on Linux and macOS show a prompt and run full-screen tools, and closing one ends its shell." },
+        ],
+      },
+    ],
+  },
+  {
     version: '2.20.1',
     codename: 'Stay Connected',
     date: '2026-12-31',

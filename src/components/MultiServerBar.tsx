@@ -54,9 +54,9 @@ export function MultiServerBar({
   };
 
   return (
-    <div className="flex items-center gap-1.5 select-none relative z-40" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+    <div className="flex items-center gap-1 select-none relative z-40 min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       {tabs.length > 0 && (
-        <div className="flex items-center gap-1 overflow-x-auto max-w-[400px] no-scrollbar py-0.5">
+        <div className="flex items-center gap-1 overflow-x-auto min-w-0 max-w-[36vw] [scrollbar-width:none]">
           {tabs.map((t) => {
             const isActive = activeTabId === t.tabId;
             const s = t.server;
@@ -71,7 +71,7 @@ export function MultiServerBar({
                 }}
                 title={`${s.name} (${s.host})${s.production ? ' · production' : ''}`}
                 style={s.color ? { borderColor: `color-mix(in srgb, ${s.color} ${isActive ? 80 : 40}%, transparent)` } : undefined}
-                className={`flex items-center gap-2 px-2.5 py-1 rounded-lg cursor-pointer shrink-0 max-w-[180px] min-w-0 group border transition-all duration-150 text-xs ${
+                className={`flex items-center gap-1.5 px-2 h-6 rounded-md cursor-pointer shrink-0 max-w-[180px] min-w-0 group border transition-colors text-xs ${
                   isActive
                     ? `bg-bg-primary font-semibold shadow-sm ${s.production ? 'border-error/60 text-error' : 'border-border/40 text-accent'}`
                     : `bg-bg-tertiary/40 hover:bg-bg-tertiary hover:text-text-primary ${s.production ? 'border-error/30 text-error/80' : 'border-transparent text-text-secondary'}`
@@ -101,15 +101,15 @@ export function MultiServerBar({
         <button
           type="button"
           onClick={() => setDropdownOpen((prev) => !prev)}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-all duration-150 shrink-0 cursor-pointer shadow-sm ${
+          className={`flex items-center gap-1.5 px-2 h-6 rounded-md border text-xs font-medium transition-colors shrink-0 cursor-pointer ${
             dropdownOpen
               ? 'bg-bg-tertiary border-accent/50 text-accent ring-1 ring-accent/20'
-              : 'bg-bg-tertiary/50 hover:bg-bg-tertiary border-border/40 text-text-secondary hover:text-accent'
+              : 'border-transparent hover:bg-bg-tertiary text-text-secondary hover:text-text-primary'
           }`}
           title="Open a server in a new tab" aria-haspopup="menu" aria-expanded={dropdownOpen}
         >
-          <Plus size={13} className="text-accent" />
-          <span>Open server</span>
+          <Plus size={13} />
+          <span className={tabs.length ? 'sr-only' : ''}>Open server</span>
         </button>
 
         {dropdownOpen && (

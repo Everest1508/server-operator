@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, RefreshCw, Copy, Check, Play, AlertTriangle, Info, CircleCheck } from 'lucide-react';
+import { Message, Status, type Tone } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Button } from './ui/Button';
 import { confirmDialog } from '../utils/confirm';
@@ -17,12 +18,14 @@ interface StoredScan {
 
 const storageKey = (serverId: string) => `serop-security-scan:${serverId}`;
 
-const SEVERITY_STYLE: Record<Severity, { label: string; chip: string; border: string; icon: JSX.Element }> = {
-  critical: { label: 'Critical', chip: 'bg-error/10 text-error border-error/25', border: 'border-error/30', icon: <ShieldAlert size={14} className="text-error shrink-0" /> },
-  warning: { label: 'Warning', chip: 'bg-warning/10 text-warning border-warning/25', border: 'border-warning/30', icon: <AlertTriangle size={14} className="text-warning shrink-0" /> },
-  info: { label: 'Info', chip: 'bg-accent/10 text-accent border-accent/25', border: 'border-border/25', icon: <Info size={14} className="text-accent shrink-0" /> },
-  ok: { label: 'OK', chip: 'bg-success/10 text-success border-success/25', border: 'border-success/30', icon: <CircleCheck size={14} className="text-success shrink-0" /> },
+const SEVERITY_STYLE: Record<Severity, { label: string; icon: JSX.Element }> = {
+  critical: { label: 'Critical', icon: <ShieldAlert size={14} className="text-error shrink-0" /> },
+  warning: { label: 'Warning', icon: <AlertTriangle size={14} className="text-warning shrink-0" /> },
+  info: { label: 'Info', icon: <Info size={14} className="text-accent shrink-0" /> },
+  ok: { label: 'OK', icon: <CircleCheck size={14} className="text-success shrink-0" /> },
 };
+
+const SEVERITY_TONE: Record<Severity, Tone> = { critical: 'error', warning: 'warning', info: 'accent', ok: 'success' };
 
 function loadStored(serverId: string): StoredScan | null {
   try {
@@ -112,23 +115,17 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-4 select-none">
         <div>
-          <h3 className="text-sm font-semibold text-text-primary">Security check</h3>
-          <p className="text-xs text-text-muted mt-1 leading-relaxed max-w-xl">
+          <p className="wb-note max-w-2xl">
             Looks for databases open to the internet, missing or weak passwords, signs of a crypto miner, password SSH logins and a disabled firewall. The check only reads; nothing on the server changes unless you run a fix.
           </p>
         </div>
-        <Button onClick={runScan} disabled={loading}>
+        <Button size="sm" onClick={runScan} disabled={loading}>
           {loading ? <RefreshCw size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
           {scan ? 'Run again' : 'Run check'}
         </Button>
       </div>
 
-      {error && (
-        <div role="alert" className="p-3 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex gap-1.5 items-start font-mono select-text">
-          <AlertTriangle size={13} className="shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <Message>{error}</Message>}
 
       {loading && !scan && (
         <div className="flex items-center justify-center py-10 gap-2 text-text-muted text-xs select-none">
@@ -146,26 +143,24 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
 
       {scan && (
         <>
-          <div className="flex flex-wrap items-center gap-2 select-none">
+          <div className="flex flex-wrap items-center gap-4 text-xs select-none">
             {(['critical', 'warning', 'info'] as const).map((s) => (
-              <span key={s} className={`px-2.5 py-1 rounded-full text-[12px] font-semibold border ${SEVERITY_STYLE[s].chip}`}>
-                {counts[s]} {SEVERITY_STYLE[s].label.toLowerCase()}
-              </span>
+              <Status key={s} tone={SEVERITY_TONE[s]}>{counts[s]} {SEVERITY_STYLE[s].label.toLowerCase()}</Status>
             ))}
             <span className="text-[12px] text-text-muted ml-1">Last checked {new Date(scan.at).toLocaleString()}</span>
           </div>
 
-          <div className="flex flex-col gap-3">
+          <div className="-mx-3 border-t border-border">
             {scan.findings.map((f) => {
               const st = SEVERITY_STYLE[f.severity];
               return (
-                <div key={f.id} className={`border rounded-xl p-4 bg-bg-secondary/20 flex flex-col gap-2.5 ${st.border}`}>
+                <div key={f.id} className="flex flex-col gap-2 border-b border-border px-3 py-2.5">
                   <div className="flex items-start gap-2">
                     {st.icon}
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-semibold text-text-primary break-words">{f.title}</span>
-                        <span className={`px-1.5 py-0.5 rounded-md text-[12px] font-semibold border ${st.chip}`}>{f.category}</span>
+                        <span className="text-xs text-text-muted">{f.category}</span>
                       </div>
                       <p className="text-xs text-text-secondary mt-1.5 leading-relaxed whitespace-pre-wrap break-words select-text">{f.detail}</p>
                     </div>
@@ -196,9 +191,7 @@ export function SecurityScan({ currentServer, proxy }: SecurityScanProps) {
                   )}
 
                   {fixMsg?.id === f.id && (
-                    <div role="status" className={`p-2.5 rounded-lg text-[12px] font-mono whitespace-pre-wrap select-text ${fixMsg.ok ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
-                      {fixMsg.text}
-                    </div>
+                    <Message tone={fixMsg.ok ? 'success' : 'error'}>{fixMsg.text}</Message>
                   )}
                 </div>
               );

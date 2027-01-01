@@ -1,22 +1,39 @@
 @import "tailwindcss";
+@import "./workbench/workbench.css";
 
+/* Design tokens. The full specification is in design.md. Surfaces are solid hex on purpose: the code editor and the
+   terminal read these variables and need plain colours. */
 @theme {
   --font-sans: Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace;
-  --color-bg-primary: rgba(30, 30, 30, 0.55);
-  --color-bg-secondary: rgba(37, 37, 38, 0.45);
-  --color-bg-tertiary: rgba(42, 45, 46, 0.40);
-  --color-bg-activity: rgba(51, 51, 51, 0.50);
-  --color-border: rgba(60, 60, 60, 0.50);
-  --color-text-primary: #cccccc;
-  --color-text-secondary: #b0b3b8;
-  --color-text-muted: #9a9fa6;
-  --color-accent: #0078d4;
-  --color-accent-hover: #3794ff;
-  --color-success: #4ec9b0;
-  --color-warning: #dcdcaa;
-  --color-error: #f14c4c;
-  --color-input-bg: rgba(60, 60, 60, 0.40);
+  /* Surfaces, darkest to lightest: frame, work area, panel, raised */
+  --color-bg-activity: #141518;
+  --color-bg-primary: #1a1c1f;
+  --color-bg-secondary: #202226;
+  --color-bg-tertiary: #2c2f35;
+  --color-border: #33363d;
+  --color-text-primary: #dcdee3;
+  --color-text-secondary: #a8adb7;
+  --color-text-muted: #8b919c;
+  --color-accent: #6ea8fe;
+  --color-accent-hover: #93bfff;
+  --color-success: #5cc58a;
+  --color-warning: #e0b04c;
+  --color-error: #f27474;
+  --color-input-bg: #15161a;
+  /* Small radii everywhere: existing classes such as rounded-xl pick these up */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 5px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  /* Shadow means "floating above the layout". Docked things have none. */
+  --shadow-sm: none;
+  --shadow-md: 0 2px 6px rgb(0 0 0 / 0.25);
+  --shadow-lg: 0 6px 18px rgb(0 0 0 / 0.32);
+  --shadow-xl: 0 10px 28px rgb(0 0 0 / 0.38);
+  --shadow-2xl: 0 12px 36px rgb(0 0 0 / 0.42);
 }
 
 /* befui tokens, aliased to the Serop theme vars so built-in and custom themes carry over.
@@ -28,7 +45,7 @@
   --color-card-foreground: var(--color-text-primary);
   --color-popover: var(--color-bg-tertiary);
   --color-popover-foreground: var(--color-text-primary);
-  --color-primary: var(--color-accent);
+  --color-primary: var(--accent-fill);
   --color-primary-foreground: #ffffff;
   --color-secondary: var(--color-bg-tertiary);
   --color-secondary-foreground: var(--color-text-primary);
@@ -43,32 +60,41 @@
 
 :root {
   --glass-blur: 28px;
-  --popover-base: #1c1d21;
+  --popover-base: #24262b;
+  /* The accent is tuned for text and icons. Behind white text it needs to be darker. */
+  --accent-fill: color-mix(in oklab, var(--color-accent) 68%, #0b2a66);
+  /* The same for a delete button. */
+  --danger-fill: #c2353e;
+  /* One number sets the density of every screen: all paddings, gaps and control heights are multiples of it. */
+  --spacing: 0.25rem;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
 }
-:root[data-app-theme='light'] { --popover-base: #f7f8fb; }
+:root[data-density='compact'] { --spacing: 0.225rem; }
+:root:is([data-app-theme='light'], [data-app-theme='paper']) { --accent-fill: var(--color-accent); }
+:root[data-custom-theme] { --accent-fill: var(--color-accent); }
+:root[data-app-theme='light'] { --popover-base: #ffffff; }
 /* Menus that sit inside a backdrop-blurred bar can't blur what's behind them, so give them a solid base. */
 .popover-surface {
-  background: linear-gradient(var(--color-bg-tertiary), var(--color-bg-tertiary)), var(--popover-base);
+  background: var(--popover-base); /* not bg-tertiary: buttons and fields on it would disappear */
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
 :root[data-app-theme='light'] {
-  --color-bg-primary: rgba(247, 248, 252, 0.92);
-  --color-bg-secondary: rgba(236, 238, 245, 0.8);
-  --color-bg-tertiary: rgba(224, 227, 238, 0.85);
-  --color-bg-activity: rgba(213, 217, 231, 0.9);
-  --color-border: rgba(30, 41, 59, 0.14);
-  --color-text-primary: #1f2328;
-  --color-text-secondary: #57606a;
-  --color-text-muted: #626b75;
-  --color-accent: #0a66d4;
-  --color-accent-hover: #0954ad;
-  --color-success: #1a7f37;
-  --color-warning: #9a6700;
-  --color-error: #cf222e;
-  --color-input-bg: rgba(255, 255, 255, 0.85);
-  --glass-blur: 24px;
+  --color-bg-activity: #dfe1e6;
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #f3f4f6;
+  --color-bg-tertiary: #e3e5ea;
+  --color-border: #cdd0d7;
+  --color-text-primary: #1d1f24;
+  --color-text-secondary: #4d535e;
+  --color-text-muted: #636975;
+  --color-accent: #1f5fd0;
+  --color-accent-hover: #184ba6;
+  --color-success: #1a7a3e;
+  --color-warning: #8a5a00;
+  --color-error: #c4282f;
+  --color-input-bg: #ffffff;
 }
 /* Easy-to-read themes: solid panels, strong text contrast */
 :root[data-app-theme='slate'] {
@@ -88,9 +114,6 @@
   --color-error: #ff7b72;
   --color-input-bg: rgba(38,44,55, 1);
 }
-:root[data-app-theme='slate'] body::before {
-  background: rgb(27,31,39);
-}
 :root[data-app-theme='graphite'] {
   --popover-base: #1c1c1e;
   --color-bg-primary: rgba(28,28,30, 1);
@@ -107,9 +130,6 @@
   --color-warning: #fbbf24;
   --color-error: #fb7185;
   --color-input-bg: rgba(44,44,47, 1);
-}
-:root[data-app-theme='graphite'] body::before {
-  background: rgb(28,28,30);
 }
 :root[data-app-theme='midnight'] {
   --popover-base: #12141f;
@@ -128,9 +148,6 @@
   --color-error: #ff7a90;
   --color-input-bg: rgba(30,34,52, 1);
 }
-:root[data-app-theme='midnight'] body::before {
-  background: rgb(18,20,31);
-}
 :root[data-app-theme='paper'] {
   --popover-base: #fbf8f2;
   --color-bg-primary: rgba(251,248,242, 1);
@@ -148,9 +165,6 @@
   --color-error: #b91c1c;
   --color-input-bg: rgba(234,228,216, 1);
 }
-:root[data-app-theme='paper'] body::before {
-  background: rgb(251,248,242);
-}
 
 * {
   box-sizing: border-box;
@@ -160,11 +174,16 @@
   background: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
-/* Keyboard focus: one consistent ring that follows the theme accent. Mouse clicks don't show it. */
-:where(button, a, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+/* Keyboard focus: one consistent ring that follows the theme accent. Mouse clicks don't show it.
+   In the base layer, so a field that draws its own ring (or whose wrapper does) can switch this one off. */
+@layer base {
+  :where(button, a, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -1px;
+  }
 }
+/* A bare input inside a framed box: the box shows the focus. */
+.field-frame:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -187,26 +206,24 @@ body {
   position: relative;
 }
 
+/* Behind the app: solid, unless a custom theme uses see-through colours on the transparent window. */
 body::before {
-  opacity: var(--app-opacity, 1);
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: -1;
+  background: var(--color-bg-activity);
+}
+:root[data-custom-theme] body::before {
+  opacity: var(--app-opacity, 1);
   background: rgba(15, 15, 20, 0.72);
   backdrop-filter: blur(var(--glass-blur, 28px)) saturate(1.2);
-  -webkit-backdrop-filter: blur(var(--glass-blur, 28px)) saturate(1.2);
 }
-
-:root[data-app-theme='light'] body::before {
-  background:
-    radial-gradient(circle at top left, rgba(10, 102, 212, 0.07), transparent 40%),
-    radial-gradient(circle at top right, rgba(99, 102, 241, 0.06), transparent 45%),
-    linear-gradient(160deg, rgba(250, 251, 254, 0.92), rgba(239, 241, 247, 0.9), rgba(232, 235, 244, 0.88));
-  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(1.05);
-  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(1.05);
-}
+/* Appearance > Opacity fades the whole window, so it works the same with every theme. */
+#root { opacity: var(--app-opacity, 1); }
+/* Blur is only for custom see-through themes. */
+:root:not([data-custom-theme]) [class*='backdrop-blur'] { backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 #root {
   height: 100vh;
@@ -223,23 +240,30 @@ body::before {
 /* Scrollbars in base layer */
 @layer base {
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--color-text-muted) 35%, transparent);
-    border-radius: 3px;
-    transition: background 0.2s ease;
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: color-mix(in srgb, var(--color-text-muted) 65%, transparent);
+    background-clip: padding-box;
   }
 }
 
 /* Hide number input spinners for a cleaner, VS Code-like look */
+/* Buttons written before the shared one: same weight as the rest. */
+button.font-semibold, button .font-semibold, button.font-bold { font-weight: 500; }
+/* and a border that can be seen. */
+:is(button, input, textarea):is([class*='border-border/2'], [class*='border-border/3'], [class*='border-border/4'], [class*='border-border/5']):not([class*='border-transparent']) { border-color: var(--color-border); }
+
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
@@ -261,7 +285,7 @@ input[type="number"] {
 .accordion-wrapper.open {
   grid-template-rows: 1fr;
   opacity: 1;
-  visibility: visible;
+  visibility: inherit; /* not "visible": that would show it even while its panel is hidden */
 }
 
 /* Native checkboxes follow the theme instead of glaring white */
@@ -303,3 +327,5 @@ input[type='checkbox'] { accent-color: var(--color-accent); color-scheme: dark; 
   box-shadow: 0 0 6px color-mix(in srgb, var(--color-accent) 70%, transparent);
 }
 @media (prefers-reduced-motion: reduce) { .xterm .xterm-rows .xterm-cursor-bar { animation: none !important; } }
+
+::-webkit-scrollbar-corner { background: transparent; }

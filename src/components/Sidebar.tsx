@@ -1,57 +1,13 @@
-import { useState, useRef, useEffect } from 'react';
-import {
-  Trash2,
-  Server as ServerIcon,
-  Folder,
-  FileCode,
-  Loader2,
-  RefreshCw,
-  FilePlus,
-  FolderPlus,
-  ChevronsUp,
-  GitBranch,
-  FolderGit2,
-  FileText,
-  Box,
-  Upload,
-  Pencil,
-  Scissors,
-  Copy,
-  ClipboardPaste,
-  CopyPlus,
-  Eye,
-  EyeOff,
-  HardDrive,
-  Cloud,
-  KeyRound,
-  Lock,
-  ShieldAlert,
-  ShieldOff,
-  Search,
-  Download,
-} from 'lucide-react';
-import type { ServerConnection, ViewId, FileTreeClipboard, ProxySettings, DockerContainer } from '../types';
-import { buildFileNodes } from '../utils/fileNodes';
-import { FileTree } from './ui/file-tree';
+import { useState } from 'react';
+import { Trash2, Server as ServerIcon, Loader2, Box, HardDrive, Cloud, KeyRound, Lock, ShieldAlert, ShieldOff, Search, BookOpen } from 'lucide-react';
+import { Section } from './ui/view';
+import type { ServerConnection, ViewId, ProxySettings, DockerContainer } from '../types';
 import { Tooltip } from './Tooltip';
 import { NotesSidebar } from './NotesSidebar';
 import { DeploySidebar } from './DeploySidebar';
-import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
 import { useRunningDeployServers } from './DeployJobsDock';
-import { Button } from './ui/Button';
 import { Input } from './ui/Input';
-
-interface FileTreeMenuState {
-  kind: 'entry' | 'background';
-  x: number;
-  y: number;
-  /** Entry path when kind === 'entry' */
-  path?: string;
-  isDir?: boolean;
-  /** Target folder for paste when kind === 'background' */
-  targetDir?: string;
-}
 
 const NO_SERVER_QUIPS = [
   'This tree has no roots yet. Connect a server and it will grow.',
@@ -88,8 +44,6 @@ function NoServerTree() {
 interface SidebarProps {
   /** Containers on the connected server, listed in the Docker sidebar. */
   dockerContainers?: DockerContainer[];
-  /** Path of the file open in the editor, highlighted in the tree. */
-  activeFilePath?: string | null;
   activeView: ViewId;
   servers: ServerConnection[];
   currentServer: ServerConnection | null;
@@ -102,39 +56,7 @@ interface SidebarProps {
   /** Servers open in a tab, shown with a dot. */
   openServerIds?: string[];
   onDismissError: () => void;
-  treeListings?: Record<string, string>;
-  openFolders?: Set<string>;
-  loadingPaths?: Set<string>;
-  filesError?: string | null;
-  currentPath?: string;
-  basePath?: string;
-  onToggleFolder?: (path: string) => void;
   onOpenFile?: (path: string) => void;
-  onLoadDir?: (path: string, forceRefresh?: boolean) => void;
-  onCreateFile?: (name: string) => Promise<{ ok: boolean; error?: string }>;
-  onCreateFolder?: (name: string) => Promise<{ ok: boolean; error?: string }>;
-  /** Create a file inside a specific folder (from the right-click menu). */
-  onCreateFileAt?: (dirPath: string, name: string) => Promise<{ ok: boolean; error?: string }>;
-  /** Create a folder inside a specific folder (from the right-click menu). */
-  onCreateFolderAt?: (dirPath: string, name: string) => Promise<{ ok: boolean; error?: string }>;
-  onDeleteEntry?: (path: string) => Promise<{ ok: boolean; error?: string }>;
-  onCollapseAll?: () => void;
-  onMakeGitRepo?: (path: string) => Promise<{ ok: boolean; error?: string }>;
-  onAddAsProject?: (path: string) => Promise<{ ok: boolean; error?: string }>;
-  onAddToLogs?: (filePath: string) => void;
-  /** Pick a local file and upload into the current browse directory (Electron). */
-  onUploadLocalFile?: () => void | Promise<void>;
-  /** Files dropped onto the tree from Finder / Explorer, to upload into targetDir. */
-  onUploadDroppedFiles?: (targetDir: string, files: File[]) => void | Promise<void>;
-  uploadBusy?: boolean;
-  fileTreeClipboard?: FileTreeClipboard | null;
-  onFileTreeCopyPaths?: (paths: string[]) => void;
-  onFileTreeCutPaths?: (paths: string[]) => void;
-  onFileTreePasteInto?: (targetDir: string) => Promise<{ ok: boolean; error?: string }>;
-  onFileTreeRenamePath?: (path: string) => Promise<{ ok: boolean; error?: string }>;
-  onFileTreeDuplicatePath?: (path: string, isDir: boolean) => Promise<{ ok: boolean; error?: string }>;
-  onFileTreeActionMessage?: (message: string | null) => void;
-  onDownloadRemoteFile?: (remoteFilePath: string) => Promise<{ ok: boolean; canceled?: boolean; error?: string }>;
   selectedGuideId?: string;
   onSelectGuideId?: (id: string) => void;
   proxy?: ProxySettings;
@@ -232,7 +154,7 @@ function ServerList({
               <span className="font-normal text-text-muted">{g.items.length}</span>
             </p>
           )}
-          <ul className="space-y-0.5">
+          <ul>
             {g.items.map((s) => {
               const isSelected = currentServer?.id === s.id;
               const isOpen = openServerIds.includes(s.id);
@@ -240,21 +162,21 @@ function ServerList({
               const Icon = serverTypeIcon(s);
               const state = isSelected ? 'Active' : isOpen ? 'Open in a tab' : 'Not connected';
               return (
-                <li key={s.id} className="group relative rounded-xl">
+                <li key={s.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => onSelectServer(isSelected ? null : s)}
                     disabled={connectingTo !== null}
                     aria-current={isSelected ? 'true' : undefined}
-                    className={`relative w-full min-w-0 flex items-center gap-2.5 pl-3 pr-3 py-2 rounded-xl text-left text-xs transition-colors disabled:opacity-60 ${
-                      isSelected ? 'bg-bg-tertiary/75 text-accent font-semibold' : 'text-text-primary hover:bg-bg-tertiary/35'
+                    className={`relative w-full min-w-0 flex items-center gap-2.5 px-3 py-1.5 text-left text-xs disabled:opacity-60 ${
+                      isSelected ? 'bg-accent/18 text-text-primary' : 'text-text-primary hover:bg-bg-tertiary/50'
                     }`}
                   >
-                    {(s.color || s.production) && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-error/80" style={s.color ? { background: s.color } : undefined} />}
-                    <span className="relative shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-bg-primary/40 border border-border/30" title={state}>
-                      <Icon size={12} className={s.production ? 'text-error' : isSelected ? 'text-accent' : 'text-text-secondary'} />
+                    {(s.color || s.production) && <span aria-hidden className="absolute left-0 top-0 bottom-0 w-[2px] bg-error/80" style={s.color ? { background: s.color } : undefined} />}
+                    <span className="relative shrink-0 flex items-center justify-center w-4" title={state}>
+                      <Icon size={14} strokeWidth={1.75} className={s.production ? 'text-error' : isSelected ? 'text-accent' : 'text-text-secondary'} />
                       <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border-2 border-bg-secondary ${
+                        className={`absolute -bottom-1 -right-1 w-2 h-2 rounded-full border-2 border-bg-secondary ${
                           isSelected ? 'bg-success' : isOpen ? 'bg-success/50' : 'bg-text-muted/50'
                         }`}
                       />
@@ -273,7 +195,7 @@ function ServerList({
                     )}
                     <span className="sr-only">{`, ${state}${s.production ? ', production' : ''}${isDeploying ? ', deploying' : ''}`}</span>
                   </button>
-                  <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 pl-6 rounded-r-xl bg-gradient-to-l from-bg-secondary from-60% to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                  <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 pl-6 bg-gradient-to-l from-bg-secondary from-60% to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     {onSetProduction && (
                       <Tooltip content={s.production ? 'Turn off production mode' : 'Mark as production'} position="top">
                         <button
@@ -312,7 +234,6 @@ function ServerList({
 
 export function Sidebar({
   dockerContainers = [],
-  activeFilePath = null,
   activeView,
   servers,
   currentServer,
@@ -323,35 +244,7 @@ export function Sidebar({
   onSetProduction,
   openServerIds = [],
   onDismissError,
-  treeListings = {},
-  openFolders = new Set(),
-  loadingPaths = new Set(),
-  filesError = null,
-  currentPath = '.',
-  basePath = '.',
-  onToggleFolder,
   onOpenFile,
-  onLoadDir,
-  onCreateFile,
-  onCreateFolder,
-  onCreateFileAt,
-  onCreateFolderAt,
-  onDeleteEntry,
-  onCollapseAll,
-  onMakeGitRepo,
-  onAddAsProject,
-  onAddToLogs,
-  onUploadLocalFile,
-  onUploadDroppedFiles,
-  uploadBusy = false,
-  fileTreeClipboard = null,
-  onFileTreeCopyPaths,
-  onFileTreeCutPaths,
-  onFileTreePasteInto,
-  onFileTreeRenamePath,
-  onFileTreeDuplicatePath,
-  onFileTreeActionMessage,
-  onDownloadRemoteFile,
   selectedGuideId,
   onSelectGuideId,
   proxy = { enabled: false, host: '127.0.0.1', port: 9050 },
@@ -363,301 +256,19 @@ export function Sidebar({
   deployContextLoading = false,
   deployContextError = null,
 }: SidebarProps) {
-  const [creatingType, setCreatingType] = useState<'file' | 'folder' | null>(null);
-  const [creatingName, setCreatingName] = useState('');
-  const [creatingTargetDir, setCreatingTargetDir] = useState<string | null>(null);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [fileTreeMenu, setFileTreeMenu] = useState<FileTreeMenuState | null>(null);
-  const [contextMenuAction, setContextMenuAction] = useState<string | null>(null);
-  const [showDotfiles, setShowDotfiles] = useState(false);
-  // Folder the user is dragging files over (null when not dragging).
-  const [dropDir, setDropDir] = useState<string | null>(null);
-  const createInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!fileTreeMenu) return;
-    const close = () => setFileTreeMenu(null);
-    window.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [fileTreeMenu]);
-
-  useEffect(() => {
-    if (creatingType) {
-      setCreatingName('');
-      setCreateError(null);
-      requestAnimationFrame(() => createInputRef.current?.focus());
-    }
-  }, [creatingType, creatingTargetDir]);
-
-  const handleCreateSubmit = async () => {
-    const name = creatingName.trim();
-    if (!name) {
-      setCreatingType(null);
-      setCreatingTargetDir(null);
-      return;
-    }
-    if (name.includes('/')) {
-      setCreateError('Name cannot contain /');
-      return;
-    }
-    const type = creatingType;
-    const targetDir = creatingTargetDir;
-    setCreating(true);
-    try {
-      let res: { ok: boolean; error?: string } | undefined;
-      if (type === 'file') {
-        if (targetDir != null && onCreateFileAt) {
-          res = await onCreateFileAt(targetDir, name);
-        } else if (onCreateFile) {
-          res = await onCreateFile(name);
-        }
-      } else if (type === 'folder') {
-        if (targetDir != null && onCreateFolderAt) {
-          res = await onCreateFolderAt(targetDir, name);
-        } else if (onCreateFolder) {
-          res = await onCreateFolder(name);
-        }
-      }
-      if (res && !res.ok) {
-        setCreateError(res.error || 'Failed to create');
-        return;
-      }
-      setCreatingType(null);
-      setCreatingTargetDir(null);
-      setCreateError(null);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const handleCreateKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleCreateSubmit();
-    } else if (e.key === 'Escape') {
-      setCreatingType(null);
-      setCreatingTargetDir(null);
-      setCreateError(null);
-    }
-  };
-
-  /** Start creating a file/folder inside `dirPath`. Opens the folder so the inline input is visible. */
-  const startCreate = (dirPath: string, type: 'file' | 'folder') => {
-    const key = (dirPath || '.').trim() || '.';
-    setCreatingTargetDir(key);
-    setCreatingType(type);
-    if (key !== '.' && !openFolders.has(key) && onToggleFolder) onToggleFolder(key);
-  };
-
-  const pathDisplay = currentPath === '.' || currentPath === '' ? basePath || '/' : `${basePath}/${currentPath}`.replace(/^\.\//, '');
-  const showFileBrowser = activeView === 'files' && currentServer && onToggleFolder && onOpenFile && onLoadDir;
-  const canCreate = showFileBrowser && (onCreateFile || onCreateFolder || onCreateFileAt || onCreateFolderAt);
-  const rootLoading = loadingPaths.has('.');
-  const canPasteFiles =
-    Boolean(
-      fileTreeClipboard &&
-      currentServer &&
-      fileTreeClipboard.paths.length > 0 &&
-      fileTreeClipboard.serverId === currentServer.id
-    ) && Boolean(onFileTreePasteInto);
-
-  /** Loading row and the inline "new file/folder" input shown under a folder. */
-  const renderUnder = (path: string, depth: number) => {
-    const key = path || '.';
-    const indent = (depth + 1) * 14 + 6;
-    const creating = creatingTargetDir === key && creatingType;
-    const loading = loadingPaths.has(key) && !treeListings[key] && (key === '.' || openFolders.has(key));
-    if (!creating && !loading) return null;
-    return (
-      <li role="none">
-        {creating && (
-          <div className="flex items-center gap-1.5 py-1 pe-2" style={{ paddingInlineStart: indent + 20 }}>
-            {creatingType === 'folder' ? (
-              <Folder size={16} className="shrink-0 text-primary" />
-            ) : (
-              <FileCode size={16} className="shrink-0 text-muted-foreground" />
-            )}
-            <Input
-              ref={createInputRef}
-              type="text"
-              value={creatingName}
-              onChange={(e) => setCreatingName(e.target.value)}
-              onKeyDown={handleCreateKeyDown}
-              placeholder={creatingType === 'folder' ? 'Folder name' : 'File name'}
-              className="flex-1 min-w-0"
-              aria-label={creatingType === 'folder' ? 'Folder name' : 'File name'}
-            />
-          </div>
-        )}
-        {creating && createError && (
-          <p className="text-error text-xs" style={{ paddingInlineStart: indent + 42 }}>{createError}</p>
-        )}
-        {loading && (
-          <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground" style={{ paddingInlineStart: indent }}>
-            <Loader2 size={14} className="animate-spin shrink-0" /> Loading…
-          </div>
-        )}
-      </li>
-    );
-  };
-
-  const renderDelete = (path: string, isDir: boolean) => {
-    if (!onDeleteEntry) return null;
-    const kind = isDir ? 'folder' : 'file';
-    const name = path.split('/').pop() || path;
-    return (
-      <button
-        type="button"
-        onClick={async () => {
-          if (await confirmDialog(`Delete ${kind} "${name}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) onDeleteEntry(path);
-        }}
-        className="p-0.5 rounded text-text-secondary hover:bg-error/20 hover:text-error cursor-pointer"
-        title={`Delete ${kind} "${name}"`}
-        aria-label={`Delete ${kind} ${name}`}
-      >
-        <Trash2 size={14} />
-      </button>
-    );
-  };
-
+  const [copied, setCopied] = useState('');
   return (
-    <div className="w-full h-full bg-bg-secondary/30 border-r border-border/20 flex flex-col min-w-0">
+    <div className="w-full h-full bg-bg-secondary flex flex-col min-w-0">
       {activeView === 'guide' ? (
-        <div className="flex-1 flex flex-col min-h-0 select-none">
-          <div className="flex items-center justify-between px-4 py-3 shrink-0">
-            <span className="text-xs font-semibold text-text-secondary">Feature Guide</span>
-          </div>
-          <div className="flex-1 overflow-y-auto px-3 space-y-1.5 pb-4">
-            {[
-              { id: 'database', title: 'Database Manager', desc: 'Secure SSH tunneled SQL runner' },
-              { id: 'pipeline', title: 'Deployment Pipeline', desc: 'One-click Git pulls & builds' },
-              { id: 'history', title: 'History & Rollbacks', desc: 'SQLite audit logging & rollbacks' },
-              { id: 'updates', title: 'Auto-Update System', desc: 'GitHub release checking & alerts' },
-            ].map((item) => {
-              const isSelected = selectedGuideId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectGuideId?.(item.id)}
-                  className={`w-full flex flex-col items-start gap-1 p-3 rounded-xl text-left transition-all border duration-200 ${
-                    isSelected
-                      ? 'bg-bg-tertiary border-border/50 text-accent shadow-sm'
-                      : 'bg-transparent border-transparent text-text-secondary hover:bg-bg-tertiary/20 hover:text-text-primary'
-                  }`}
-                >
-                  <span className={`text-[12px] font-bold ${isSelected ? 'text-accent' : 'text-text-primary'}`}>
-                    {item.title}
-                  </span>
-                  <span className="text-[12px] text-text-secondary truncate w-full leading-normal">
-                    {item.desc}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <nav aria-label="Guides" className="flex-1 min-h-0 overflow-y-auto select-none pt-1">
+          {[['database', 'Database manager'], ['pipeline', 'Deploy from Git'], ['history', 'History and rollbacks'], ['updates', 'Updates']].map(([id, title]) => (
+            <button key={id} type="button" className="wb-list-row" aria-current={selectedGuideId === id} onClick={() => onSelectGuideId?.(id)}><BookOpen size={13} strokeWidth={1.75} /><span className="truncate">{title}</span></button>
+          ))}
+        </nav>
       ) : activeView === 'notes' ? (
         <NotesSidebar currentServer={currentServer} onOpenFile={onOpenFile} proxy={proxy} />
       ) : (
         <>
-          <div className="flex items-center justify-between px-4 py-3 shrink-0">
-            <span className="text-xs font-semibold text-text-secondary">
-              {activeView === 'servers' && 'Servers'}
-              {activeView === 'files' && 'Files'}
-              {activeView === 'docker' && 'Docker'}
-              {activeView === 'deploy' && 'Deploy'}
-              {activeView === 'database' && 'Database'}
-              {activeView === 'firewall' && 'Security & Firewall'}
-            </span>
-          </div>
-          {showFileBrowser && (
-            <div className="flex items-center gap-2 px-3 py-1 mb-1 min-w-0">
-              <Tooltip content="Reload file tree" position="bottom">
-                <button
-                  type="button"
-                  onClick={() => onLoadDir('.', true)}
-                  disabled={rootLoading}
-                  className="flex items-center justify-center p-1 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent disabled:opacity-50 transition-colors"
-                  aria-label="Reload file tree"
-                >
-                  <RefreshCw size={12} className={rootLoading ? 'animate-spin' : ''} />
-                </button>
-              </Tooltip>
-              <span className="text-[12px] text-text-muted font-mono truncate flex-1 min-w-0" title={pathDisplay}>{pathDisplay}</span>
-            </div>
-          )}
-          {canCreate && (
-            <div className="flex items-center gap-0.5 px-3 py-1 mb-2">
-              {onCreateFile && (
-                <Tooltip content="New File" position="top">
-                  <button
-                    type="button"
-                    onClick={() => startCreate(currentPath || '.', 'file')}
-                    disabled={creating}
-                    aria-label="New file"
-                    className="p-1.5 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent disabled:opacity-50 transition-colors"
-                  >
-                    <FilePlus size={14} />
-                  </button>
-                </Tooltip>
-              )}
-              {onCreateFolder && (
-                <Tooltip content="New Folder" position="top">
-                  <button
-                    type="button"
-                    onClick={() => startCreate(currentPath || '.', 'folder')}
-                    disabled={creating}
-                    aria-label="New folder"
-                    className="p-1.5 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent disabled:opacity-50 transition-colors"
-                  >
-                    <FolderPlus size={14} />
-                  </button>
-                </Tooltip>
-              )}
-              {onCollapseAll && (
-                <Tooltip content="Collapse all" position="top">
-                  <button
-                    type="button"
-                    onClick={onCollapseAll}
-                    aria-label="Collapse all"
-                    className="p-1.5 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent transition-colors"
-                  >
-                    <ChevronsUp size={14} />
-                  </button>
-                </Tooltip>
-              )}
-              {onUploadLocalFile && (
-                <Tooltip content="Upload local file" position="top">
-                  <button
-                    type="button"
-                    onClick={() => void onUploadLocalFile()}
-                    disabled={creating || uploadBusy}
-                    aria-label="Upload local file"
-                    className="p-1.5 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent disabled:opacity-50 transition-colors"
-                  >
-                    {uploadBusy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                  </button>
-                </Tooltip>
-              )}
-              <Tooltip content={showDotfiles ? "Hide Hidden Files" : "Show Hidden Files"} position="top">
-                <button
-                  type="button"
-                  onClick={() => setShowDotfiles(prev => !prev)}
-                  aria-label={showDotfiles ? "Hide hidden files" : "Show hidden files"}
-                  aria-pressed={showDotfiles}
-                  className={`p-1.5 rounded-md transition-colors ${showDotfiles ? 'text-accent bg-bg-tertiary/60' : 'text-text-secondary hover:bg-bg-tertiary hover:text-accent'}`}
-                >
-                  {showDotfiles ? <Eye size={14} /> : <EyeOff size={14} />}
-                </button>
-              </Tooltip>
-            </div>
-          )}
           {connectionError && (
             <div className="mx-3 mt-1 mb-3 px-3 py-2 rounded-lg bg-error/8 border border-error/20 text-error text-[12px] leading-relaxed">
               <p className="font-semibold">Connection problem</p>
@@ -665,42 +276,21 @@ export function Sidebar({
               <button type="button" onClick={onDismissError} className="mt-1.5 font-semibold underline text-error hover:text-error/80 cursor-pointer">Dismiss</button>
             </div>
           )}
-          <div id="database-sidebar-panel" className="flex-1 flex flex-col overflow-y-auto py-1 min-h-0">
+          <div id="database-sidebar-panel" className="flex-1 flex flex-col overflow-y-auto min-h-0">
             {activeView === 'firewall' && currentServer && (
-              <div className="px-3 py-3 flex flex-col gap-4 select-none">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-text-secondary">Quick Reference</span>
-                  {[
-                    { port: '22', label: 'SSH' },
-                    { port: '80', label: 'HTTP' },
-                    { port: '443', label: 'HTTPS' },
-                    { port: '3306', label: 'MySQL' },
-                    { port: '5432', label: 'PostgreSQL' },
-                    { port: '6379', label: 'Redis' },
-                    { port: '27017', label: 'MongoDB' },
-                    { port: '8080', label: 'Alt HTTP' },
-                  ].map(({ port, label }) => (
-                    <div key={port} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-bg-primary/30 border border-border/15">
-                      <span className="text-[12px] font-mono text-text-primary font-bold">{port}</span>
-                      <span className="text-[12px] text-text-muted">{label}</span>
-                    </div>
+              <div className="select-none">
+                <Section id="security-ports" title="Common ports" flush>
+                  {[['22', 'SSH'], ['80', 'HTTP'], ['443', 'HTTPS'], ['3306', 'MySQL'], ['5432', 'PostgreSQL'], ['6379', 'Redis'], ['27017', 'MongoDB'], ['8080', 'Alternative HTTP']].map(([port, label]) => (
+                    <div key={port} className="wb-list-row"><span>{label}</span><span className="end font-mono">{port}</span></div>
                   ))}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-text-secondary">UFW Commands</span>
-                  {[
-                    'sudo ufw status verbose',
-                    'sudo ufw enable',
-                    'sudo ufw disable',
-                    'sudo ufw allow 80/tcp',
-                    'sudo ufw deny 3306',
-                    'sudo ufw delete 2',
-                    'nmap -p 22 192.168.1.0/24',
-                    'nmap -p 80 --open -T4 10.0.0.0/24',
-                  ].map((cmd) => (
-                    <div key={cmd} className="px-2.5 py-1.5 rounded-lg bg-bg-primary/30 border border-border/15 font-mono text-[10px] text-text-secondary break-all">{cmd}</div>
+                </Section>
+                <Section id="security-commands" title="UFW commands" flush>
+                  {['sudo ufw status verbose', 'sudo ufw enable', 'sudo ufw disable', 'sudo ufw allow 80/tcp', 'sudo ufw deny 3306', 'sudo ufw delete 2', 'nmap -p 22 192.168.1.0/24', 'nmap -p 80 --open -T4 10.0.0.0/24'].map((cmd) => (
+                    <button key={cmd} type="button" className="wb-list-row font-mono" title="Copy" onClick={() => { void navigator.clipboard.writeText(cmd); setCopied(cmd); setTimeout(() => setCopied(''), 1200); }}>
+                      <span className="truncate">{cmd}</span>{copied === cmd && <span className="end font-sans">Copied</span>}
+                    </button>
                   ))}
-                </div>
+                </Section>
               </div>
             )}
             {activeView === 'files' && !currentServer && <NoServerTree />}
@@ -716,86 +306,6 @@ export function Sidebar({
                 onSetProduction={onSetProduction}
               />
             )}
-            {showFileBrowser && (
-              <div
-                className={`relative px-3 font-mono text-xs min-h-[120px] pb-4 rounded-lg ${dropDir !== null ? 'outline outline-1 outline-dashed outline-accent/60 bg-accent/5' : ''}`}
-                onDragOver={(e) => {
-                  if (!onUploadDroppedFiles || !e.dataTransfer.types.includes('Files')) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'copy';
-                  const target = (e.target as HTMLElement).closest('[data-drop-dir]')?.getAttribute('data-drop-dir');
-                  const dir = target ?? (currentPath || '.');
-                  if (dir !== dropDir) setDropDir(dir);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDir(null);
-                }}
-                onDrop={(e) => {
-                  if (!onUploadDroppedFiles || !e.dataTransfer.files.length) return;
-                  e.preventDefault();
-                  const dir = dropDir ?? (currentPath || '.');
-                  setDropDir(null);
-                  void onUploadDroppedFiles(dir, Array.from(e.dataTransfer.files));
-                }}
-                onContextMenu={(e) => {
-                  if ((e.target as HTMLElement).closest('[data-tree-row]')) return;
-                  if ((e.target as HTMLElement).closest('button')) return;
-                  if ((e.target as HTMLElement).closest('input')) return;
-                  if (!canPasteFiles && !(onCreateFileAt || onCreateFolderAt)) return;
-                  e.preventDefault();
-                  setFileTreeMenu({
-                    kind: 'background',
-                    x: e.clientX,
-                    y: e.clientY,
-                    targetDir: currentPath || '.',
-                  });
-                }}
-                onDoubleClick={(e) => {
-                  if ((e.target as HTMLElement).closest('button')) return;
-                  if ((e.target as HTMLElement).closest('input')) return;
-                  if (onCreateFile && !creatingType) startCreate(currentPath || '.', 'file');
-                }}
-              >
-            {dropDir !== null && (
-              <div className="sticky top-0 z-10 mb-1 px-2 py-1 rounded-md bg-accent text-white text-[12px] font-sans font-semibold pointer-events-none truncate">
-                Drop to upload to {dropDir === '.' ? 'the project folder' : dropDir}
-              </div>
-            )}
-            {filesError ? (
-              <p className="text-error p-2 text-xs">{filesError}</p>
-            ) : (
-              <>
-                {!(treeListings['.']?.trim()) && !rootLoading && !creatingType && (
-                  <div className="py-4 px-2 text-text-muted text-xs text-center">
-                    Empty folder. Use New File / New Folder in the toolbar, or refresh.
-                  </div>
-                )}
-                <FileTree
-                  nodes={buildFileNodes((p) => treeListings[p], openFolders, showDotfiles)}
-                  open={openFolders}
-                  onToggle={(p) => onToggleFolder?.(p)}
-                  selected={activeFilePath ?? undefined}
-                  onSelect={(p) => onOpenFile?.(p)}
-                  rowProps={(path, isDir) => {
-                    const dir = isDir ? path : path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
-                    return {
-                      'data-tree-row': true,
-                      'data-drop-dir': dir,
-                      className: isDir && dropDir === path ? 'bg-accent/15 ring-1 ring-inset ring-accent/50' : undefined,
-                      onContextMenu: (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setFileTreeMenu({ kind: 'entry', x: e.clientX, y: e.clientY, path, isDir });
-                      },
-                    };
-                  }}
-                  renderActions={onDeleteEntry && renderDelete}
-                  renderUnder={renderUnder}
-                />
-              </>
-            )}
-          </div>
-        )}
         {activeView === 'docker' && !currentServer && (
           <div className="px-3 pt-2">
             <div className="rounded-xl border border-border/30 bg-bg-primary/60 p-3 text-xs text-text-secondary">
@@ -829,7 +339,7 @@ export function Sidebar({
             {containers.length === 0 ? (
               <p className="px-1 py-3 text-xs text-text-muted">No containers found.</p>
             ) : (
-              <ul className="space-y-0.5">
+              <ul>
                 {containers.map((c, i) => {
                   const status = (c.Status || c.State || '').toLowerCase();
                   const paused = status.includes('paused');
@@ -879,342 +389,6 @@ export function Sidebar({
         )}
 
       </div>
-      {fileTreeMenu && showFileBrowser && (
-        createPortal(<div
-          className="fixed z-50 min-w-[190px] rounded-xl border border-border/40 bg-bg-tertiary/95 py-1.5 px-1 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-top-1 duration-100 font-sans"
-          style={{ left: Math.min(fileTreeMenu.x, window.innerWidth - 210), top: Math.min(fileTreeMenu.y, window.innerHeight - 330) }}
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {fileTreeMenu.kind === 'background' && fileTreeMenu.targetDir != null && (
-            <>
-              {onCreateFileAt && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    startCreate(fileTreeMenu.targetDir!, 'file');
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <FilePlus size={13} className="shrink-0" />
-                  New File
-                </button>
-              )}
-              {onCreateFolderAt && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    startCreate(fileTreeMenu.targetDir!, 'folder');
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <FolderPlus size={13} className="shrink-0" />
-                  New Folder
-                </button>
-              )}
-              {canPasteFiles && (onCreateFileAt || onCreateFolderAt) && (
-                <div className="h-[1px] bg-border/40 my-1 mx-1" />
-              )}
-              {canPasteFiles && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    setContextMenuAction('paste');
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onFileTreePasteInto!(fileTreeMenu.targetDir!);
-                      if (!res.ok && res.error && res.error !== 'Cancelled') {
-                        onFileTreeActionMessage?.(res.error);
-                      }
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <ClipboardPaste size={13} className="shrink-0 animate-pulse" />
-                  {contextMenuAction === 'paste' ? 'Pasting…' : 'Paste here'}
-                </button>
-              )}
-            </>
-          )}
-          {fileTreeMenu.kind === 'entry' && fileTreeMenu.path != null && (
-            <>
-              {fileTreeMenu.isDir && (onCreateFileAt || onCreateFolderAt) && (
-                <>
-                  {onCreateFileAt && (
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                      onClick={() => {
-                        startCreate(fileTreeMenu.path!, 'file');
-                        setFileTreeMenu(null);
-                      }}
-                    >
-                      <FilePlus size={13} className="shrink-0" />
-                      New File
-                    </button>
-                  )}
-                  {onCreateFolderAt && (
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                      onClick={() => {
-                        startCreate(fileTreeMenu.path!, 'folder');
-                        setFileTreeMenu(null);
-                      }}
-                    >
-                      <FolderPlus size={13} className="shrink-0" />
-                      New Folder
-                    </button>
-                  )}
-                  <div className="h-[1px] bg-border/40 my-1 mx-1" />
-                </>
-              )}
-              {!fileTreeMenu.isDir && onCreateFileAt && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    const p = fileTreeMenu.path!;
-                    const parent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.';
-                    startCreate(parent, 'file');
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <FilePlus size={13} className="shrink-0" />
-                  New File here
-                </button>
-              )}
-              {!fileTreeMenu.isDir && onOpenFile && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    onOpenFile(fileTreeMenu.path!);
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <FileCode size={13} className="shrink-0" />
-                  Open
-                </button>
-              )}
-              {!fileTreeMenu.isDir && onDownloadRemoteFile && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={async () => {
-                    const p = fileTreeMenu.path!;
-                    setFileTreeMenu(null);
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onDownloadRemoteFile(p);
-                      if (!res.ok && res.error) onFileTreeActionMessage?.(res.error);
-                    } catch (e) {
-                      onFileTreeActionMessage?.(e instanceof Error ? e.message : 'Download failed');
-                    }
-                  }}
-                >
-                  <Download size={13} className="shrink-0" />
-                  Download
-                </button>
-              )}
-              {onFileTreeRenamePath && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    setContextMenuAction('rename');
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onFileTreeRenamePath(fileTreeMenu.path!);
-                      if (!res.ok && res.error) onFileTreeActionMessage?.(res.error);
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <Pencil size={13} className="shrink-0" />
-                  {contextMenuAction === 'rename' ? 'Renaming…' : 'Rename'}
-                </button>
-              )}
-              {onFileTreeCutPaths && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    onFileTreeCutPaths([fileTreeMenu.path!]);
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <Scissors size={13} className="shrink-0" />
-                  Cut
-                </button>
-              )}
-              {onFileTreeCopyPaths && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                  onClick={() => {
-                    onFileTreeCopyPaths([fileTreeMenu.path!]);
-                    setFileTreeMenu(null);
-                  }}
-                >
-                  <Copy size={13} className="shrink-0" />
-                  Copy
-                </button>
-              )}
-              {canPasteFiles && onFileTreePasteInto && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    const p = fileTreeMenu.path!;
-                    const parent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.';
-                    const targetDir = fileTreeMenu.isDir ? p : parent;
-                    setContextMenuAction('paste');
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onFileTreePasteInto(targetDir);
-                      if (!res.ok && res.error && res.error !== 'Cancelled') {
-                        onFileTreeActionMessage?.(res.error);
-                      }
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <ClipboardPaste size={13} className="shrink-0" />
-                  {contextMenuAction === 'paste' ? 'Pasting…' : 'Paste into'}
-                </button>
-              )}
-              {onFileTreeDuplicatePath && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    setContextMenuAction('dup');
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onFileTreeDuplicatePath(fileTreeMenu.path!, Boolean(fileTreeMenu.isDir));
-                      if (!res.ok && res.error) onFileTreeActionMessage?.(res.error);
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <CopyPlus size={13} className="shrink-0" />
-                  {contextMenuAction === 'dup' ? 'Duplicating…' : 'Duplicate'}
-                </button>
-              )}
-              {onDeleteEntry && (
-                <Button variant="softDestructive" className="w-full"
-                  disabled={!!contextMenuAction}
-                  onClick={async () => {
-                    const p = fileTreeMenu.path!;
-                    const label = p.split('/').pop() || p;
-                    if (!await confirmDialog(`Delete "${label}"?\n\nThis cannot be undone.`, { confirmLabel: 'Delete' })) {
-                      setFileTreeMenu(null);
-                      return;
-                    }
-                    setContextMenuAction('del');
-                    onFileTreeActionMessage?.(null);
-                    try {
-                      const res = await onDeleteEntry(p);
-                      if (!res.ok && res.error) onFileTreeActionMessage?.(res.error);
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <Trash2 size={13} className="shrink-0" />
-                  {contextMenuAction === 'del' ? 'Deleting…' : 'Delete'}
-                </Button>
-              )}
-              {(() => {
-                const path = fileTreeMenu.path!;
-                const name = path.split('/').pop() || path;
-                const isCompose =
-                  !fileTreeMenu.isDir &&
-                  (name.toLowerCase() === 'docker-compose.yml' || name.toLowerCase() === 'docker-compose.yaml');
-                const hasExtras =
-                  (isCompose && onAddToLogs) ||
-                  (fileTreeMenu.isDir && (onMakeGitRepo || onAddAsProject));
-                if (!hasExtras) return null;
-                return <div className="h-[1px] bg-border/40 my-1 mx-1" />;
-              })()}
-              {!fileTreeMenu.isDir && onAddToLogs && (() => {
-                const path = fileTreeMenu.path!;
-                const name = path.split('/').pop() || path;
-                const lower = name.toLowerCase();
-                if (lower !== 'docker-compose.yml' && lower !== 'docker-compose.yaml') return null;
-                return (
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg transition-colors cursor-pointer"
-                    onClick={() => {
-                      onAddToLogs(path);
-                      setFileTreeMenu(null);
-                    }}
-                  >
-                    <FileText size={13} className="shrink-0" />
-                    Add to Logs
-                  </button>
-                );
-              })()}
-              {fileTreeMenu.isDir && onMakeGitRepo && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    setContextMenuAction('git');
-                    try {
-                      await onMakeGitRepo(fileTreeMenu.path!);
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <GitBranch size={13} className="shrink-0" />
-                  {contextMenuAction === 'git' ? 'Initializing…' : 'Make git repo'}
-                </button>
-              )}
-              {fileTreeMenu.isDir && onAddAsProject && (
-                <button
-                  type="button"
-                  disabled={!!contextMenuAction}
-                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-text-primary hover:bg-accent/10 hover:text-accent rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
-                  onClick={async () => {
-                    setContextMenuAction('project');
-                    try {
-                      await onAddAsProject(fileTreeMenu.path!);
-                    } finally {
-                      setContextMenuAction(null);
-                      setFileTreeMenu(null);
-                    }
-                  }}
-                >
-                  <FolderGit2 size={13} className="shrink-0" />
-                  {contextMenuAction === 'project' ? 'Adding…' : 'Add as project'}
-                </button>
-              )}
-            </>
-          )}
-        </div>, document.body)
-      )}
         </>
       )}
     </div>

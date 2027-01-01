@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GitBranch, RefreshCw, Loader2, Download, ArrowDownToLine, Archive, Undo2, GitCommitHorizontal, FileDiff, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { buttonVariants } from './ui/Button';
 import type { ServerConnection, ProxySettings } from '../types';
 import { confirmDialog } from '../utils/confirm';
 import { useRefreshGitBranches } from '../contexts/GitBranchContext';
@@ -139,7 +140,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
 
   const files = status?.files ?? [];
   const commits = status?.commits ?? [];
-  const btn = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border/30 text-xs font-semibold text-text-primary hover:bg-bg-tertiary/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors';
+  const btn = buttonVariants({ variant: 'outline', size: 'sm' });
 
   return (
     <div className="flex-1 flex flex-col min-h-0">

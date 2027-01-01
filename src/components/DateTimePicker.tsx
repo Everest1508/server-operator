@@ -112,7 +112,7 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
         type="button"
         aria-label={ariaLabel}
         onClick={toggle}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-bg-primary/50 border border-border/30 text-xs text-left focus:outline-none focus:ring-1 focus:ring-accent/30"
+        className="wb-field flex items-center justify-between gap-2 text-left"
       >
         <span className={sel ? 'text-text-primary' : 'text-text-secondary'}>{label}</span>
         <CalendarClock size={13} className="text-text-secondary shrink-0" />
@@ -120,7 +120,7 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
       {open && createPortal(
         <div
           ref={popRef}
-          className="fixed z-[99999] w-[260px] rounded-xl border border-border/40 popover-surface shadow-2xl p-3 font-sans text-xs text-text-primary"
+          className="fixed z-[99999] w-[260px] rounded-md border border-border popover-surface shadow-lg p-3 font-sans text-xs text-text-primary"
           style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, opacity: pos ? 1 : 0 }}
         >
           <div className="flex items-center justify-between mb-2">

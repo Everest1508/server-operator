@@ -196,7 +196,7 @@ export function ThemeEditor({ initial, restoreChoice, onClose, onSaved }: Props)
                       value={colors[key]}
                       onChange={(e) => setColors((c) => ({ ...c, [key]: e.target.value }))}
                       spellCheck={false}
-                      className={`w-[120px] px-2 py-1 rounded-md bg-bg-primary/50 border text-[12px] font-mono text-text-primary focus:outline-none ${
+                      className={`w-[120px] px-2 py-1 rounded-md bg-bg-primary/50 border text-[12px] font-mono text-text-primary ${
                         valid ? 'border-border/40 focus:border-accent' : 'border-error'
                       }`}
                     />

@@ -164,7 +164,7 @@ export function ProjectCommands({ currentServer, proxy }: ProjectCommandsProps) 
         )}
         {files.map((f) => (
           <section key={f.file} className="rounded-xl border border-border/20 bg-bg-secondary/25 p-3">
-            <h3 className="text-[12px] font-bold uppercase tracking-wider text-text-secondary mb-2">{f.file}</h3>
+            <h3 className="text-[12px] text-text-secondary mb-2">{f.file}</h3>
             <ul className="space-y-1">
               {f.commands.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3 rounded-lg bg-bg-primary/30 px-3 py-2">

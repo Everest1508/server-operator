@@ -75,15 +75,13 @@ function Popover({ label, icon, title, children, wide = false }: { label: string
         aria-haspopup="dialog"
         aria-expanded={open}
         title={title}
-        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-          open ? 'bg-bg-tertiary text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary'
-        }`}
+        className={`flex h-6 items-center gap-1.5 rounded-md px-2 text-xs cursor-pointer ${open ? 'bg-bg-tertiary text-text-primary' : 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary'}`}
       >
         {icon}
         {label}
       </button>
       {open && (
-        <FloatingMenu anchorRef={anchorRef} align="left" className={`${wide ? 'w-[420px]' : 'w-[300px]'} max-w-[calc(100vw-1rem)] rounded-xl border border-border/40 popover-surface shadow-2xl overflow-hidden`}>
+        <FloatingMenu anchorRef={anchorRef} align="left" className={`${wide ? 'w-[420px]' : 'w-[300px]'} max-w-[calc(100vw-1rem)] rounded-md border border-border popover-surface shadow-lg overflow-hidden`}>
           {children(() => setOpen(false))}
         </FloatingMenu>
       )}
@@ -188,7 +186,7 @@ export function QueryLibrary({ scope, currentQuery, onLoad }: { scope: string; c
                       className="flex-1 min-w-0 px-3 py-2 text-left hover:bg-bg-tertiary/50 cursor-pointer"
                       title="Put this query in the editor"
                     >
-                      <span className="block text-xs font-semibold text-text-primary truncate">{s.name}</span>
+                      <span className="block text-xs text-text-primary truncate">{s.name}</span>
                       <span className="block font-mono text-[12px] text-text-muted truncate mt-0.5">{s.query}</span>
                     </button>
                     <button

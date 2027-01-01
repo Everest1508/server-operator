@@ -6,27 +6,29 @@ import { cn } from '@/lib/utils';
 
 // befui button. `solid`/`subtle`/`danger` are the legacy Serop names, kept so existing call sites don't change.
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap font-semibold cursor-pointer transition-[background,box-shadow,transform,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent font-medium cursor-pointer transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-accent-hover',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
-        outline: 'border border-border bg-card text-foreground hover:bg-muted',
-        ghost: 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-        destructive: 'bg-destructive text-white shadow-sm hover:bg-destructive/90',
-        soft: 'bg-primary/15 text-primary hover:bg-primary/25',
-        softDestructive: 'bg-destructive/15 text-destructive hover:bg-destructive/25',
-        link: 'h-auto p-0 text-primary hover:underline underline-offset-4',
-        solid: 'bg-primary text-primary-foreground shadow-sm hover:bg-accent-hover',
-        subtle: 'bg-primary/15 text-primary hover:bg-primary/25',
-        danger: 'bg-destructive/15 text-destructive hover:bg-destructive/25',
+        // One per view at most: the action the view is for.
+        primary: 'bg-primary text-primary-foreground hover:brightness-110 disabled:bg-bg-tertiary disabled:text-text-secondary',
+        secondary: 'border-border bg-bg-tertiary text-foreground hover:border-text-muted',
+        outline: 'border-border bg-bg-tertiary text-foreground hover:border-text-muted',
+        ghost: 'text-muted-foreground hover:bg-bg-tertiary hover:text-foreground',
+        destructive: 'bg-(--danger-fill) text-white hover:brightness-110',
+        soft: 'border-border bg-bg-tertiary text-accent hover:border-accent',
+        softDestructive: 'border-border bg-bg-tertiary text-destructive hover:border-destructive',
+        link: 'h-auto border-0 p-0 text-accent hover:underline underline-offset-4',
+        solid: 'bg-primary text-primary-foreground hover:brightness-110 disabled:bg-bg-tertiary disabled:text-text-secondary',
+        subtle: 'border-border bg-bg-tertiary text-accent hover:border-accent',
+        danger: 'border-border bg-bg-tertiary text-destructive hover:border-destructive',
       },
+      // Fixed heights, the same as text fields and dropdowns, so a row of controls lines up.
       size: {
-        sm: 'px-2.5 py-1 rounded-lg text-[12px]',
-        md: 'px-3.5 py-2 rounded-lg text-xs',
-        lg: 'h-10 px-5 rounded-lg text-sm',
-        icon: 'size-8 rounded-lg',
+        sm: 'h-[24px] px-2 text-xs',
+        md: 'h-[26px] px-2.5 text-xs',
+        lg: 'h-[30px] px-4 text-[13px]',
+        icon: 'size-[24px]',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

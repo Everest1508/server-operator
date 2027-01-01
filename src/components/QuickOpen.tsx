@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, Loader2, RefreshCw, Search, Clock } from 'lucide-react';
+import { FileText, Folder, Loader2, RefreshCw, Search, Clock } from 'lucide-react';
 import type { ServerConnection, ProxySettings } from '../types';
 import { fuzzyMatch } from '../utils/fuzzyMatch';
+import { fileApi, joinPath, parentOf, type FileEntry } from '../explorer/fileApi';
+import { openPalette } from '../workbench/CommandPalette';
 
 /** Window event that opens quick open (the File menu sends it). */
 export const QUICK_OPEN_EVENT = 'serop-quick-open';
@@ -37,7 +39,7 @@ function Highlighted({ text, positions, offset }: { text: string; positions: num
 }
 
 /**
- * Cmd/Ctrl+P: type part of a file name and open any file under the server's project folder.
+ * Go to File (Cmd/Ctrl+P): type part of a file name and open any file under the server's project folder.
  * The file list is fetched once and reused for a couple of minutes; matching runs locally.
  */
 export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection; proxy: ProxySettings; onOpen: (path: string) => void }) {
@@ -50,7 +52,6 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const isMac = window.serverOperator?.platform === 'darwin' || /Mac/.test(navigator.platform);
 
   const load = async (force = false) => {
     const cached = fileCache.get(server.id);
@@ -79,7 +80,7 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
     }
   };
 
-  // Shortcut and menu event
+  // Sent by the "Go to File" command
   useEffect(() => {
     const show = () => {
       setOpen(true);
@@ -87,33 +88,50 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
       setActive(0);
       setTimeout(() => inputRef.current?.focus(), 0);
     };
-    const onKey = (e: KeyboardEvent) => {
-      const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'p') return;
-      // Ctrl+P is "previous command" in a shell, so leave it to the terminal off macOS.
-      if (!isMac && (e.target as HTMLElement | null)?.closest?.('.xterm')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      show();
-    };
-    window.addEventListener('keydown', onKey, true);
     window.addEventListener(QUICK_OPEN_EVENT, show);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener(QUICK_OPEN_EVENT, show);
-    };
-  }, [isMac]);
+    return () => window.removeEventListener(QUICK_OPEN_EVENT, show);
+  }, []);
 
   useEffect(() => {
     if (open) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, server.id]);
 
+  // "/etc/ng" lists /etc and matches "ng": any file on the machine is reachable, not only those in the open folder.
+  const isPath = !server.projectLock && /^[/~]/.test(query);
+  const dir = isPath ? (query.endsWith('/') ? query.replace(/(.)\/+$/, '$1') : query === '~' ? '~' : parentOf(query)) : '';
+  const [folder, setFolder] = useState<{ dir: string; entries: FileEntry[]; error?: string } | null>(null);
+  useEffect(() => {
+    if (!dir || !open) return;
+    let live = true;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      const r = await fileApi.list({ connection: server, proxy }, dir);
+      if (!live) return;
+      setLoading(false);
+      setFolder({ dir, entries: r.entries ?? [], error: r.ok ? undefined : r.error });
+    }, 120);
+    return () => { live = false; clearTimeout(t); setLoading(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir, open, server.id]);
+
   const results = useMemo(() => {
+    if (isPath) {
+      if (folder?.dir !== dir) return [];
+      const typed = query.endsWith('/') || query === '~' ? '' : query.slice(query.lastIndexOf('/') + 1);
+      return folder.entries
+        .flatMap((e) => {
+          if (e.name.startsWith('.') && !typed.startsWith('.')) return [];
+          const m = fuzzyMatch(typed, e.name);
+          return m ? [{ path: joinPath(dir, e.name), positions: m.positions.map((p) => p + joinPath(dir, '').length), score: m.score, recent: false, isDir: e.isDir }] : [];
+        })
+        .sort((a, b) => (typed ? b.score - a.score : Number(b.isDir) - Number(a.isDir) || a.path.localeCompare(b.path)))
+        .slice(0, MAX_RESULTS);
+    }
     if (!query.trim()) {
       const known = new Set(files);
       return readRecent(server.id)
-        .filter((p) => known.size === 0 || known.has(p))
+        .filter((p) => known.size === 0 || known.has(p) || p.startsWith('/'))
         .map((path) => ({ path, positions: [] as number[], recent: true }));
     }
     const scored: { path: string; positions: number[]; score: number; recent: boolean }[] = [];
@@ -124,14 +142,15 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, MAX_RESULTS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, files, server.id, open]);
+  }, [query, files, server.id, open, folder]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
-  const choose = (path: string) => {
+  const choose = (path: string, isDir?: boolean) => {
+    if (isDir) { setQuery(`${path}/`); setActive(0); inputRef.current?.focus(); return; }
     pushRecent(server.id, path);
     setOpen(false);
     onOpen(path);
@@ -148,7 +167,10 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
           if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
           else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-          else if (e.key === 'Enter' && results[active]) { e.preventDefault(); choose(results[active].path); }
+          else if (e.key === 'Enter' && results[active]) { e.preventDefault(); choose(results[active].path, 'isDir' in results[active] && !!results[active].isDir); }
+          // A full path that is not listed, such as one in a folder this user cannot read, still opens.
+          else if (e.key === 'Enter' && isPath && !query.endsWith('/')) { e.preventDefault(); choose(query); }
+          else if (e.key === 'Tab' && isPath) { e.preventDefault(); const r = results[active]; if (r) setQuery(r.path + ('isDir' in r && r.isDir ? '/' : '')); }
         }}
       >
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-border/30">
@@ -156,8 +178,11 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Go to file on ${server.name}`}
+            onChange={(e) => {
+              if (e.target.value.startsWith('>')) { setOpen(false); openPalette(e.target.value.slice(1)); }
+              else setQuery(e.target.value);
+            }}
+            placeholder={`File name, /full/path, or > for commands`}
             aria-label="File name"
             aria-controls="quick-open-results"
             aria-activedescendant={results[active] ? `quick-open-${active}` : undefined}
@@ -190,10 +215,10 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
                   role="option"
                   aria-selected={i === active}
                   onMouseMove={() => setActive(i)}
-                  onClick={() => choose(r.path)}
+                  onClick={() => choose(r.path, 'isDir' in r && !!r.isDir)}
                   className={`flex items-center gap-2.5 mx-1.5 px-2.5 py-1.5 rounded-lg cursor-pointer ${i === active ? 'bg-accent/15' : ''}`}
                 >
-                  {r.recent ? <Clock size={13} className="text-text-muted shrink-0" /> : <FileText size={13} className="text-text-muted shrink-0" />}
+                  {'isDir' in r && r.isDir ? <Folder size={13} className="text-text-secondary shrink-0" /> : r.recent ? <Clock size={13} className="text-text-muted shrink-0" /> : <FileText size={13} className="text-text-muted shrink-0" />}
                   <span className="text-xs text-text-primary truncate shrink-0 max-w-[55%]">
                     <Highlighted text={name} positions={r.positions} offset={slash + 1} />
                   </span>
@@ -204,11 +229,11 @@ export function QuickOpen({ server, proxy, onOpen }: { server: ServerConnection;
               );
             })}
             {query.trim() && !loading && results.length === 0 && (
-              <li className="px-4 py-6 text-xs text-text-muted text-center">No files match “{query}”.</li>
+              <li className="px-4 py-6 text-xs text-text-muted text-center">{isPath ? folder?.error ?? 'Nothing here by that name.' : `No files match “${query}”. For files elsewhere, type a full path such as /etc/hosts.`}{isPath && folder?.error && !query.endsWith('/') && ' Press Enter to open it anyway.'}</li>
             )}
             {!query.trim() && results.length === 0 && !loading && (
               <li className="px-4 py-6 text-xs text-text-muted text-center">
-                Start typing a file name. {files.length > 0 && `${files.length.toLocaleString()} files in ${server.name}.`}
+                Start typing a file name, or a full path such as /etc/hosts. {files.length > 0 && `${files.length.toLocaleString()} files in ${server.name}.`}
               </li>
             )}
           </ul>

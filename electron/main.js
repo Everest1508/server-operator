@@ -239,6 +239,9 @@ const isDev = process.env.ELECTRON_DEV === '1';
 const { createHostVerifier, registerHostKeyHandlers } = require('./hostKeys');
 const secrets = require('./secrets');
 const { registerThemeHandlers } = require('./themes');
+const { registerFileOps } = require('./fileOps');
+const { registerDbOps } = require('./dbOps');
+const { shellInit, understandsInit } = require('./shellInit');
 
 let mainWindow;
 let launchLocalFolder = null;
@@ -496,6 +499,16 @@ function createWindow() {
 registerHostKeyHandlers();
 secrets.registerSecretHandlers();
 registerThemeHandlers(log);
+registerFileOps({
+  ipcMain, dialog, errMsg, isLocalWorkspace, ensureLocalWorkspace, assertInProjectScope,
+  getOrCreateConnection, getOrCreateSftp, openSftp, isBinaryBuffer, isSandboxed: isDummy,
+  getWindow: () => BrowserWindow.getFocusedWindow() || mainWindow,
+  // Keeps the pool from closing a connection as idle during a long transfer.
+  keepAlive: (connection, proxy) => {
+    const entry = connectionPool.get(poolKey(connection, proxy));
+    if (entry) entry.lastUsed = Date.now();
+  },
+});
 
 app.whenReady().then(() => {
   if (process.platform === 'win32') app.setAppUserModelId('com.server-operator.app'); // matches build.appId; needed for Windows notifications
@@ -566,23 +579,14 @@ function resolveDummyPath(connection, fileOrDirPath) {
   
   if (!rawPath || rawPath === '.') return realBase;
   
-  // If input is already absolute and inside realBase
-  if (path.isAbsolute(rawPath)) {
-    const norm = path.resolve(rawPath);
-    if (norm.toLowerCase().startsWith(realBase.toLowerCase())) {
-      return norm;
-    }
-  }
+  const inside = (p) => p === realBase || p.startsWith(realBase + path.sep);
+  // A full path may point anywhere on this computer. Only the sample workspace is closed.
+  if (path.isAbsolute(rawPath) && (inside(path.resolve(rawPath)) || !isDummy(connection))) return path.resolve(rawPath);
 
-  // Strip leading dot-slashes or slashes
-  const cleanPath = rawPath.replace(/^[.\/\\]+/, '');
-  const resolved = path.resolve(realBase, cleanPath);
-  
-  // Prevent directory traversal escape
-  if (resolved.toLowerCase().startsWith(realBase.toLowerCase())) {
-    return resolved;
-  }
-  return realBase;
+  // Other leading slashes mean "from the project folder". Dots stay: .env is a file name.
+  const resolved = path.resolve(realBase, rawPath.replace(/^[/\\]+/, ''));
+  if (!inside(resolved)) throw new Error('Outside the open folder.');
+  return resolved;
 }
 
 function ensureDummyRoot() {
@@ -919,8 +923,10 @@ function execCommandRaw(conn, command, cwd) {
       }
       let stdout = '';
       let stderr = '';
-      stream.on('data', (data) => { stdout += data.toString(); });
-      stream.stderr.on('data', (data) => { stderr += data.toString(); });
+      stream.setEncoding('utf8'); // keeps characters split between packets whole
+      stream.stderr.setEncoding('utf8');
+      stream.on('data', (data) => { stdout += data; });
+      stream.stderr.on('data', (data) => { stderr += data; });
       stream.on('close', (code) => {
         resolve({ stdout, stderr, code: code ?? null });
       });
@@ -1070,38 +1076,54 @@ function sendShellStatus(shellId, status) {
   }
 }
 
-// Session-only colours for remote shells, sent with the init line (nothing on the server is changed):
-// coloured ls/grep when the server has GNU tools, and a coloured prompt only when the current prompt has no colours
-// of its own, so custom prompts (Ubuntu's colour prompt, oh-my-zsh, starship) are left alone.
-const SHELL_COLOR_INIT = [
-  "export COLORTERM=truecolor CLICOLOR=1",
-  "{ alias ls >/dev/null 2>&1 || { ls --color=auto -d . >/dev/null 2>&1 && alias ls='ls --color=auto'; }; } 2>/dev/null",
-  "{ alias grep >/dev/null 2>&1 || alias grep='grep --color=auto'; } 2>/dev/null",
-  "if [ -n \"$BASH_VERSION\" ]; then case \"$PS1\" in *'\\['*|*'\\e['*|*'\\033'*) ;; *) PS1='\\[\\e[1;36m\\]\\u\\[\\e[0m\\]@\\[\\e[1;33m\\]\\h\\[\\e[0m\\] \\[\\e[1;34m\\]\\w\\[\\e[0m\\] \\[\\e[1;31m\\]\\$\\[\\e[0m\\] ';; esac; fi",
-  "if [ -n \"$ZSH_VERSION\" ]; then case \"$PROMPT\" in *'%F'*|*'%{'*) ;; *) PROMPT='%B%F{cyan}%n%f%b@%B%F{yellow}%m%f%b %B%F{blue}%~%f%b %F{red}%#%f ';; esac; fi",
-].join('; ');
+// Local shells need a pseudo-terminal: without one bash shows no prompt, does not echo, and ignores Enter.
+// `script` ships with Linux and macOS and provides one, so no native module is needed. The shell first reports its
+// tty in an invisible marker, which lets the window size be set later with stty.
+const LOCAL_TTY_MARKER = /\x1b\]777;tty=([^\x07;]*);pid=(\d+)\x07/;
+function localShellCommand(cols, rows) {
+  if (process.platform === 'win32') return { bin: 'cmd.exe', args: [], pty: false };
+  const shellBin = process.env.SHELL || '/bin/bash';
+  const script = ['/usr/bin/script', '/bin/script'].find((p) => fs.existsSync(p));
+  if (!script) return { bin: shellBin, args: ['-l'], pty: false };
+  const size = `cols ${Math.floor(Number(cols)) > 0 ? Math.floor(Number(cols)) : 80} rows ${Math.floor(Number(rows)) > 0 ? Math.floor(Number(rows)) : 24}`;
+  const quoted = `'${shellBin.replace(/'/g, "'\\''")}'`;
+  const start = `printf '\\033]777;tty=%s;pid=%s\\007' "$(tty)" $$; stty ${size}; exec ${quoted} -l`;
+  return process.platform === 'darwin'
+    ? { bin: script, args: ['-q', '/dev/null', '/bin/sh', '-c', start], pty: true }
+    : { bin: script, args: ['-qfec', start, '/dev/null'], pty: true };
+}
 
-// Prints an invisible marker at every prompt so the app knows a command has finished (see ProjectTerminal).
-// Runs alongside the user's own prompt hooks and keeps $? intact for them.
-const SHELL_IDLE_MARKER_INIT = [
-  "_s(){ _r=$?; printf '\\033]777;i\\007'; return $_r; }",
-  "if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions+=(_s)'; else PROMPT_COMMAND=\"_s${PROMPT_COMMAND:+;$PROMPT_COMMAND}\"; fi",
-].join('; ');
+/** Ends a local shell and what runs in it. Ending only `script` is not enough: bash ignores it while text is typed. */
+function endLocalShell(s) {
+  if (!s.proc || s.proc.exitCode !== null) return;
+  if (s.pid) try { process.kill(s.pid, 'SIGHUP'); } catch { /* already gone */ }
+  s.proc.kill();
+}
 
 function registerShellHandlers() {
-  ipcMain.handle('server:open-shell', async (_, { connection, proxy, cols, rows }) => {
+  ipcMain.handle('server:open-shell', async (_, { connection, proxy, cols, rows, prompt }) => {
     try {
       if (isLocalWorkspace(connection)) {
         const cwd = ensureLocalWorkspace(connection);
         return await new Promise((resolve) => {
-          const shellBin = process.platform === 'win32' ? 'cmd.exe' : (process.env.SHELL || '/bin/bash');
-          const shellArgs = process.platform === 'win32' ? [] : ['-l'];
-          // No PTY here, so ask tools to colour their output anyway.
-          const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', CLICOLOR: '1', CLICOLOR_FORCE: '1', FORCE_COLOR: '1' };
-          const proc = spawn(shellBin, shellArgs, { cwd, env });
+          const { bin, args, pty } = localShellCommand(cols, rows);
+          // Without a PTY, ask tools to colour their output anyway.
+          const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', CLICOLOR: '1', ...(pty ? {} : { CLICOLOR_FORCE: '1', FORCE_COLOR: '1' }) };
+          const proc = spawn(bin, args, { cwd, env });
           const shellId = 'shell-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-          shells.set(shellId, { local: true, proc });
-          proc.stdout.on('data', (data) => sendShellOutput(shellId, data.toString()));
+          const entry = { local: true, proc, tty: null };
+          shells.set(shellId, entry);
+          proc.stdout.setEncoding('utf8'); // keeps characters split across chunks whole
+          proc.stdout.on('data', (data) => {
+            const marker = pty && !entry.tty && LOCAL_TTY_MARKER.exec(data);
+            if (marker) {
+              entry.tty = marker[1];
+              entry.pid = Number(marker[2]); // `exec` keeps the number, so this is the user's shell
+              data = data.replace(LOCAL_TTY_MARKER, '');
+              if (understandsInit(process.env.SHELL || '/bin/bash')) proc.stdin.write(` ${shellInit(prompt)}; clear\n`);
+            }
+            if (data) sendShellOutput(shellId, data);
+          });
           proc.stderr.on('data', (data) => sendShellOutput(shellId, data.toString()));
           proc.on('close', () => {
             shells.delete(shellId);
@@ -1120,12 +1142,12 @@ function registerShellHandlers() {
 
       // Check docker permissions via a silent non-PTY exec BEFORE opening the PTY shell,
       // so nothing pollutes the terminal display.
-      const dockerAlias = await new Promise((resolve) => {
-        conn.exec('if ! docker info >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then echo __sudo__; fi', (err, s) => {
-          if (err || !s) { resolve(''); return; }
+      const { dockerAlias, loginShell } = await new Promise((resolve) => {
+        conn.exec(`sh -c 'echo "shell=$SHELL"; if ! docker info >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then echo __sudo__; fi'`, (err, s) => {
+          if (err || !s) { resolve({ dockerAlias: '', loginShell: '/bin/sh' }); return; }
           let out = '';
           s.stdout.on('data', (d) => { out += d.toString(); });
-          s.on('close', () => resolve(out.includes('__sudo__') ? "alias docker='sudo -n docker'" : ''));
+          s.on('close', () => resolve({ dockerAlias: out.includes('__sudo__') ? "alias docker='sudo -n docker'" : '', loginShell: /shell=(\S*)/.exec(out)?.[1] || '/bin/sh' }));
         });
       });
 
@@ -1170,10 +1192,9 @@ function registerShellHandlers() {
           const parts = [];
           if (cwd) parts.push('cd "' + String(cwd).replace(/"/g, '\\"') + '" 2>/dev/null || true');
           if (dockerAlias) parts.push(dockerAlias);
-          parts.push(SHELL_COLOR_INIT);
-          parts.push(SHELL_IDLE_MARKER_INIT);
+          if (understandsInit(loginShell)) parts.push(shellInit(prompt));
           parts.push('clear');
-          stream.write(parts.join('; ') + '\n');
+          stream.write(` ${parts.join('; ')}\n`);
           resolve({ ok: true, shellId });
         });
       });
@@ -1184,7 +1205,14 @@ function registerShellHandlers() {
   // Keep the remote terminal size in step with the panel, so full-screen tools and long lines wrap correctly.
   ipcMain.handle('server:shell-resize', (_, { shellId, cols, rows }) => {
     const s = shells.get(shellId);
-    if (!s || s.local || !s.stream || !(cols > 0) || !(rows > 0)) return;
+    if (!s || !(cols > 0) || !(rows > 0)) return;
+    if (s.local) {
+      if (!s.tty || !s.tty.startsWith('/dev/')) return;
+      const flag = process.platform === 'darwin' ? '-f' : '-F';
+      spawn('stty', [flag, s.tty, 'cols', String(Math.floor(cols)), 'rows', String(Math.floor(rows))], { stdio: 'ignore' }).on('error', () => {});
+      return;
+    }
+    if (!s.stream) return;
     try { s.stream.setWindow(rows, cols, 0, 0); } catch (_) {}
   });
   ipcMain.handle('server:shell-write', (_, { shellId, data }) => {
@@ -1200,7 +1228,7 @@ function registerShellHandlers() {
     const s = shells.get(shellId);
     if (s) {
       if (s.local) {
-        if (s.proc && !s.proc.killed) s.proc.kill();
+        endLocalShell(s);
         shells.delete(shellId);
         return;
       }
@@ -1822,43 +1850,6 @@ function sudoFilePermissionMessage(action) {
   return `Need elevated permissions to ${action} this file. Run one of these on the server: add this SSH user to a group with access, or allow passwordless sudo for this user.`;
 }
 
-ipcMain.handle('server:write-file', async (_, { connection, filePath, content, proxy, useSudo, sudoPassword }) => {
-  try {
-    assertInProjectScope(connection, filePath);
-    if (isLocalWorkspace(connection)) {
-      ensureLocalWorkspace(connection);
-      const resolved = resolveDummyPath(connection, filePath);
-      fs.mkdirSync(path.dirname(resolved), { recursive: true });
-      fs.writeFileSync(resolved, content, 'utf8');
-      return { ok: true };
-    }
-    const pathEsc = escapeSingleQuotes(filePath);
-    const conn = await getOrCreateConnection(connection, proxy);
-    const sudoPrefix = sudoPassword ? `echo ${JSON.stringify(sudoPassword)} | sudo -S` : 'sudo -n';
-    let result;
-    if (content === '') {
-      result = await execCommand(conn, useSudo ? `${sudoPrefix} touch '${pathEsc}'` : `touch '${pathEsc}'`, connection.cwd);
-    } else {
-      const b64 = Buffer.from(content, 'utf8').toString('base64');
-      const delim = 'EOS' + Math.random().toString(36).slice(2);
-      await execCommand(conn, `cat > /tmp/so-write.b64 << '${delim}'\n${b64}\n${delim}`, connection.cwd);
-      if (useSudo) {
-        result = await execCommand(conn, `base64 -d /tmp/so-write.b64 | ${sudoPrefix} tee '${pathEsc}' > /dev/null && rm -f /tmp/so-write.b64`, connection.cwd);
-      } else {
-        result = await execCommand(conn, `base64 -d /tmp/so-write.b64 > '${pathEsc}' && rm -f /tmp/so-write.b64`, connection.cwd);
-      }
-    }
-    const out = `${result.stderr || ''}\n${result.stdout || ''}`;
-    if (useSudo && sudoNeedsPassword(out)) {
-      await execCommand(conn, 'rm -f /tmp/so-write.b64', connection.cwd);
-      return { ok: false, error: sudoFilePermissionMessage('write') };
-    }
-    return result.code === 0 ? { ok: true } : { ok: false, error: result.stderr || 'Write failed' };
-  } catch (e) {
-    return { ok: false, error: errMsg(e) };
-  }
-});
-
 ipcMain.handle('server:list-dir', async (_, { connection, dirPath, proxy }) => {
   try {
     assertInProjectScope(connection, dirPath);
@@ -1924,31 +1915,6 @@ ipcMain.handle('server:mkdir', async (_, { connection, dirPath, proxy }) => {
     return { ok: false, error: errMsg(e) };
   }
 });
-
-ipcMain.handle('server:deletePath', async (_, { connection, filePath, proxy }) => {
-  try {
-    assertInProjectScope(connection, filePath);
-    if (isLocalWorkspace(connection)) {
-      ensureLocalWorkspace(connection);
-      const resolved = resolveDummyPath(connection, filePath);
-      if (fs.existsSync(resolved)) fs.rmSync(resolved, { recursive: true });
-      return { ok: true };
-    }
-    const pathEsc = escapeSingleQuotes(filePath);
-    const conn = await getOrCreateConnection(connection, proxy);
-    const result = await execCommand(conn, `rm -rf '${pathEsc}'`, connection.cwd);
-    return result.code === 0 ? { ok: true } : { ok: false, error: result.stderr || 'Delete failed' };
-  } catch (e) {
-    return { ok: false, error: errMsg(e) };
-  }
-});
-
-function joinRemoteRelative(remoteDir, fileName) {
-  const dir = (remoteDir || '.').trim().replace(/\/+$/, '') || '.';
-  const base = String(fileName || '').replace(/^\/+/, '');
-  if (!base) return null;
-  return dir === '.' ? base : `${dir}/${base}`;
-}
 
 function openSftp(conn) {
   return new Promise((resolve, reject) => {
@@ -2046,132 +2012,6 @@ function sftpReadStreamBuffer(sftp, remotePath) {
     stream.on('error', (err) => reject(err));
   });
 }
-
-function sftpFastPut(sftp, localPath, remotePath) {
-  return new Promise((resolve, reject) => {
-    sftp.fastPut(localPath, remotePath, (err) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve();
-    });
-  });
-}
-
-function sftpRealpath(sftp, p) {
-  return new Promise((resolve, reject) => {
-    sftp.realpath(p, (err, absPath) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve(absPath);
-    });
-  });
-}
-
-function sftpMkdir(sftp, p) {
-  return new Promise((resolve, reject) => {
-    sftp.mkdir(p, (err) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve();
-    });
-  });
-}
-
-async function ensureRemoteDirSftp(sftp, dirPath) {
-  const normalized = path.posix.normalize(dirPath || '.');
-  const parts = normalized.split('/').filter(Boolean);
-  let current = normalized.startsWith('/') ? '/' : '';
-  for (const part of parts) {
-    current = current === '/' ? `/${part}` : (current ? `${current}/${part}` : part);
-    try {
-      await sftpMkdir(sftp, current);
-    } catch (e) {
-      const msg = errMsg(e);
-      if (!/failure|exists|file already exists/i.test(msg)) throw e;
-    }
-  }
-}
-
-// Copy one local file into remoteDir (relative to the project folder, like the file tree).
-async function uploadLocalFileTo(connection, proxy, remoteDir, localPath) {
-  const baseName = path.basename(localPath);
-  const remoteFile = joinRemoteRelative(remoteDir, baseName);
-  if (!remoteFile) throw new Error('Invalid destination path');
-  if (isLocalWorkspace(connection)) {
-    ensureLocalWorkspace(connection);
-    const resolved = resolveDummyPath(connection, remoteFile);
-    fs.mkdirSync(path.dirname(resolved), { recursive: true });
-    fs.copyFileSync(localPath, resolved);
-    return remoteFile;
-  }
-  const conn = await getOrCreateConnection(connection, proxy);
-  const cwd = connection.cwd || connection.projectPath;
-  const sftp = await openSftp(conn);
-  try {
-    const base = cwd && String(cwd).trim() ? String(cwd).trim() : '.';
-    const remoteTarget = remoteFile.startsWith('/')
-      ? remoteFile
-      : path.posix.join(base, remoteFile);
-    const remoteAbs = await sftpRealpath(sftp, path.posix.dirname(remoteTarget))
-      .then((absParent) => path.posix.join(absParent, path.posix.basename(remoteTarget)))
-      .catch(async () => {
-        const home = await sftpRealpath(sftp, '.').catch(() => '.');
-        const candidate = remoteTarget.startsWith('/') ? remoteTarget : path.posix.join(home, remoteTarget);
-        await ensureRemoteDirSftp(sftp, path.posix.dirname(candidate));
-        return candidate;
-      });
-    await sftpFastPut(sftp, localPath, remoteAbs);
-  } finally {
-    try { sftp.end(); } catch (_) {}
-  }
-  return remoteFile;
-}
-
-ipcMain.handle('server:upload-local-file', async (_, { connection, proxy, remoteDir }) => {
-  try {
-    assertInProjectScope(connection, remoteDir);
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const picked = await dialog.showOpenDialog(win, {
-      title: 'Upload file to server',
-      properties: ['openFile'],
-    });
-    if (picked.canceled || !picked.filePaths?.[0]) {
-      return { ok: true, canceled: true };
-    }
-    const remotePath = await uploadLocalFileTo(connection, proxy, remoteDir, picked.filePaths[0]);
-    return { ok: true, canceled: false, remotePath };
-  } catch (e) {
-    return { ok: false, error: errMsg(e) };
-  }
-});
-
-// Files dropped onto the file tree from Finder / Explorer. Folders are skipped (not uploaded) and reported back.
-ipcMain.handle('server:upload-local-paths', async (_, { connection, proxy, remoteDir, localPaths }) => {
-  try {
-    assertInProjectScope(connection, remoteDir);
-  } catch (e) {
-    return { ok: false, uploaded: [], skipped: [], failed: [{ error: errMsg(e) }] };
-  }
-  const uploaded = [];
-  const skipped = [];
-  const failed = [];
-  for (const localPath of Array.isArray(localPaths) ? localPaths : []) {
-    try {
-      const stat = fs.statSync(localPath);
-      if (!stat.isFile()) { skipped.push(path.basename(localPath)); continue; }
-      uploaded.push(await uploadLocalFileTo(connection, proxy, remoteDir, localPath));
-    } catch (e) {
-      failed.push({ name: path.basename(String(localPath)), error: errMsg(e) });
-    }
-  }
-  return { ok: failed.length === 0, uploaded, skipped, failed };
-});
 
 // Every file under the project folder, for quick open (Cmd/Ctrl+P). Skips dependency and build folders,
 // stops at a limit so a huge tree cannot stall the app.
@@ -3389,6 +3229,7 @@ ipcMain.handle('database:connect', async (_, { connection, proxy, dbType, config
         proxy,
       });
 
+      await dbOps.rememberSqlite(activeDbConnections.get(serverId));
       log('SQLite database opened via SFTP', { serverId, filePath, localTmp });
       return { ok: true, localPort: 0 };
     }
@@ -3473,91 +3314,7 @@ ipcMain.handle('database:disconnect', async (_, { serverId }) => {
   return { ok: true };
 });
 
-ipcMain.handle('database:query', async (_, { serverId, query }) => {
-  const connInfo = activeDbConnections.get(serverId);
-  if (!connInfo) {
-    return { ok: false, error: 'No active database connection' };
-  }
-
-  try {
-    const { dbType } = connInfo;
-    
-    if (dbType === 'mysql') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const [rows] = await connInfo.dbClient.query(query);
-      return { ok: true, result: rows };
-      
-    } else if (dbType === 'postgres') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const res = await connInfo.dbClient.query(query);
-      return { ok: true, result: res.rows };
-      
-    } else if (dbType === 'redis') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const parts = query.trim().split(/\s+/);
-      const cmd = parts[0];
-      const args = parts.slice(1);
-      const res = await connInfo.dbClient.call(cmd, ...args);
-      return { ok: true, result: res };
-
-    } else if (dbType === 'sqlite') {
-      const rows = await new Promise((resolve, reject) => {
-        connInfo.sqliteDb.all(query, [], (err, rows) => err ? reject(err) : resolve(rows));
-      });
-      return { ok: true, result: rows || [] };
-    }
-    
-    return { ok: false, error: `Unknown database type: ${dbType}` };
-  } catch (err) {
-    log('Database query execution error', { serverId, error: err.message });
-    return { ok: false, error: err.message || String(err) };
-  }
-});
-
-ipcMain.handle('database:get-schema', async (_, { serverId }) => {
-  const connInfo = activeDbConnections.get(serverId);
-  if (!connInfo) {
-    return { ok: false, error: 'No active database connection' };
-  }
-
-  try {
-    const { dbType } = connInfo;
-    
-    if (dbType === 'mysql') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const [tablesRows] = await connInfo.dbClient.query('SHOW TABLES');
-      const tables = tablesRows.map(row => Object.values(row)[0]);
-      return { ok: true, tables };
-      
-    } else if (dbType === 'postgres') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const res = await connInfo.dbClient.query(`
-        SELECT table_name 
-        FROM information_schema.tables 
-        WHERE table_schema = 'public' 
-        ORDER BY table_name;
-      `);
-      const tables = res.rows.map(row => row.table_name);
-      return { ok: true, tables };
-      
-    } else if (dbType === 'redis') {
-      if (!connInfo.dbClient) return { ok: false, error: 'DB client not available' };
-      const keys = await connInfo.dbClient.call('KEYS', '*');
-      return { ok: true, keys: keys || [] };
-
-    } else if (dbType === 'sqlite') {
-      const rows = await new Promise((resolve, reject) => {
-        connInfo.sqliteDb.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name", [], (err, r) => err ? reject(err) : resolve(r));
-      });
-      return { ok: true, tables: rows.map(r => r.name) };
-    }
-    
-    return { ok: false, error: `Unknown database type: ${dbType}` };
-  } catch (err) {
-    log('Database schema fetch error', { serverId, error: err.message });
-    return { ok: false, error: err.message || String(err) };
-  }
-});
+const dbOps = registerDbOps({ ipcMain, connections: activeDbConnections, splitSqlStatements, isNoop: isSqlImportNoop, openSftp, log });
 
 function sqlComment(text) {
   return `-- ${String(text).replace(/\r?\n/g, ' ')}\n`;
@@ -4061,7 +3818,8 @@ ipcMain.handle('database:export-sql', async (_, { serverId, mode }) => {
   }
 });
 
-function splitSqlStatements(sql) {
+/** `backslash`: MySQL text may hold \\' as an escaped quote. */
+function splitSqlStatements(sql, backslash = false) {
   const statements = [];
   let current = '';
   let single = false;
@@ -4098,6 +3856,12 @@ function splitSqlStatements(sql) {
         i += dollarTag.length - 1;
         dollarTag = null;
       }
+      continue;
+    }
+
+    if (backslash && ch === '\\' && next && (single || double)) {
+      current += ch + next;
+      i++;
       continue;
     }
 
@@ -4155,6 +3919,11 @@ function splitSqlStatements(sql) {
 
     if (ch === ';' && !single && !double && !backtick) {
       const trimmed = current.trim();
+      // The body of a trigger, or of a MySQL routine, has semicolons of its own and closes with END.
+      if ((backslash ? /^create\b[^;]*?\b(trigger|procedure|function)\b/i : /^create\s+(temp\s+|temporary\s+)?trigger\b/i).test(trimmed) && /\bbegin\b/i.test(trimmed) && !/\bend$/i.test(trimmed)) {
+        current += ch;
+        continue;
+      }
       if (trimmed) statements.push(trimmed);
       current = '';
       continue;
@@ -4193,7 +3962,7 @@ ipcMain.handle('database:import-sql', async (event, { serverId, sql }) => {
 
     // SQLite: run statements on local db copy, then upload back to server
     if (dbType === 'sqlite') {
-      const statements = splitSqlStatements(String(sql || '')).filter((s) => !isSqlImportNoop(s));
+      const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
       if (!statements.length) return { ok: false, error: 'No SQL statements found in the selected file.' };
       event.sender.send('import-progress', { serverId, type: 'start', total: statements.length });
       for (const statement of statements) {
@@ -4202,15 +3971,12 @@ ipcMain.handle('database:import-sql', async (event, { serverId, sql }) => {
         executed++;
         if (executed % 50 === 0) event.sender.send('import-progress', { serverId, type: 'progress', executed, total: statements.length });
       }
-      // Upload modified db back to server
-      const sftp = await openSftp(connInfo.sshConn);
-      await sftpFastPut(sftp, connInfo.localTmp, connInfo.filePath);
-      sftp.end();
+      await dbOps.pushSqlite(connInfo);
       event.sender.send('import-progress', { serverId, type: 'complete', executed });
       return { ok: true, statements: executed };
     }
 
-    const statements = splitSqlStatements(String(sql || '')).filter((statement) => !isSqlImportNoop(statement));
+    const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((statement) => !isSqlImportNoop(statement));
     if (!statements.length) {
       return { ok: false, error: 'No SQL statements found in the selected file.' };
     }
@@ -4279,7 +4045,7 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
       for (const t of existingTables) {
         await dbRun(`DROP TABLE IF EXISTS "${t.replace(/"/g, '""')}"`);
       }
-      const statements = splitSqlStatements(String(sql || '')).filter((s) => !isSqlImportNoop(s));
+      const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
       if (!statements.length) return { ok: false, error: 'No SQL statements found in the selected file.' };
       event.sender.send('import-progress', { serverId, type: 'start', total: statements.length });
       for (const statement of statements) {
@@ -4288,9 +4054,7 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
         executed++;
         if (executed % 50 === 0) event.sender.send('import-progress', { serverId, type: 'progress', executed, total: statements.length, lastStatement });
       }
-      const sftp = await openSftp(connInfo.sshConn);
-      await sftpFastPut(sftp, connInfo.localTmp, connInfo.filePath);
-      sftp.end();
+      await dbOps.pushSqlite(connInfo);
       event.sender.send('import-progress', { serverId, type: 'complete', executed });
       return { ok: true, statements: executed };
     }
@@ -4320,7 +4084,7 @@ ipcMain.handle('database:import-sql-full', async (event, { serverId, sql }) => {
       log('Full import: schema recreated, FK enforcement disabled', { serverId });
     }
 
-    const statements = splitSqlStatements(String(sql || '')).filter((s) => !isSqlImportNoop(s));
+    const statements = splitSqlStatements(String(sql || ''), connInfo.dbType === 'mysql').filter((s) => !isSqlImportNoop(s));
     if (!statements.length) {
       log('Full import: no SQL statements found', { serverId });
       return { ok: false, error: 'No SQL statements found in the selected file.' };
@@ -4778,6 +4542,8 @@ ipcMain.handle('cloudinary:delete-backup', async (_, { publicId }) => {
 });
 
 app.on('will-quit', async () => {
+  // A local shell left running would outlive the app and keep it from closing.
+  for (const s of shells.values()) if (s.local) endLocalShell(s);
   for (const id of activeDbConnections.keys()) {
     await closeDbConnection(id);
   }

@@ -1,16 +1,15 @@
 import { useId, useMemo, useState } from 'react';
-import {
-  Server, Shield, Plus, Trash2, Edit2, LogIn, Key, Lock, AlertCircle, Check, MonitorCog, FolderOpen, Search, X, Cloud, Loader2, ShieldAlert,
-} from 'lucide-react';
+import { Server, Shield, Plus, Trash2, Edit2, LogIn, Key, Lock, AlertCircle, Check, MonitorCog, FolderOpen, X, Cloud, Loader2, ShieldAlert } from 'lucide-react';
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
 import type { ServerConnection, ProxySettings, ConnectionType } from '../types';
-import { Tooltip } from './Tooltip';
 import { createPortal } from 'react-dom';
 import { Button } from './ui/Button';
+import { Input, fieldClass } from './ui/Input';
+import { Field as FormRow, Section, ViewBar } from './ui/view';
+import { select, useSelection } from '../workbench/selection';
 
-const inputClass =
-  'px-3 py-2 rounded-xl bg-bg-primary/50 border border-border/30 text-text-primary placeholder-text-muted focus:border-accent focus:ring-1 focus:ring-accent outline-none text-xs w-full min-w-0 transition-all duration-150 font-sans';
+const inputClass = `${fieldClass} h-[26px] px-2 text-xs`;
 
 type TabId = 'servers' | 'proxy';
 
@@ -33,7 +32,7 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
         if (input && !input.id) input.id = id;
       }}
     >
-      <label htmlFor={id} className="block text-xs font-semibold text-text-primary mb-1.5">{label}</label>
+      <label htmlFor={id} className="block text-xs text-text-secondary mb-1">{label}</label>
       {children}
       {error ? (
         <p className="text-[12px] text-error mt-1 flex items-center gap-1"><AlertCircle size={11} />{error}</p>
@@ -124,47 +123,27 @@ function ServerDrawer({
         onKeyDown={(e) => e.key === 'Escape' && onClose()}
         className="fixed top-10 right-0 bottom-0 z-50 w-[460px] max-w-full flex flex-col popover-surface border-l border-border shadow-2xl select-text"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
-          <div>
-            <h3 className="text-sm font-bold text-text-primary">{editing ? `Edit ${server!.name}` : 'Add a server'}</h3>
-            <p className="text-[12px] text-text-secondary mt-0.5">
-              {editing ? 'Changes apply the next time you connect.' : 'Choose how you connect, then fill in the details.'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary cursor-pointer">
-            <X size={15} />
-          </button>
+        <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-4 pr-1.5">
+          <h3 className="text-[13px] font-semibold text-text-primary">{editing ? `Edit ${server!.name}` : 'Add a server'}</h3>
+          <button type="button" onClick={onClose} aria-label="Close" title="Close" className="wb-icon-btn"><X size={14} /></button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <div>
-            <p className="text-xs font-semibold text-text-primary mb-2">Connection type</p>
-            <div className="grid grid-cols-2 gap-2">
+            <p className="mb-1 text-xs text-text-secondary">How to connect</p>
+            <div role="radiogroup" aria-label="How to connect" className="-mx-4">
               {(Object.keys(TYPE_META) as ConnectionType[]).map((t) => {
                 const { label, hint, Icon } = TYPE_META[t];
-                const active = d.type === t;
                 return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => set('type', t)}
-                    className={`text-left rounded-xl border p-3 transition-all cursor-pointer ${
-                      active ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-border/30 hover:border-border/70 hover:bg-bg-tertiary/50'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-                      <Icon size={14} className={active ? 'text-accent' : 'text-text-secondary'} />
-                      {label}
-                    </span>
-                    <span className="block text-[12px] text-text-muted mt-1 leading-snug">{hint}</span>
+                  <button key={t} type="button" role="radio" aria-checked={d.type === t} aria-current={d.type === t} onClick={() => set('type', t)} className="wb-list-row !px-4">
+                    <Icon size={14} strokeWidth={1.75} /><span className="w-32 shrink-0">{label}</span><span className="truncate text-text-muted">{hint}</span>{d.type === t && <Check size={13} className="ml-auto" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="space-y-4">
-            <p className="text-xs font-semibold text-text-primary">Details</p>
+          <div className="space-y-3">
             <Field label="Name" error={err('name')} hint="Shown in the sidebar and tabs.">
               <input className={`${inputClass} ${errBorder('name')}`} value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Production App" autoFocus />
             </Field>
@@ -181,17 +160,8 @@ function ServerDrawer({
             )}
 
             {d.type === 'cloudflare' && (
-              <div className="flex rounded-lg border border-border/40 overflow-hidden text-[12px] font-semibold">
-                {(['key', 'password'] as const).map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    onClick={() => set('cfAuth', a)}
-                    className={`flex-1 py-1.5 ${d.cfAuth === a ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:bg-bg-tertiary'}`}
-                  >
-                    {a === 'key' ? 'Sign in with key' : 'Sign in with password'}
-                  </button>
-                ))}
+              <div role="group" aria-label="Sign in with" className="wb-segmented text-xs">
+                {(['key', 'password'] as const).map((a) => <button key={a} type="button" aria-pressed={d.cfAuth === a} onClick={() => set('cfAuth', a)}>{a === 'key' ? 'Sign in with key' : 'Sign in with password'}</button>)}
               </div>
             )}
 
@@ -235,85 +205,50 @@ function ServerDrawer({
                   placeholder={d.type === 'local' ? '/home/you/my-app' : '/var/www/app'}
                 />
                 {d.type === 'local' && (
-                  <button
+                  <Button variant="outline"
                     type="button"
                     onClick={async () => {
                       const res = await window.serverOperator?.pickLocalFolder?.();
                       if (res?.ok && !res.canceled && res.folderPath) setD((x) => ({ ...x, projectPath: res.folderPath || '' }));
                     }}
-                    className="flex items-center gap-1.5 px-3 rounded-xl bg-bg-tertiary/60 hover:bg-bg-tertiary border border-border/30 text-text-primary text-xs font-semibold cursor-pointer shrink-0"
-                  >
+>
                     <FolderOpen size={13} /> Browse
-                  </button>
+                  </Button>
                 )}
               </div>
             </Field>
           </div>
 
           {remote && (
-            <button
-              type="button"
-              onClick={() => set('useProxy', !d.useProxy)}
-              className="w-full flex items-center justify-between gap-3 rounded-xl border border-border/30 hover:border-border/60 px-3.5 py-3 text-left cursor-pointer"
-            >
-              <span>
-                <span className="block text-xs font-semibold text-text-primary">Route through SOCKS proxy</span>
-                <span className="block text-[12px] text-text-muted mt-0.5">Uses the proxy from the SOCKS Proxy tab.</span>
-              </span>
-              <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${d.useProxy ? 'bg-accent border-transparent' : 'bg-bg-tertiary border-border/30'}`}>
-                <span className={`absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${d.useProxy ? 'translate-x-4' : ''}`} />
-              </span>
-            </button>
+            <label className="flex cursor-pointer items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 size-3.5" checked={d.useProxy} onChange={() => set('useProxy', !d.useProxy)} /><span>Connect through the SOCKS proxy<span className="wb-note block">Set it up in the SOCKS proxy tab.</span></span></label>
           )}
 
-          <div className="rounded-xl border border-border/30 px-3.5 py-3">
-            <span className="block text-xs font-semibold text-text-primary">Border colour</span>
-            <span className="block text-[12px] text-text-muted mt-0.5">Outlines this server's card and marks it in the sidebar. Overrides the production red.</span>
-            <div className="flex items-center flex-wrap gap-2 mt-2.5" role="radiogroup" aria-label="Border colour">
+          <div>
+            <span className="block text-xs text-text-secondary">Colour</span>
+            <div className="flex items-center flex-wrap gap-1.5 mt-1.5" role="radiogroup" aria-label="Colour">
               <button
                 type="button" role="radio" aria-checked={!d.color} aria-label="No colour" title="None"
                 onClick={() => set('color', '')}
-                className={`w-6 h-6 rounded-md border text-[12px] text-text-muted cursor-pointer ${!d.color ? 'border-text-primary' : 'border-border/50'}`}
+                className={`w-5 h-5 rounded-sm border text-[12px] text-text-muted cursor-pointer ${!d.color ? 'border-text-primary' : 'border-border/50'}`}
               >–</button>
               {SERVER_COLORS.map((c) => (
                 <button
                   key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={c} title={c}
                   onClick={() => set('color', c)}
-                  className="w-6 h-6 rounded-md cursor-pointer"
+                  className="w-5 h-5 rounded-sm cursor-pointer"
                   style={{ background: c, outline: d.color === c ? '2px solid var(--color-text-primary)' : 'none', outlineOffset: 2 }}
                 />
               ))}
-              <label className="relative w-6 h-6 rounded-md border border-border/50 overflow-hidden cursor-pointer" title="Custom colour">
+              <label className="relative w-5 h-5 rounded-sm border border-border/50 overflow-hidden cursor-pointer" title="Custom colour">
                 <input type="color" value={d.color || '#3b82f6'} onChange={(e) => set('color', e.target.value)} className="absolute -inset-2 w-10 h-10 cursor-pointer" aria-label="Custom colour" />
               </label>
             </div>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={d.production}
-            onClick={() => set('production', !d.production)}
-            className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left cursor-pointer transition-colors ${
-              d.production ? 'border-error/50 bg-error/5' : 'border-border/30 hover:border-border/60'
-            }`}
-          >
-            <span className="flex items-start gap-2.5">
-              <ShieldAlert size={15} className={`shrink-0 mt-0.5 ${d.production ? 'text-error' : 'text-text-muted'}`} />
-              <span>
-                <span className="block text-xs font-semibold text-text-primary">Production server</span>
-                <span className="block text-[12px] text-text-muted mt-0.5">
-                  Marks it red everywhere. Deploys, deletes and other risky actions ask you to type its name.
-                </span>
-              </span>
-            </span>
-            <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${d.production ? 'bg-error border-transparent' : 'bg-bg-tertiary border-border/30'}`}>
-              <span className={`absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${d.production ? 'translate-x-4' : ''}`} />
-            </span>
-          </button>
+          <label className="flex cursor-pointer items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 size-3.5" checked={d.production} onChange={() => set('production', !d.production)} /><span>Production server<span className="wb-note block">Marked red everywhere. Deleting, deploying and other risky actions ask you to type its name.</span></span></label>
         </div>
 
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-border/40">
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border">
           {tried && hasErrors ? <span className="text-[12px] text-error">Fix the highlighted fields.</span> : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -357,6 +292,7 @@ export function NoServerView({
   onDismissError,
   onViewGuide,
 }: NoServerViewProps) {
+  const selection = useSelection();
   const [activeTab, setActiveTab] = useState<TabId>('servers');
   const [drawer, setDrawer] = useState<{ server: ServerConnection | null } | null>(null);
   const [query, setQuery] = useState('');
@@ -411,135 +347,65 @@ export function NoServerView({
     return 'Password';
   };
 
-  const tabClass = (id: TabId) =>
-    `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all duration-150 cursor-pointer ${
-      activeTab === id
-        ? 'bg-bg-primary border-border/40 text-accent shadow-sm'
-        : 'bg-transparent border-transparent text-text-secondary hover:bg-bg-tertiary/20 hover:text-text-primary'
-    }`;
-
   return (
     <div className="flex-1 flex flex-col bg-bg-primary min-h-0 select-none">
-      <div className="flex bg-bg-secondary/35 border-b border-border/20 px-3 py-1.5 gap-1 shrink-0">
-        <button type="button" onClick={() => setActiveTab('servers')} className={tabClass('servers')}>
-          <Server size={13} /> Servers
-        </button>
-        <button type="button" onClick={() => setActiveTab('proxy')} className={tabClass('proxy')}>
-          <Shield size={13} /> SOCKS Proxy
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-auto p-6 w-full">
+      <ViewBar label="Servers" tabs={[{ id: 'servers', label: 'Servers', icon: Server, count: servers.length || undefined }, { id: 'proxy', label: 'SOCKS proxy', icon: Shield }]} active={activeTab} onChange={setActiveTab}>
         {activeTab === 'servers' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="mr-auto">
-                <h2 className="text-base font-bold text-text-primary">Your servers</h2>
-                <p className="text-xs text-text-secondary mt-0.5">
-                  {servers.length === 0 ? 'Add a server to get started.' : `${servers.length} saved connection${servers.length === 1 ? '' : 's'}`}
-                </p>
-              </div>
-              {servers.length > 4 && (
-                <div className="relative w-60 max-w-full">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search servers…" aria-label="Search servers"
-                    className={`${inputClass} pl-9 select-text`}
-                  />
-                </div>
-              )}
-              <Button
-                onClick={() => setDrawer({ server: null })}
-              >
-                <Plus size={14} /> Add server
-              </Button>
-            </div>
+          <>
+            {servers.length > 4 && <Input size="sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a server" aria-label="Find a server" className="max-w-48" />}
+            <Button variant="outline" size="sm" onClick={() => onViewGuide?.('database')}>Guides</Button>
+            <Button size="sm" onClick={() => setDrawer({ server: null })}><Plus size={13} />Add server</Button>
+          </>
+        )}
+      </ViewBar>
 
+      <div className="flex-1 overflow-auto w-full">
+        {activeTab === 'servers' && (
+          <div>
             {servers.length === 0 ? (
-              <div className="flex flex-col items-center text-center rounded-2xl border border-dashed border-border/40 bg-bg-secondary/20 py-16 px-6">
-                <div className="p-3 rounded-2xl bg-accent/10 text-accent mb-4"><Server size={26} /></div>
-                <h3 className="text-sm font-bold text-text-primary">No servers yet</h3>
-                <p className="text-xs text-text-secondary mt-1 max-w-sm">
-                  Connect with an SSH key, a password, a Cloudflare Tunnel, or open a folder on this computer.
-                </p>
-                <Button className="mt-5"
-                  onClick={() => setDrawer({ server: null })}
-                >
-                  <Plus size={14} /> Add your first server
-                </Button>
-              </div>
+              <p className="p-3 text-xs text-text-muted">No servers yet. Add one with an SSH key, a password, a Cloudflare tunnel, or open a folder on this computer.</p>
             ) : visible.length === 0 ? (
               <p className="text-xs text-text-secondary text-center py-10">No servers match “{query}”.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+              <div role="list" className="wb-table !rounded-none !border-x-0 !border-t-0 @container">
                 {visible.map((s) => {
                   const t = typeOf(s);
                   const meta = TYPE_META[t];
                   const connecting = connectingTo === s.id;
-                  const proxyLabel = t === 'local' ? null : !proxy.enabled ? 'Proxy off' : s.useProxy !== false ? 'Via proxy' : 'Proxy bypassed';
+                  const proxyLabel = t === 'local' ? null : !proxy.enabled ? null : s.useProxy !== false ? 'Via proxy' : 'Proxy bypassed';
+                  const isSelected = selection.kind === 'server' && selection.id === s.id;
                   return (
                     <div
                       key={s.id}
-                      className={`group flex flex-col rounded-xl border bg-bg-secondary/35 hover:bg-bg-secondary/55 transition-colors p-4 ${
-                        s.color ? '' : s.production ? 'border-error/40 hover:border-error/60' : 'border-border/30 hover:border-accent/40'
-                      }`}
-                      style={s.color ? { borderColor: `color-mix(in srgb, ${s.color} 70%, transparent)` } : undefined}
+                      role="listitem"
+                      data-selected={isSelected || undefined}
+                      onClick={() => select({ kind: 'server', id: s.id })}
+                      onDoubleClick={() => connectingTo === null && onSelectServer(s)}
+                      className="group wb-table-row"
+                      style={{ boxShadow: s.color || s.production ? `inset 2px 0 ${s.color || 'var(--color-error)'}` : undefined }}
                     >
-                      <div className="flex items-start gap-3">
-                        <div className={`p-2 rounded-xl border shrink-0 ${meta.tone}`}><meta.Icon size={16} /></div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-semibold text-text-primary truncate" title={s.name}>{s.name}</h3>
-                          <p className="text-[12px] font-mono text-text-secondary truncate select-text" title={`${s.username}@${s.host}`}>
-                            {t === 'local' ? 'This computer' : `${s.username}@${s.host}`}
-                          </p>
-                          {s.production && (
-                            <span className="inline-flex items-center gap-1 mt-1.5 px-1.5 py-px rounded-md bg-error/15 text-error text-[12px] font-semibold">
-                              <ShieldAlert size={10} /> Production
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                          <Tooltip content="Edit" position="top">
-                            <button type="button" onClick={() => setDrawer({ server: s })} aria-label={`Edit ${s.name}`} className="p-1.5 rounded-lg text-text-secondary hover:bg-bg-tertiary/60 hover:text-accent cursor-pointer">
-                              <Edit2 size={13} />
-                            </button>
-                          </Tooltip>
-                          {confirmDelete === s.id ? (
-                            <Button variant="softDestructive" size="sm"
-                              onClick={() => { onRemoveServer(s.id); setConfirmDelete(null); }}
-                              onBlur={() => setConfirmDelete(null)}
-                              autoFocus
-                            >
-                              Confirm remove
-                            </Button>
-                          ) : (
-                            <Tooltip content="Remove" position="top">
-                              <button type="button" onClick={() => setConfirmDelete(s.id)} aria-label={`Remove ${s.name}`} className="p-1.5 rounded-lg text-text-secondary hover:bg-bg-tertiary/60 hover:text-error cursor-pointer">
-                                <Trash2 size={13} />
-                              </button>
-                            </Tooltip>
-                          )}
-                        </div>
+                      <meta.Icon size={15} strokeWidth={1.75} className="shrink-0 text-text-muted" aria-label={meta.label} />
+                      <div className="min-w-0 flex-[3]">
+                        <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-text-primary">
+                          <button type="button" onClick={() => select({ kind: 'server', id: s.id })} className="truncate text-left" title={s.name}>{s.name}</button>
+                          {s.production && <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-error/15 px-1.5 text-[12px] text-error"><ShieldAlert size={11} aria-hidden />Production</span>}
+                        </h3>
+                        <p className="truncate font-mono text-[12px] text-text-secondary select-text" title={t === 'local' ? s.projectPath : `${s.username}@${s.host}`}>
+                          {t === 'local' ? 'This computer' : `${s.username}@${s.host}`}
+                        </p>
                       </div>
-
-                      <dl className="mt-3 space-y-1 text-[12px]">
-                        <div className="flex gap-2"><dt className="w-12 text-text-muted shrink-0">Auth</dt><dd className="text-text-secondary truncate font-mono" title={authSummary(s)}>{authSummary(s)}</dd></div>
-                        <div className="flex gap-2"><dt className="w-12 text-text-muted shrink-0">Folder</dt><dd className="text-text-secondary truncate font-mono" title={s.projectPath || ''}>{s.projectPath || '—'}</dd></div>
-                      </dl>
-
-                      <div className="mt-4 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`text-[12px] font-medium px-2 py-0.5 rounded-full border ${meta.tone}`}>{meta.short}</span>
-                          {proxyLabel && <span className="text-[12px] font-medium px-2 py-0.5 rounded-full border border-border/30 text-text-muted">{proxyLabel}</span>}
-                        </div>
-                        <Button
-                          onClick={() => onSelectServer(s)}
-                          disabled={connectingTo !== null}
-                        >
+                      <span className="hidden min-w-0 flex-[2] truncate text-xs text-text-secondary @2xl:block" title={authSummary(s)}>{meta.label}{proxyLabel && ` · ${proxyLabel}`}</span>
+                      <span className="hidden min-w-0 flex-[3] truncate font-mono text-[12px] text-text-muted @4xl:block" title={s.projectPath || ''}>{s.projectPath || 'Home folder'}</span>
+                      <div className="flex shrink-0 items-center gap-0.5" onDoubleClick={(e) => e.stopPropagation()}>
+                        <button type="button" onClick={() => setDrawer({ server: s })} title="Edit" aria-label={`Edit ${s.name}`} className="wb-icon-btn"><Edit2 size={13} /></button>
+                        {confirmDelete === s.id ? (
+                          <Button variant="softDestructive" size="sm" onClick={() => { onRemoveServer(s.id); setConfirmDelete(null); }} onBlur={() => setConfirmDelete(null)} autoFocus>Confirm remove</Button>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmDelete(s.id)} title="Remove" aria-label={`Remove ${s.name}`} data-danger className="wb-icon-btn"><Trash2 size={13} /></button>
+                        )}
+                        <Button size="sm" variant="outline" className="ml-1.5 w-20" onClick={() => onSelectServer(s)} disabled={connectingTo !== null}>
                           {connecting ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />}
-                          {connecting ? 'Connecting…' : t === 'local' ? 'Open' : 'Connect'}
+                          {connecting ? 'Connecting' : t === 'local' ? 'Open' : 'Connect'}
                         </Button>
                       </div>
                     </div>
@@ -548,66 +414,16 @@ export function NoServerView({
               </div>
             )}
 
-            {/* Offline Guide banner */}
-            <div className="p-5 rounded-2xl border border-dashed border-border/25 bg-bg-secondary/30 flex flex-col md:flex-row md:items-center justify-between gap-4 select-none">
-              <div>
-                <h4 className="text-sm font-semibold text-text-primary">Feature guides</h4>
-                <p className="text-xs text-text-secondary mt-1 max-w-2xl leading-relaxed">
-                  How SQL tunnels, Git deploys, rollbacks and auto-updates work. They open offline, no connection needed.
-                </p>
-              </div>
-              <Button variant="outline" className="shrink-0"
-                onClick={() => onViewGuide?.('database')}
-              >
-                Open guides
-              </Button>
-            </div>
           </div>
         )}
 
         {activeTab === 'proxy' && (
-          <div className="max-w-xl rounded-xl border border-border/30 bg-bg-secondary/35 p-6">
-            <h3 className="text-sm font-semibold text-text-primary mb-1">SOCKS proxy</h3>
-            <p className="text-xs text-text-secondary mb-4 leading-relaxed font-sans">
-              Send SSH connections through a SOCKS5 proxy, such as Tor running on 127.0.0.1:9050. This is the same as running <code className="text-xs text-text-secondary bg-bg-tertiary px-1 py-0.5 rounded font-mono">torsocks ssh user@host</code>. A server can opt out in its own settings.
-            </p>
-            <div className="space-y-4 select-text">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={proxy.enabled}
-                onClick={() => onProxyChange({ ...proxy, enabled: !proxy.enabled })}
-                className="w-full flex items-center justify-between gap-3 rounded-xl border border-border/30 hover:border-border/60 px-3.5 py-3 text-left cursor-pointer"
-              >
-                <span className="text-xs font-semibold text-text-primary">Use proxy for SSH connections</span>
-                <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${proxy.enabled ? 'bg-accent border-transparent' : 'bg-bg-tertiary border-border/30'}`}>
-                  <span className={`absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${proxy.enabled ? 'translate-x-4' : ''}`} />
-                </span>
-              </button>
-              <div>
-                <label htmlFor="proxy-host" className="block text-xs font-semibold text-text-primary mb-1.5">Host</label>
-                <input
-                  id="proxy-host"
-                  type="text"
-                  value={proxy.host}
-                  onChange={(e) => onProxyChange({ ...proxy, host: e.target.value })}
-                  placeholder="127.0.0.1"
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="proxy-port" className="block text-xs font-semibold text-text-primary mb-1.5">Port</label>
-                <input
-                  id="proxy-port"
-                  type="number"
-                  value={proxy.port}
-                  onChange={(e) => onProxyChange({ ...proxy, port: Number(e.target.value) || 9050 })}
-                  placeholder="9050"
-                  className={inputClass}
-                />
-              </div>
-              <p className="text-xs text-text-muted leading-relaxed">Tor listens on port 9050 by default.</p>
-            </div>
+          <div className="wb-page">
+            <Section id="servers-proxy" title="SOCKS proxy" note="Sends SSH connections through a SOCKS5 proxy, such as Tor on 127.0.0.1:9050. A server can opt out in its own settings.">
+              <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" className="size-3.5" checked={proxy.enabled} onChange={() => onProxyChange({ ...proxy, enabled: !proxy.enabled })} />Use it for SSH connections</label>
+              <FormRow label="Host" htmlFor="proxy-host"><Input size="sm" id="proxy-host" value={proxy.host} onChange={(e) => onProxyChange({ ...proxy, host: e.target.value })} placeholder="127.0.0.1" /></FormRow>
+              <FormRow label="Port" htmlFor="proxy-port" hint="Tor uses 9050."><Input size="sm" id="proxy-port" type="number" value={proxy.port} onChange={(e) => onProxyChange({ ...proxy, port: Number(e.target.value) || 9050 })} placeholder="9050" /></FormRow>
+            </Section>
           </div>
         )}
       </div>

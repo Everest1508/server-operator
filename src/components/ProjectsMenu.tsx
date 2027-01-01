@@ -59,7 +59,7 @@ export function ProjectsMenu({ activeProjectId, onOpenProject }: ProjectsMenuPro
       </Tooltip>
       {open && (
         <div className="absolute left-12 top-0 z-50 w-64 rounded-xl border border-border/30 bg-bg-secondary shadow-xl p-2">
-          <p className="px-2 py-1 text-[12px] font-bold uppercase tracking-wider text-text-secondary">Projects</p>
+          <p className="px-2 py-1 text-[12px] text-text-secondary">Projects</p>
           {!user || user.isGuest ? (
             <p className="px-2 py-2 text-[12px] text-text-secondary">Sign in to your CRM account (Team view) to see your projects.</p>
           ) : loading ? (

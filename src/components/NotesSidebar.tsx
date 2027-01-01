@@ -1,17 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import {
-  StickyNote,
-  Terminal,
-  Trash2,
-  RefreshCw,
-  Search,
-  X,
-  Server,
-  Bug,
-  CheckCircle,
-  ExternalLink,
-  HardDrive,
-} from 'lucide-react';
+import { Terminal, Trash2, RefreshCw, Search, X, Server, ExternalLink, HardDrive } from 'lucide-react';
+import { Section } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 import { DiskUsageModal } from './DiskUsageModal';
 import { Tooltip } from './Tooltip';
@@ -197,201 +186,33 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
   return (
     <div className="flex flex-col h-full bg-bg-secondary/30 border-r border-border/20 text-text-primary min-w-0 select-none">
       {/* Title bar info */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border/20 shrink-0">
-        <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
-          <StickyNote size={13} className="text-accent" />
-          <span>Notes & Debugging</span>
-        </div>
-      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <Section id="notes-general" title="General notes" actions={<NoteState saved={generalSaved} onOpen={onOpenFile && (() => onOpenFile('notes://general'))} />}>
+          <Textarea value={generalNotes} onChange={(e) => handleGeneralNotesChange(e.target.value)} aria-label="General notes" placeholder="Commands and notes you use often. Plain text on this computer, so keep passwords out." className="h-44 font-sans resize-y min-h-[96px] select-text" />
+        </Section>
 
-      {/* Main scrolling wrapper */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Section 1: General Notes */}
-        <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm transition-all duration-200 hover:border-border/40 hover:bg-bg-primary/65">
-          <div className="flex items-center justify-between mb-3 gap-2 min-w-0 w-full">
-            <span className="text-xs font-semibold text-text-primary flex items-center gap-2 min-w-0 flex-1">
-              <StickyNote size={13} className="text-warning shrink-0" />
-              <span className="truncate whitespace-nowrap">General Notes</span>
-            </span>
-            <div className="flex items-center gap-2">
-              <Tooltip content="All changes are automatically saved to your computer's local storage" position="top">
-                <span className="text-[12px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
-                  {generalSaved ? (
-                    <>
-                      <CheckCircle size={10} className="text-success shrink-0" /> Saved
-                    </>
-                  ) : (
-                    'Saving…'
-                  )}
-                </span>
-              </Tooltip>
-              {onOpenFile && (
-                <Tooltip content="Edit general notes in the main editor window (Monaco)" position="top">
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile('notes://general')}
-                    className="p-1 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent transition-all shrink-0 cursor-pointer"
-                  >
-                    <ExternalLink size={12} className="shrink-0" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          </div>
-          <Textarea
-            value={generalNotes}
-            onChange={(e) => handleGeneralNotesChange(e.target.value)}
-            placeholder="Notes and terminal commands you use often. Saved as plain text, so keep passwords out." className="h-44 font-sans resize-y min-h-[96px] select-text"
-          />
-        </div>
+        <Section id="notes-server" title={currentServer ? `Notes for ${currentServer.name}` : 'Server notes'} actions={currentServer && <NoteState saved={serverSaved} onOpen={onOpenFile && (() => onOpenFile('notes://server'))} />}>
+          {currentServer
+            ? <Textarea value={serverNotes} onChange={(e) => handleServerNotesChange(e.target.value)} aria-label={`Notes for ${currentServer.name}`} placeholder="Endpoints, paths and quirks of this server." className="h-44 font-sans resize-y min-h-[96px] select-text" />
+            : <p className="wb-note">Connect to a server to write notes for it.</p>}
+        </Section>
 
-        {/* Section 2: Server specific notes */}
-        <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm transition-all duration-200 hover:border-border/40 hover:bg-bg-primary/65">
-          <div className="flex items-center justify-between mb-3 gap-2 min-w-0 w-full">
-            <span className="text-xs font-semibold text-text-primary flex items-center gap-2 min-w-0 flex-1">
-              <Server size={13} className="text-success shrink-0" />
-              <span className="truncate whitespace-nowrap">Server Notes</span>
-            </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {currentServer && (
-                <Tooltip content="Changes are auto-saved specifically for this connected server" position="top">
-                  <span className="text-[12px] text-text-muted flex items-center gap-1 whitespace-nowrap cursor-help font-medium">
-                    {serverSaved ? (
-                      <>
-                        <CheckCircle size={10} className="text-success shrink-0" /> Saved
-                      </>
-                    ) : (
-                      'Saving…'
-                    )}
-                  </span>
-                </Tooltip>
-              )}
-              {currentServer && onOpenFile && (
-                <Tooltip content={`Edit server notes for ${currentServer.name} in the main editor window`} position="top">
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile('notes://server')}
-                    className="p-1 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent transition-all shrink-0 cursor-pointer"
-                  >
-                    <ExternalLink size={12} className="shrink-0" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          </div>
-
-          {currentServer ? (
-            <div>
-              <p className="text-[12px] text-text-secondary mb-2 truncate">
-                Server: <span className="font-mono text-accent font-semibold">{currentServer.name}</span>
-              </p>
-              <Textarea
-                value={serverNotes}
-                onChange={(e) => handleServerNotesChange(e.target.value)}
-                placeholder={`Type notes, API endpoints, or configurations specific to ${currentServer.name}...`} className="h-44 font-sans resize-y min-h-[96px] select-text"
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-6 px-3 bg-bg-secondary/15 rounded-xl border border-dashed border-border/30">
-              <Server size={18} className="text-text-muted mb-2" />
-              <p className="text-xs text-text-secondary text-center font-medium">
-                No server connected
-              </p>
-              <p className="text-[12px] text-text-muted text-center mt-1">
-                Connect to a server to write notes for it.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Disk usage: who takes space + clean buttons */}
         {currentServer && (
-          <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm">
-            <span className="text-xs font-semibold text-text-primary flex items-center gap-2 mb-3">
-              <HardDrive size={13} className="text-accent shrink-0" /> Disk usage
-            </span>
-            <Button variant="outline" className="w-full" onClick={() => setDiskOpen(true)}>See what uses space &amp; clean</Button>
-          </div>
+          <Section id="notes-disk" title="Disk usage">
+            <div><Button variant="outline" size="sm" onClick={() => setDiskOpen(true)}><HardDrive size={12} />See what uses space</Button></div>
+          </Section>
         )}
 
-        {/* Section 3: App Debugging Controls */}
         {process.env.NODE_ENV === 'development' && (
-          <div className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 shadow-sm transition-all duration-200 hover:border-border/40 hover:bg-bg-primary/65">
-            <div className="flex items-center justify-between mb-3 gap-2 min-w-0 w-full">
-              <span className="text-xs font-semibold text-text-primary flex items-center gap-2 min-w-0 flex-1">
-                <Bug size={13} className="text-error shrink-0" />
-                <span className="truncate whitespace-nowrap">Debugging Tools</span>
-              </span>
+          <Section id="notes-debug" title="Debugging" startFolded>
+            <div className="flex flex-wrap gap-1.5">
+              <Button variant="outline" size="sm" onClick={handleOpenDevTools}>{devtoolsStatus === 'opened' ? 'Developer tools opened' : 'Developer tools'}</Button>
+              <Button variant="outline" size="sm" onClick={() => { setLogModalOpen(true); loadLogs(); }}>Application log</Button>
+              <Button variant="softDestructive" size="sm" onClick={handleClearLogs}>Clear log</Button>
             </div>
-
-            <div className="space-y-2">
-              {/* DevTools Button */}
-              <Tooltip content="Open Chrome Developer Tools to inspect code, console logs, and errors" position="top">
-                <button
-                  type="button"
-                  onClick={handleOpenDevTools}
-                  className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                    devtoolsStatus === 'opened'
-                      ? 'bg-success/15 border-success/30 text-success'
-                      : 'bg-bg-secondary/50 border-border/30 hover:border-accent/40 hover:bg-accent/5 text-text-primary hover:text-accent'
-                  }`}
-                >
-                  <Terminal size={13} />
-                  {devtoolsStatus === 'opened' ? 'DevTools Opened!' : 'Open DevTools (Inspect App)'}
-                </button>
-              </Tooltip>
-
-              {/* Read Logs Button */}
-              <Tooltip content="Open diagnostic log viewer showing app actions and connection events" position="top">
-                <Button variant="outline" className="w-full justify-center"
-                  onClick={() => {
-                    setLogModalOpen(true);
-                    loadLogs();
-                  }}
-                >
-                  <RefreshCw size={13} className={logsLoading ? 'animate-spin text-accent' : ''} />
-                  View Application Logs
-                </Button>
-              </Tooltip>
-
-              {/* Clear logs shortcut */}
-              <Tooltip content="Wipe all operations and diagnostic logs from the local log file" position="top">
-                <button
-                  type="button"
-                  onClick={handleClearLogs}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-error/30 hover:bg-error/10 text-text-secondary hover:text-error text-[12px] font-semibold transition-all duration-200 cursor-pointer"
-                >
-                  <Trash2 size={12} />
-                  Clear Log File
-                </button>
-              </Tooltip>
-
-              {/* Log path info */}
-              {logPath && (
-                <div className="pt-2.5 border-t border-border/15 mt-3 select-text">
-                  <span className="text-[12px] text-text-muted block mb-1">
-                    App Log Path
-                  </span>
-                  <Tooltip content="Click to copy this path to clipboard" position="top">
-                    <span
-                      className="text-[12px] font-mono text-text-secondary break-all select-all hover:text-text-primary block cursor-pointer transition-colors"
-                      onClick={() => {
-                        navigator.clipboard.writeText(logPath);
-                        showStatus('Log path copied');
-                      }}
-                    >
-                      {logPath}
-                    </span>
-                  </Tooltip>
-                  {logsStatusMessage && (
-                    <span className="text-[12px] text-success font-semibold mt-1 block">
-                      ✓ {logsStatusMessage}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+            {logPath && <button type="button" className="wb-note text-left font-mono hover:text-text-primary" title="Copy the path" onClick={() => { navigator.clipboard.writeText(logPath); showStatus('Log path copied'); }}>{logPath}</button>}
+            {logsStatusMessage && <p className="wb-note">{logsStatusMessage}</p>}
+          </Section>
         )}
       </div>
 
@@ -500,5 +321,14 @@ export function NotesSidebar({ currentServer, onOpenFile, proxy }: NotesSidebarP
         </div>, document.body)
       )}
     </div>
+  );
+}
+
+function NoteState({ saved, onOpen }: { saved: boolean; onOpen?: () => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-text-muted">
+      {saved ? 'Saved' : 'Saving…'}
+      {onOpen && <button type="button" className="wb-icon-btn" title="Open in the editor" aria-label="Open in the editor" onClick={onOpen}><ExternalLink size={12} /></button>}
+    </span>
   );
 }

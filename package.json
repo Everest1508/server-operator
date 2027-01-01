@@ -1,6 +1,6 @@
 {
   "name": "server-operator",
-  "version": "2.20.1",
+  "version": "3.0.0",
   "description": "Premium server manager - deploy code, manage Docker, view logs",
   "author": {
     "name": "Ritesh Mahale",
@@ -40,6 +40,7 @@
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.10.0",
     "clsx": "^2.1.1",
+    "dockview-react": "^8.11.1",
     "electron-updater": "^6.8.9",
     "ioredis": "^5.11.0",
     "lucide-react": "^0.460.0",

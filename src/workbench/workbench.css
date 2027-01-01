@@ -1,0 +1,391 @@
+/* The application frame: title bar, workspace bar, dock, status bar, menus, palette and inspector.
+   Everything reads the theme tokens in index.css, so built-in and custom themes apply without extra work. */
+
+.wb-root { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--color-bg-activity); color: var(--color-text-primary); font-size: 12px; }
+
+kbd { font: inherit; font-size: 12px; color: var(--color-text-muted); white-space: nowrap; }
+
+/* --- Shared small controls --- */
+.wb-icon-btn { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 4px; color: var(--color-text-secondary); cursor: pointer; transition: background-color 0.1s, color 0.1s; }
+.wb-icon-btn:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.wb-icon-btn[aria-pressed='true'] { color: var(--color-accent); }
+.wb-icon-btn[data-danger]:hover { color: var(--color-error); }
+.wb-icon-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+.wb-field { width: 100%; height: 24px; padding: 0 7px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-input-bg); color: var(--color-text-primary); font-size: 12px; user-select: text; }
+.wb-field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--color-text-muted) 60%, var(--color-border)); }
+.wb-field:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+.wb-field[aria-invalid] { border-color: var(--color-error); box-shadow: 0 0 0 1px var(--color-error); }
+.wb-field:disabled { color: var(--color-text-muted); background: transparent; }
+
+/* --- Title bar --- */
+.wb-titlebar { position: relative; z-index: 50; display: flex; align-items: center; flex: none; height: 34px; background: var(--color-bg-activity); user-select: none; }
+.wb-menubar { display: flex; height: 100%; align-items: center; }
+.wb-menubar > button { height: 24px; padding: 0 8px; border-radius: 4px; color: var(--color-text-secondary); }
+.wb-menubar > button:hover, .wb-menubar > button[aria-expanded='true'] { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+
+/* --- Workspace bar --- */
+.wb-toolbar { display: flex; align-items: center; gap: 2px; flex: none; height: 32px; padding: 0 8px; border-block: 1px solid var(--color-border); background: var(--color-bg-secondary); user-select: none; }
+.wb-workspaces { display: flex; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wb-workspaces > button { position: relative; flex: none; padding: 0 11px; color: var(--color-text-secondary); white-space: nowrap; }
+.wb-workspaces > button:hover { color: var(--color-text-primary); }
+.wb-workspaces > button[aria-selected='true'] { color: var(--color-text-primary); font-weight: 500; }
+.wb-workspaces > button[aria-selected='true']::after { content: ''; position: absolute; inset: auto 9px 0; height: 2px; background: var(--color-accent); }
+.wb-workspace-rename { align-self: center; height: 22px; margin: 0 4px; padding: 0 6px; border: 1px solid var(--color-accent); border-radius: 3px; background: var(--color-input-bg); font-size: 12px; outline: none; }
+.wb-command-button { display: flex; align-items: center; gap: 7px; height: 22px; min-width: 210px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-input-bg); color: var(--color-text-secondary); cursor: pointer; }
+.wb-command-button:hover { border-color: var(--color-text-muted); color: var(--color-text-primary); }
+.wb-command-button kbd { margin-left: auto; }
+.wb-toolbar-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--color-border); }
+
+/* --- Dock --- */
+.dock-slot, .dock-host { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; outline: none; }
+.dock-host { background: var(--color-bg-primary); }
+.dock-host:is([data-panel='explorer'], [data-panel='projects'], [data-panel='inspector']) { background: var(--color-bg-secondary); }
+
+.dockview-theme-serop {
+  --dv-paneview-active-outline-color: var(--color-accent);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-height: 28px;
+  --dv-tab-font-size: 12px;
+  --dv-tab-margin: 0;
+  --dv-border-radius: 0;
+  --dv-group-view-background-color: var(--color-bg-primary);
+  --dv-tabs-and-actions-container-background-color: var(--color-bg-activity);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-bg-secondary);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-bg-secondary);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--color-text-primary);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-text-secondary);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-text-secondary);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-muted);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: var(--color-border);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--color-accent);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.15s;
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --dv-drag-over-border-color: var(--color-accent);
+  --dv-edge-dock-indicator-color: var(--color-accent);
+  --dv-icon-hover-background-color: var(--color-bg-tertiary);
+  --dv-floating-box-shadow: var(--shadow-2xl);
+  --dv-floating-border: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, var(--color-border));
+  --dv-floating-titlebar-height: 14px;
+  --dv-floating-titlebar-background-color: var(--color-bg-tertiary);
+  --dv-tabs-container-scrollbar-color: var(--color-text-muted);
+  --dv-context-menu-background-color: var(--popover-base);
+  --dv-context-menu-color: var(--color-text-primary);
+  --dv-overlay-z-index: 20;
+  --dv-transition-duration: 0.12s;
+}
+.dockview-theme-serop .dv-tab { padding: 0; outline-offset: -2px; }
+/* The active group's front tab carries the accent, so it is always clear where the keyboard is. */
+.dockview-theme-serop .dv-active-group .dv-tab.dv-active-tab { box-shadow: inset 0 1px var(--color-accent); }
+.dockview-theme-serop .dv-tab:focus-visible { outline: 2px solid var(--color-accent); }
+/* Containers take focus so keys reach the panel. Its tab shows it is active; a frame around everything would only distract. */
+.dockview-theme-serop :is(.dv-render-overlay, .dv-content-container, .dv-groupview, .dock-slot, .dock-host):is(:focus, :focus-visible) { outline: none; }
+.wb-tab { display: flex; align-items: center; gap: 6px; height: 100%; max-width: 200px; padding: 0 4px 0 10px; user-select: none; }
+.dv-inactive-tab .wb-tab { padding-right: 10px; }
+.dv-inactive-tab .wb-tab > button { display: none; }
+.wb-tab > button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; opacity: 0; color: inherit; }
+.dv-active-tab .wb-tab > button { opacity: 0.75; }
+.wb-tab > button:hover { opacity: 1 !important; background: var(--color-bg-tertiary); }
+.wb-group-actions { display: flex; align-items: center; height: 100%; padding-right: 4px; }
+.wb-group-actions > button { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 4px; color: var(--color-text-muted); cursor: pointer; }
+.wb-group-actions > button:disabled { opacity: 0.4; pointer-events: none; }
+.wb-group-actions > button:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+
+.wb-command-list { display: grid; place-content: center; flex: 1; gap: 8px; height: 100%; background: var(--color-bg-primary); color: var(--color-text-secondary); user-select: none; }
+.wb-command-list > p { padding: 0 8px; font-weight: 600; color: var(--color-text-primary); }
+.wb-command-list button { display: flex; justify-content: space-between; gap: 40px; width: 270px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.wb-command-list button:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.wb-command-list button:disabled { opacity: 0.45; pointer-events: none; }
+
+/* --- Open files: flat tabs, like the panel tabs above them --- */
+.wb-filebar { display: flex; align-items: stretch; flex: none; height: 28px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-secondary); user-select: none; }
+.wb-filetabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wb-filetabs > div { display: flex; align-items: center; gap: 6px; flex: none; max-width: 200px; padding: 0 4px 0 10px; border-right: 1px solid var(--color-border); color: var(--color-text-secondary); cursor: pointer; outline-offset: -2px; }
+.wb-filetabs > div:hover { color: var(--color-text-primary); }
+.wb-filetabs > div[aria-selected='true'] { background: var(--color-bg-primary); color: var(--color-text-primary); box-shadow: inset 0 -1px var(--color-bg-primary), inset 0 1px var(--color-accent); }
+.wb-filetabs svg { flex: none; }
+.wb-filetabs button { position: relative; display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 3px; opacity: 0; cursor: pointer; }
+.wb-filetabs > div:is(:hover, [aria-selected='true']) button, .wb-filetabs button:is(:focus-visible, [data-dirty]) { opacity: 0.8; }
+.wb-filetabs button:hover { opacity: 1; background: var(--color-bg-tertiary); }
+/* Unsaved: a dot where the close button is, until the pointer is there. */
+.wb-filetabs button[data-dirty]:not(:hover, :focus-visible) svg { display: none; }
+.wb-filetabs button[data-dirty]:not(:hover, :focus-visible)::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--color-warning); }
+.wb-root-tag { margin: 0 4px; padding: 0 6px; border-radius: 3px; background: color-mix(in srgb, var(--color-error) 18%, transparent); color: var(--color-error); }
+
+/* --- Panel content --- */
+.wb-panel-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 32px; padding: 3px 8px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-secondary); }
+.wb-segmented { display: flex; gap: 1px; }
+.wb-segmented > button { height: 22px; padding: 0 8px; border-radius: 4px; color: var(--color-text-secondary); cursor: pointer; }
+.wb-segmented > button:hover { color: var(--color-text-primary); }
+.wb-segmented > button[aria-pressed='true'] { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.wb-bar-search { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-input-bg); color: var(--color-text-muted); }
+.wb-bar-search:focus-within { border-color: var(--color-accent); }
+.wb-bar-search input { width: 100%; min-width: 60px; background: none; color: var(--color-text-primary); outline: none; }
+
+.wb-log { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; font-size: 12px; line-height: 18px; user-select: text; }
+.wb-log-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 1px 10px; text-align: left; }
+.wb-log-row:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 55%, transparent); }
+.wb-log-row time { flex: none; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.wb-log-row b { flex: none; width: 86px; font-weight: 400; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.wb-log-row i { flex: none; margin-left: auto; font-style: normal; color: var(--color-accent); }
+.wb-log-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-muted); }
+.wb-log-dot[data-tone='success'] { background: var(--color-success); }
+.wb-log-dot[data-tone='warning'] { background: var(--color-warning); }
+.wb-log-dot[data-tone='error'] { background: var(--color-error); }
+.wb-log pre { margin: 2px 10px 6px 180px; padding: 6px 8px; border-left: 2px solid var(--color-border); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-secondary); }
+
+.wb-table { border: 1px solid var(--color-border); border-radius: 5px; overflow: hidden; background: var(--color-bg-secondary); }
+.wb-table-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 12px; }
+.wb-table-row + .wb-table-row { border-top: 1px solid var(--color-border); }
+.wb-table-row:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 50%, transparent); }
+.wb-table-row[data-selected] { background: color-mix(in srgb, var(--color-accent) 13%, transparent); }
+
+/* --- Inspector --- */
+.wb-inspector { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 12px; }
+.wb-inspector > header { display: flex; align-items: center; gap: 9px; padding: 9px 8px 8px 12px; }
+.wb-inspector h2 { font-size: 13px; font-weight: 600; line-height: 17px; }
+.wb-inspector header p { color: var(--color-text-muted); line-height: 16px; }
+[data-tone='success'] { color: var(--color-success); }
+[data-tone='warning'] { color: var(--color-warning); }
+[data-tone='error'] { color: var(--color-error); }
+.wb-inspector-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 9px; }
+.wb-inspector-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 26px; height: 24px; padding: 0 6px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg-tertiary); color: var(--color-text-primary); cursor: pointer; }
+.wb-inspector-actions > button:has(span) { padding: 0 10px 0 8px; }
+.wb-inspector-actions > button:hover { border-color: var(--color-text-muted); }
+.wb-inspector-actions > button[data-danger]:hover { color: var(--color-error); border-color: var(--color-error); }
+.wb-inspector-actions > button:disabled { color: var(--color-text-muted); background: transparent; pointer-events: none; }
+.wb-inspector-search { display: flex; align-items: center; gap: 7px; flex: none; height: 28px; padding: 0 6px 0 12px; border-block: 1px solid var(--color-border); color: var(--color-text-muted); }
+.wb-inspector-search input { flex: 1; min-width: 0; height: 100%; background: none; color: var(--color-text-primary); outline: none; }
+.wb-inspector-search:focus-within { box-shadow: inset 0 0 0 1px var(--color-accent); }
+.wb-section { border-bottom: 1px solid var(--color-border); }
+.wb-section-head { display: flex; align-items: center; gap: 5px; width: 100%; height: 27px; padding: 0 8px; font-weight: 600; color: var(--color-text-primary); outline-offset: -2px; }
+.wb-section-head:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 50%, transparent); }
+.wb-section-head svg { color: var(--color-text-muted); transition: transform 0.12s var(--ease-out); }
+.wb-section-body { padding: 1px 6px 9px 12px; }
+.wb-section-note { padding: 5px 8px 0 0; color: var(--color-text-muted); line-height: 16px; }
+.wb-prop { display: grid; grid-template-columns: minmax(68px, 34%) minmax(0, 1fr) 24px; align-items: center; gap: 6px; min-height: 28px; }
+.wb-prop-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
+.wb-prop-value { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; user-select: text; }
+.wb-prop-copy { padding: 2px 5px; margin-left: -5px; border-radius: 3px; cursor: pointer; }
+.wb-prop-copy:hover { background: var(--color-bg-tertiary); }
+.wb-prop-unit { position: absolute; right: 8px; top: 4px; color: var(--color-text-muted); pointer-events: none; }
+.wb-prop-error { padding: 3px 0 2px; color: var(--color-error); line-height: 15px; }
+.wb-switch { display: block; position: relative; width: 28px; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--color-text-muted) 55%, var(--color-bg-secondary)); cursor: pointer; transition: background-color 0.12s; }
+/* The visible switch is small; the area that takes the click is not. */
+.wb-switch::before { content: ''; position: absolute; inset: -5px -6px; }
+.wb-switch > span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform 0.12s var(--ease-out); }
+.wb-switch[aria-checked='true'] { background: var(--accent-fill); }
+.wb-switch[aria-checked='true'] > span { transform: translateX(12px); }
+.wb-switch:disabled { opacity: 0.45; cursor: default; }
+.wb-swatch { position: relative; width: 16px; height: 16px; margin: 3px 2px; border: 1px solid rgb(0 0 0 / 0.25); border-radius: 3px; background: linear-gradient(to top right, transparent 46%, var(--color-error) 46% 54%, transparent 54%) var(--color-input-bg); cursor: pointer; }
+.wb-swatch::before { content: ''; position: absolute; inset: -4px; }
+.wb-swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--color-bg-secondary), 0 0 0 3.5px var(--color-text-primary); }
+.wb-swatch:disabled { opacity: 0.45; }
+
+/* --- Status bar --- */
+.wb-status { display: flex; align-items: stretch; flex: none; height: 23px; padding: 0 6px; border-top: 1px solid var(--color-border); background: var(--color-bg-activity); color: var(--color-text-secondary); user-select: none; white-space: nowrap; overflow: hidden; }
+.wb-status > :is(button, span:not(.flex-1), strong) { display: flex; align-items: center; gap: 5px; padding: 0 7px; min-width: 0; }
+.wb-status > button { cursor: pointer; outline-offset: -2px; }
+.wb-status > button:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.wb-status > strong { font-weight: 600; background: var(--color-error); color: #1c0d0d; }
+:root:is([data-app-theme='light'], [data-app-theme='paper']) .wb-status > strong { color: #fff; }
+
+/* --- Menus and palette --- */
+.wb-menu { position: fixed; z-index: 100001; min-width: 200px; max-width: 340px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px; border: 1px solid color-mix(in srgb, var(--color-text-muted) 35%, var(--color-border)); border-radius: 6px; background: var(--popover-base); color: var(--color-text-primary); box-shadow: var(--shadow-2xl); font-size: 12px; outline: none; user-select: none; animation: wb-menu-in 0.09s var(--ease-out); }
+@keyframes wb-menu-in { from { opacity: 0; transform: translateY(-3px); } }
+.wb-menu-item { display: flex; align-items: center; gap: 8px; height: 25px; padding: 0 9px; border-radius: 4px; cursor: default; }
+.wb-menu-item kbd { padding-left: 24px; }
+.wb-menu-lead { display: grid; place-items: center; flex: none; width: 15px; }
+.wb-menu-item[data-active] { background: var(--accent-fill); color: #fff; }
+.wb-menu-item[data-active] kbd { color: rgb(255 255 255 / 0.85); }
+.wb-menu-item[data-danger][data-active] { background: #b3303a; }
+.wb-menu-item[aria-disabled] { color: color-mix(in srgb, var(--color-text-muted) 70%, var(--popover-base)); }
+.wb-menu-sep { height: 1px; margin: 4px 6px; background: var(--color-border); }
+.wb-menu-heading { padding: 7px 9px 3px; color: var(--color-text-muted); }
+
+.wb-palette-layer { position: fixed; inset: 0; z-index: 100000; display: flex; justify-content: center; align-items: flex-start; padding: 66px 16px 16px; }
+.wb-palette { display: flex; flex-direction: column; width: 100%; max-width: 600px; max-height: min(440px, 70vh); overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-text-muted) 40%, var(--color-border)); border-radius: 7px; background: var(--popover-base); color: var(--color-text-primary); box-shadow: var(--shadow-2xl); font-size: 12px; animation: wb-menu-in 0.1s var(--ease-out); }
+.wb-palette-field { display: flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); }
+.wb-palette-field input { flex: 1; background: none; color: var(--color-text-primary); font-size: 13px; outline: none; }
+.wb-palette-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; }
+.wb-palette-row { display: flex; align-items: center; gap: 12px; height: 26px; padding: 0 9px; border-radius: 4px; cursor: pointer; }
+.wb-palette-row[aria-selected='true'] { background: color-mix(in srgb, var(--color-accent) 20%, transparent); }
+.wb-palette-row mark { background: none; color: var(--color-accent); font-weight: 600; }
+.wb-palette-empty { padding: 22px 16px; text-align: center; color: var(--color-text-muted); font-size: 12px; }
+
+/* --- Shortcut editor --- */
+.wb-keys { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wb-keys th { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; font-weight: 500; color: var(--color-text-muted); }
+.wb-keys td { height: 30px; padding: 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); }
+.wb-keys tbody tr:hover { background: var(--color-bg-secondary); }
+.wb-key-button { display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; margin-left: -6px; border-radius: 4px; cursor: pointer; }
+.wb-key-button:hover { background: var(--color-bg-tertiary); }
+.wb-key-button kbd { color: var(--color-text-primary); }
+.wb-recorder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.wb-recorder-key { min-width: 130px; padding: 3px 8px; border: 1px solid var(--color-accent); border-radius: 4px; background: var(--color-input-bg); text-align: center; }
+.wb-recorder p { display: flex; align-items: center; gap: 5px; color: var(--color-warning); }
+
+/* --- Narrow windows: drop what is repeated elsewhere, keep every control reachable --- */
+@media (max-width: 1180px) {
+  .wb-command-button { min-width: 0; }
+  .wb-command-button > span { display: none; }
+}
+@media (max-width: 1020px) {
+  .wb-status-wide { display: none !important; }
+}
+/* The thinnest lines need full contrast to be seen. */
+@media (prefers-contrast: more) {
+  :root { --color-border: var(--color-text-muted) !important; }
+}
+@media (forced-colors: active) {
+  .wb-menu-item[data-active], .wb-palette-row[aria-selected='true'] { outline: 2px solid Highlight; }
+}
+/* Long paths lose their start, not the file name at the end. */
+.wb-keep-end { direction: rtl; text-align: left; }
+
+/* --- File explorer --- */
+.fx { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 12px; user-select: none; }
+.fx-bar { display: flex; align-items: center; gap: 1px; flex: none; height: 30px; padding: 0 6px 0 4px; }
+.fx-place { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; height: 24px; padding: 0 6px; border-radius: 4px; font-weight: 600; cursor: pointer; }
+.fx-place:hover { background: var(--color-bg-tertiary); }
+.fx-place > svg { flex: none; color: var(--color-text-muted); }
+.fx-field { display: flex; align-items: center; gap: 6px; flex: none; height: 26px; margin: 0 8px 6px; padding: 0 3px 0 8px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-input-bg); color: var(--color-text-muted); }
+.fx-field:focus-within { border-color: var(--color-accent); }
+.fx-field input { flex: 1; min-width: 0; background: none; color: var(--color-text-primary); outline: none; }
+.fx-field .wb-icon-btn { width: 20px; height: 20px; }
+.fx-head { display: flex; flex: none; height: 22px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); }
+.fx-head button { display: flex; align-items: center; gap: 3px; cursor: pointer; }
+.fx-head button:hover { color: var(--color-text-primary); }
+.fx-tree { position: relative; flex: 1; min-height: 0; overflow: auto; outline: none; }
+.fx-tree[data-drop='true'] { box-shadow: inset 0 0 0 1px var(--color-accent); }
+.fx-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 5px; height: 22px; padding-right: 10px; white-space: nowrap; cursor: default; }
+.fx-row:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 55%, transparent); }
+.fx-row[aria-selected='true'] { background: color-mix(in srgb, var(--color-text-muted) 24%, transparent); }
+.fx-tree:focus-within .fx-row[aria-selected='true'] { background: color-mix(in srgb, var(--color-accent) 24%, transparent); }
+.fx-tree:focus-within .fx-row[data-focus] { box-shadow: inset 0 0 0 1px var(--color-accent); }
+.fx-row[data-drop] { background: color-mix(in srgb, var(--color-accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.fx-row[data-cut] { opacity: 0.5; }
+.fx-row[data-open] .fx-name { font-weight: 600; }
+.fx-row > svg { flex: none; }
+.fx-name { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.fx-name mark { background: color-mix(in srgb, var(--color-warning) 40%, transparent); color: inherit; }
+.fx-meta { flex: none; margin-left: auto; padding-left: 8px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.fx-size { width: 62px; text-align: right; }
+.fx-date { width: 104px; text-align: right; }
+.fx-git { flex: none; width: 10px; text-align: center; font-weight: 600; }
+.fx-row[data-git='new'], .fx-row[data-git='added'] { color: var(--color-success); }
+.fx-row[data-git='changed'] { color: var(--color-warning); }
+.fx-row[data-git='deleted'], .fx-row[data-git='conflict'] { color: var(--color-error); }
+.fx-row input { flex: 1; min-width: 0; height: 20px; padding: 0 5px; border: 1px solid var(--color-accent); border-radius: 3px; background: var(--color-input-bg); color: var(--color-text-primary); outline: none; }
+.fx-row input[aria-invalid] { border-color: var(--color-error); }
+.fx-row-error { position: absolute; z-index: 5; left: 24px; right: 8px; top: 22px; padding: 4px 7px; border: 1px solid var(--color-error); border-radius: 0 0 4px 4px; background: var(--popover-base); color: var(--color-error); white-space: normal; line-height: 16px; }
+.fx-note { padding: 4px 10px; color: var(--color-text-muted); line-height: 17px; }
+.fx-alert { display: flex; align-items: flex-start; gap: 8px; flex: none; margin: 0 8px 6px; padding: 6px 4px 6px 9px; border: 1px solid color-mix(in srgb, var(--color-error) 45%, var(--color-border)); border-radius: 4px; color: var(--color-error); line-height: 16px; overflow-wrap: anywhere; }
+.fx-hit { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 10px 0 26px; font-family: var(--font-mono); text-align: left; white-space: nowrap; }
+.fx-hit:hover, .fx-hit-file:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 55%, transparent); }
+.fx-hit i { flex: none; width: 34px; font-style: normal; text-align: right; color: var(--color-text-muted); }
+.fx-hit mark { background: color-mix(in srgb, var(--color-warning) 35%, transparent); color: inherit; }
+.fx-hit-file { display: flex; align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0 10px; text-align: left; white-space: nowrap; }
+.fx-chip[aria-pressed='true'] { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+.fx-toast { display: flex; align-items: center; gap: 10px; width: 340px; padding: 9px 8px 9px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--popover-base); box-shadow: var(--shadow-lg); color: var(--color-text-primary); font-size: 12px; pointer-events: auto; }
+.fx-toast button.text { padding: 3px 7px; border-radius: 4px; color: var(--color-accent); font-weight: 600; cursor: pointer; }
+.fx-toast button.text:hover { background: var(--color-bg-tertiary); }
+.fx-progress { height: 3px; margin-top: 6px; border-radius: 2px; background: var(--color-bg-tertiary); overflow: hidden; }
+.fx-progress > div { height: 100%; background: var(--color-accent); transition: width 0.15s linear; }
+
+/* --- What views are made of (src/components/ui/view.tsx) --- */
+.wb-viewbar { display: flex; align-items: stretch; flex: none; min-height: 30px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-secondary); user-select: none; }
+.wb-viewtabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wb-viewtabs > button { position: relative; display: flex; align-items: center; gap: 6px; flex: none; padding: 0 11px; color: var(--color-text-secondary); font-size: 12px; white-space: nowrap; cursor: pointer; outline-offset: -2px; }
+.wb-viewtabs > button:hover { color: var(--color-text-primary); }
+.wb-viewtabs > button[aria-selected='true'] { color: var(--color-text-primary); }
+.wb-viewtabs > button[aria-selected='true']::after { content: ''; position: absolute; inset: auto 9px -1px; height: 2px; background: var(--color-accent); }
+.wb-viewbar-end { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; padding: 0 8px; font-size: 12px; color: var(--color-text-secondary); }
+.wb-page { flex: 1; min-height: 0; overflow-y: auto; background: var(--color-bg-primary); font-size: 12px; color: var(--color-text-primary); }
+.wb-section-head { flex: 1; min-width: 0; font-size: 12px; text-align: left; cursor: pointer; }
+.wb-section-content { display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 12px; }
+.wb-note { color: var(--color-text-muted); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+.wb-form-row { display: grid; grid-template-columns: minmax(84px, 30%) minmax(0, 1fr); align-items: start; gap: 8px; font-size: 12px; }
+.wb-form-row > label { padding-top: 4px; color: var(--color-text-secondary); line-height: 17px; }
+.wb-page .wb-form-row { grid-template-columns: 180px minmax(0, 340px); }
+.wb-list-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 12px; font-size: 12px; text-align: left; outline-offset: -2px; }
+.wb-list-row:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 55%, transparent); }
+.wb-list-row[aria-selected='true'], .wb-list-row[aria-current='true'] { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.wb-list-row > svg { flex: none; color: var(--color-text-muted); }
+.wb-list-row > .end { flex: none; margin-left: auto; color: var(--color-text-muted); }
+button.wb-list-row { cursor: pointer; }
+.wb-state { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); white-space: nowrap; }
+.wb-state > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-muted); }
+.wb-state[data-tone='success'] > i { background: var(--color-success); }
+.wb-state[data-tone='warning'] > i { background: var(--color-warning); }
+.wb-state[data-tone='error'] > i { background: var(--color-error); }
+.wb-state[data-tone='accent'] > i { background: var(--color-accent); }
+.wb-message { padding: 5px 9px; border-left: 2px solid var(--color-text-muted); background: color-mix(in srgb, var(--color-bg-tertiary) 45%, transparent); color: var(--color-text-secondary); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.wb-message[data-tone='error'] { border-color: var(--color-error); color: var(--color-error); }
+.wb-message[data-tone='success'] { border-color: var(--color-success); color: var(--color-text-primary); }
+.wb-message[data-tone='warning'] { border-color: var(--color-warning); color: var(--color-text-primary); }
+.wb-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wb-grid th { height: 26px; padding: 0 12px; border-bottom: 1px solid var(--color-border); text-align: left; font-weight: 400; color: var(--color-text-muted); }
+.wb-grid td { height: 27px; padding: 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent); }
+.wb-grid tbody tr:hover { background: color-mix(in srgb, var(--color-bg-tertiary) 45%, transparent); }
+
+.wb-tip { position: fixed; z-index: 100002; max-width: 320px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--color-text-muted) 35%, var(--color-border)); border-radius: 4px; background: var(--popover-base); color: var(--color-text-primary); box-shadow: var(--shadow-md); font-size: 12px; line-height: 16px; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+
+/* A divider lights up as a thin line, though the area that takes the drag stays wide. */
+.dockview-theme-serop .dv-sash { background: none !important; }
+.dockview-theme-serop .dv-sash::after { content: ''; position: absolute; inset: 0; margin: auto; background: transparent; transition: background-color 0.1s 0.12s; }
+.dockview-theme-serop .dv-horizontal > .dv-sash-container > .dv-sash::after { width: 2px; }
+.dockview-theme-serop .dv-vertical > .dv-sash-container > .dv-sash::after { height: 2px; }
+.dockview-theme-serop .dv-sash:not(.dv-disabled):is(:hover, :active)::after { background: var(--color-accent); }
+
+/* After a mouse click nothing shows a ring, whatever key comes next. Text fields keep theirs. */
+:root[data-focus='pointer'] :is(button, a, summary, [role='tab'], [role='treeitem'], [role='option'], [tabindex]):not(input, textarea, select):focus-visible { outline: none; }
+/* A divider inside a view, drawn like the ones between panels. */
+.wb-split { position: relative; flex: none; width: 1px; background: var(--color-border); cursor: col-resize; }
+.wb-split::before { content: ''; position: absolute; inset: 0 -4px; z-index: 2; }
+.wb-split::after { content: ''; position: absolute; inset: 0 -1px; width: 2px; transition: background-color 0.1s 0.12s; }
+.wb-split:is(:hover, :active)::after { background: var(--color-accent); }
+.wb-split-h { position: relative; flex: none; height: 1px; background: var(--color-border); cursor: row-resize; }
+.wb-split-h::before { content: ''; position: absolute; inset: -4px 0; z-index: 2; }
+.wb-split-h::after { content: ''; position: absolute; inset: -1px 0; height: 2px; transition: background-color 0.1s 0.12s; }
+.wb-split-h:is(:hover, :active)::after { background: var(--color-accent); }
+
+/* --- Database rows (src/database/Grid.tsx) --- */
+.db-grid { flex: 1; min-width: 0; min-height: 0; overflow: auto; outline: none; font-size: 12px; user-select: none; }
+.db-grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.db-grid :is(th, td) { position: relative; height: 25px; padding: 0 8px; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); white-space: nowrap; text-overflow: ellipsis; text-align: left; font-weight: 400; }
+.db-grid thead th { position: sticky; top: 0; z-index: 2; height: 26px; padding: 0; background: var(--color-bg-secondary); border-color: var(--color-border); }
+.db-grid th > button { display: flex; align-items: center; gap: 5px; width: 100%; height: 100%; padding: 0 8px; color: var(--color-text-primary); }
+.db-grid th > button:not(:disabled) { cursor: pointer; }
+.db-grid th > button:not(:disabled):hover { background: var(--color-bg-tertiary); }
+.db-grid th span { overflow: hidden; text-overflow: ellipsis; }
+.db-grid th svg { flex: none; color: var(--color-text-muted); }
+.db-grid th > i { position: absolute; inset: 0 0 0 auto; width: 6px; cursor: col-resize; }
+.db-grid th > i:hover { background: var(--color-accent); }
+.db-grid td { font-family: var(--font-mono); }
+.db-grid td.right { text-align: right; font-variant-numeric: tabular-nums; }
+.db-grid td em { color: var(--color-text-muted); font-style: normal; opacity: 0.75; }
+.db-grid .num { position: sticky; left: 0; z-index: 1; padding: 0 8px; background: var(--color-bg-secondary); color: var(--color-text-muted); font-family: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.db-grid thead .num { z-index: 3; }
+.db-grid tbody tr:hover > td:not(.num) { background: color-mix(in srgb, var(--color-bg-tertiary) 40%, transparent); }
+.db-grid tr[aria-selected='true'] > td { background: color-mix(in srgb, var(--color-accent) 20%, var(--color-bg-primary)) !important; }
+.db-grid td[data-changed] { background: color-mix(in srgb, var(--color-warning) 20%, transparent) !important; }
+.db-grid tr[data-state='new'] > td { background: color-mix(in srgb, var(--color-success) 14%, var(--color-bg-primary)) !important; }
+.db-grid tr[data-state='deleted'] > td { background: color-mix(in srgb, var(--color-error) 16%, var(--color-bg-primary)) !important; color: var(--color-text-muted); text-decoration: line-through; }
+.db-grid td[data-active] { box-shadow: inset 0 0 0 1px var(--color-text-muted); }
+.db-grid:focus-within td[data-active] { box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+.db-grid td input { position: absolute; inset: 0; width: 100%; padding: 0 7px; background: var(--color-input-bg); color: var(--color-text-primary); font: inherit; outline: 1.5px solid var(--color-accent); outline-offset: -1.5px; user-select: text; }
+.db-grid .follow { position: absolute; inset: 3px 3px 3px auto; display: none; place-items: center; width: 19px; border-radius: 3px; background: var(--color-bg-tertiary); color: var(--color-accent); cursor: pointer; }
+.db-grid td:is(:hover, [data-active]) > .follow { display: grid; }
+.wb-folded { display: flex; flex: none; flex-direction: column; align-items: center; gap: 8px; width: 28px; padding-top: 7px; border-left: 1px solid var(--color-border); background: var(--color-bg-secondary); color: var(--color-text-secondary); font-size: 12px; cursor: pointer; outline-offset: -2px; }
+.wb-folded:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.wb-folded span { writing-mode: vertical-rl; }
+.term-preview { padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-swatch { position: relative; width: 22px; height: 22px; border: 1px solid var(--color-border); border-radius: 3px; cursor: pointer; }
+.term-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.term-swatch:focus-within { outline: 2px solid var(--color-accent); outline-offset: 1px; }

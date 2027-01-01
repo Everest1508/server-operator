@@ -488,48 +488,14 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-1.5 px-4 py-2.5 border-b border-border/30 bg-bg-secondary/30 backdrop-blur-sm overflow-x-auto shrink-0 scrollbar-none">
-        {creatorTabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => { setActiveTab(t.id); setLlmOutput(null); setAiError(null); setChatMessages([]); }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 shrink-0 ${
-              activeTab === t.id
-                ? 'bg-bg-tertiary text-text-primary border border-border/20 shadow-md shadow-black/10'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/40'
-            }`}
-          >
-            <t.icon size={13} />
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-1.5 border-b border-border/30 bg-bg-primary px-4 py-2 shrink-0">
-        <span className="text-[12px] font-bold uppercase tracking-wider text-text-muted mr-1.5">Mode:</span>
-        <button
-          type="button"
-          onClick={() => setMode('form')}
-          className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ${
-            mode === 'form'
-              ? 'bg-bg-tertiary text-accent border border-border/20 shadow-sm shadow-black/10'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/40'
-          }`}
-        >
-          Form Builder
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('ai')}
-          className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ${
-            mode === 'ai'
-              ? 'bg-bg-tertiary text-accent border border-border/20 shadow-sm shadow-black/10'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-tertiary/40'
-          }`}
-        >
-          <Sparkles size={12} />
-          Generate with AI
-        </button>
+      <div className="wb-panel-bar text-xs">
+        <div role="tablist" aria-label="File to make" className="wb-segmented">
+          {creatorTabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id} aria-pressed={activeTab === t.id} onClick={() => { setActiveTab(t.id); setLlmOutput(null); setAiError(null); setChatMessages([]); }}>{t.label}</button>)}
+        </div>
+        <div role="group" aria-label="How" className="wb-segmented ml-auto">
+          <button type="button" aria-pressed={mode === 'form'} onClick={() => setMode('form')}>Form</button>
+          <button type="button" aria-pressed={mode === 'ai'} onClick={() => setMode('ai')}>Write with AI</button>
+        </div>
       </div>
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div
@@ -541,9 +507,9 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
             style={{ width: `${leftPanelPercent}%`, minWidth: 240 }}
             className="flex flex-col min-h-0 overflow-auto shrink-0"
           >
-            <div className="p-4 space-y-4">
+            <div className="p-3 space-y-3">
             {mode === 'ai' ? (
-              <div className="rounded-lg border border-border bg-bg-secondary flex flex-col min-h-0 flex-1">
+              <div className="flex flex-col min-h-0 flex-1">
                 <div className="p-3 border-b border-border shrink-0 space-y-2">
                   <div className="flex items-center gap-2">
                     <Key size={14} className="text-text-secondary shrink-0" />
@@ -558,7 +524,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
                       <button
                         type="button"
                         onClick={() => setShowGroqKey(!showGroqKey)}
-                        className="absolute right-3 text-text-secondary hover:text-text-primary focus:outline-none"
+                        className="absolute right-3 text-text-secondary hover:text-text-primary"
                       >
                         {showGroqKey ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
                       </button>
@@ -702,7 +668,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
                   />
                 </div>
                 {composeServices.map((s, i) => (
-                  <div key={i} className="rounded-lg border border-border bg-bg-secondary p-3 space-y-2">
+                  <div key={i} className="border-t border-border pt-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-text-primary">Service {i + 1}</span>
                       <button
@@ -861,7 +827,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
             {activeTab === 'nginx' && (
               <>
                 {nginxServers.map((s, i) => (
-                  <div key={i} className="rounded-lg border border-border bg-bg-secondary p-3 space-y-2">
+                  <div key={i} className="border-t border-border pt-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-text-primary">
                         Server {i + 1} ({s.type})
@@ -983,7 +949,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
             {activeTab === 'apache' && (
               <>
                 {apacheVhosts.map((v, i) => (
-                  <div key={i} className="rounded-lg border border-border bg-bg-secondary p-3 space-y-2">
+                  <div key={i} className="border-t border-border pt-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-text-primary">
                         VirtualHost {i + 1} ({v.type})
@@ -1096,31 +1062,21 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
               resizeStartRef.current = { x: e.clientX, percent: leftPanelPercent };
               setResizing(true);
             }}
-            className={`shrink-0 w-2 cursor-col-resize border-x border-border bg-bg-secondary hover:bg-accent/20 transition-colors ${resizing ? 'bg-accent/30' : ''}`}
+            className="wb-split"
           />
 
           {/* Right: generated output */}
           <div
             style={{ width: `${100 - leftPanelPercent}%`, minWidth: 280 }}
-            className="flex flex-col min-h-0 overflow-auto shrink-0 p-4"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="rounded-lg border border-border bg-bg-secondary p-3 flex flex-col min-h-[280px]">
-              <div className="flex items-center justify-between mb-2 shrink-0">
-                <span className="text-xs font-medium text-text-secondary">
-                  {mode === 'ai' && llmOutput !== null ? 'Generated (AI)' : 'Generated config'}
-                </span>
-                <Button variant="outline"
-                  onClick={handleCopy}
-                  disabled={!generated}
-                >
-                  <Copy size={12} />
-                  {copied ? 'Copied!' : 'Copy'}
-                </Button>
+              <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5 text-xs text-text-secondary">
+                {mode === 'ai' && llmOutput !== null ? 'Written by AI' : 'Result'}
+                <Button variant="ghost" size="sm" onClick={handleCopy} disabled={!generated}><Copy size={12} />{copied ? 'Copied' : 'Copy'}</Button>
               </div>
-              <pre className="flex-1 min-h-[200px] p-3 rounded bg-bg-primary border border-border text-xs font-mono text-text-primary whitespace-pre-wrap break-words overflow-auto">
-                {generated || (mode === 'ai' ? 'Describe what you want and click Generate.' : 'Use the form to build the config.')}
+              <pre className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-text-primary">
+                {generated || (mode === 'ai' ? 'Describe what you want, then Generate.' : 'Fill in the form and the file appears here.')}
               </pre>
-            </div>
           </div>
         </div>
       </div>

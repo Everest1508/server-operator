@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Loader2, RefreshCw, Shield, Server, Calendar, ChevronDown, RotateCw, FileEdit, X, Save, Play, Square, CircleCheck, CircleX, Plus } from 'lucide-react';
 import Editor from '@monaco-editor/react';
+import { saveFile } from '../explorer/dialogs';
 import type { ServerConnection, ProxySettings } from '../types';
 import { useAppTheme, isLightTheme } from '../hooks/useAppTheme';
 import { Select } from './Select';
@@ -456,12 +457,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
       setNginxConfigSaving(false);
       return;
     }
-    const res = await window.serverOperator.writeFile({
-      connection: currentServer,
-      filePath,
-      content: nginxConfigContent,
-      proxy: proxy?.enabled ? proxy : undefined,
-    });
+    const res = await saveFile({ connection: currentServer, proxy: proxy?.enabled ? proxy : undefined }, { path: filePath, content: nginxConfigContent });
     setNginxConfigSaving(false);
     if (res.ok) {
       if (nginxConfigIsNew && !nginxConfigPaths.includes(filePath)) {
