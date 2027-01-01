@@ -23,6 +23,23 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '3.0.1',
+    codename: 'True Drag',
+    date: '2027-01-01',
+    summary: 'A fix for the terminal tab list, which resized in the opposite direction to your mouse.',
+    groups: [
+      {
+        label: 'Terminal',
+        icon: TerminalSquare,
+        color: '#4ade80',
+        items: [
+          { type: 'fix', text: 'Dragging the divider beside the terminal tab list now moves it the same way as your mouse.' },
+          { type: 'fix', text: 'The divider stays under the pointer after you reach the narrowest or widest size.' },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.0.0',
     codename: 'Workbench',
     date: '2027-01-01',

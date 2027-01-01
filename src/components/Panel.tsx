@@ -127,10 +127,10 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
     if (!resizingTerminalStrip) return;
     const onMove = (e: MouseEvent) => {
       const { x, w } = terminalStripResizeStart.current;
-      const delta = e.clientX - x;
-      const newW = Math.min(TERMINAL_STRIP_MAX, Math.max(TERMINAL_STRIP_MIN, w + delta));
+      // The strip is right of the handle, so dragging left widens it. Measured from the
+      // press point, so the handle stays under the mouse after hitting a limit.
+      const newW = Math.min(TERMINAL_STRIP_MAX, Math.max(TERMINAL_STRIP_MIN, w + x - e.clientX));
       setTerminalStripWidth(newW);
-      terminalStripResizeStart.current = { x: e.clientX, w: newW };
     };
     const onUp = () => setResizingTerminalStrip(false);
     window.addEventListener('mousemove', onMove);
