@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, Server as ServerIcon, Loader2, Box, HardDrive, Cloud, KeyRound, Lock, ShieldAlert, ShieldOff, Search, BookOpen } from 'lucide-react';
+import { Trash2, Server as ServerIcon, Loader2, HardDrive, Cloud, KeyRound, Lock, ShieldAlert, ShieldOff, Search, BookOpen } from 'lucide-react';
 import { Section } from './ui/view';
 import type { ServerConnection, ViewId, ProxySettings, DockerContainer } from '../types';
 import { Tooltip } from './Tooltip';
@@ -9,38 +9,6 @@ import { confirmDialog } from '../utils/confirm';
 import { useRunningDeployServers } from './DeployJobsDock';
 import { Input } from './ui/Input';
 
-const NO_SERVER_QUIPS = [
-  'This tree has no roots yet. Connect a server and it will grow.',
-  'Your files are on a server you have not called yet.',
-  '404: forest not found.',
-  'rm -rf has nothing to fear here.',
-  'Even ls needs something to list.',
-  'It is quiet. Too quiet. Open a server.',
-  'No server, no files. Just vibes.',
-];
-
-/** Shown in the Files sidebar when no server is connected: a terminal that fails, with a joke. */
-function NoServerTree() {
-  const [quip] = useState(() => NO_SERVER_QUIPS[Math.floor(Math.random() * NO_SERVER_QUIPS.length)]);
-  return (
-    <div className="px-3 pt-1 pb-3 select-none">
-      <div className="rounded-xl border border-border/30 bg-bg-primary/60 overflow-hidden">
-        <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border/20">
-          <span className="w-2 h-2 rounded-full bg-error/70" />
-          <span className="w-2 h-2 rounded-full bg-warning/70" />
-          <span className="w-2 h-2 rounded-full bg-success/70" />
-        </div>
-        <div className="p-3 font-mono text-[12px] leading-relaxed text-text-secondary">
-          <p><span className="text-success">$</span> ls ~</p>
-          <p className="text-error/90">ls: cannot access '~': no server connected</p>
-          <p className="mt-1"><span className="text-success">$</span> <span className="inline-block w-1.5 h-3 align-[-2px] bg-text-primary animate-pulse" /></p>
-        </div>
-      </div>
-      <p className="text-xs text-text-muted text-center mt-3 px-2">{quip}</p>
-    </div>
-  );
-}
-
 interface SidebarProps {
   /** Containers on the connected server, listed in the Docker sidebar. */
   dockerContainers?: DockerContainer[];
@@ -48,14 +16,12 @@ interface SidebarProps {
   servers: ServerConnection[];
   currentServer: ServerConnection | null;
   connectingTo: string | null;
-  connectionError: string | null;
   onSelectServer: (s: ServerConnection | null) => void;
   onRemoveServer: (id: string) => void;
   /** Turn production mode on or off for a server (manual, from the server row). */
   onSetProduction?: (server: ServerConnection, on: boolean) => void;
   /** Servers open in a tab, shown with a dot. */
   openServerIds?: string[];
-  onDismissError: () => void;
   onOpenFile?: (path: string) => void;
   selectedGuideId?: string;
   onSelectGuideId?: (id: string) => void;
@@ -63,10 +29,6 @@ interface SidebarProps {
   deployProjectPaths?: string[];
   deploySelectedProjectPath?: string;
   onDeploySelectProject?: (path: string) => void;
-  deployContextText?: string;
-  onDeployContextTextChange?: (text: string) => void;
-  deployContextLoading?: boolean;
-  deployContextError?: string | null;
 }
 
 function serverTypeIcon(s: ServerConnection) {
@@ -84,7 +46,6 @@ function ServerList({
   currentServer,
   connectingTo,
   openServerIds,
-  intro,
   onSelectServer,
   onRemoveServer,
   onSetProduction,
@@ -93,7 +54,6 @@ function ServerList({
   currentServer: ServerConnection | null;
   connectingTo: string | null;
   openServerIds: string[];
-  intro?: string;
   onSelectServer: (s: ServerConnection | null) => void;
   onRemoveServer: (id: string) => void;
   onSetProduction?: (server: ServerConnection, on: boolean) => void;
@@ -103,9 +63,7 @@ function ServerList({
 
   if (servers.length === 0) {
     return (
-      <p className="px-6 py-4 text-xs text-text-muted text-center">
-        No servers yet. Use “Open server” in the title bar to add one.
-      </p>
+      <p className="wb-note p-3">No servers yet. Press + in the title bar to add one.</p>
     );
   }
 
@@ -116,10 +74,10 @@ function ServerList({
   const prod = visible.filter((s) => s.production);
   const groups = prod.length
     ? [
-        { label: 'Production', items: prod, prod: true },
-        { label: 'Other servers', items: visible.filter((s) => !s.production), prod: false },
+        { label: 'Production', items: prod },
+        { label: 'Other servers', items: visible.filter((s) => !s.production) },
       ].filter((g) => g.items.length)
-    : [{ label: '', items: visible, prod: false }];
+    : visible.length ? [{ label: 'Servers', items: visible }] : [];
 
   const remove = async (s: ServerConnection) => {
     const ok = await confirmDialog(
@@ -130,30 +88,15 @@ function ServerList({
   };
 
   return (
-    <div className="px-3 pb-4">
-      {intro && <p className="px-3 pb-1.5 text-xs font-semibold text-text-secondary">{intro}</p>}
+    <div className="pb-3 select-none">
       {servers.length > 5 && (
-        <label className="relative flex items-center mb-2">
-          <Search size={12} className="absolute left-2.5 text-text-muted pointer-events-none" />
-          <Input size="sm"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-            placeholder="Search servers"
-            aria-label="Search servers" className="pl-7 pr-2.5"
-          />
-        </label>
+        <div className="border-b border-border px-3 py-1.5">
+          <Input size="sm" leftIcon={<Search />} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Find a server" aria-label="Find a server" />
+        </div>
       )}
-      {visible.length === 0 && <p className="px-3 py-3 text-xs text-text-muted">No servers match “{query}”.</p>}
+      {visible.length === 0 && <p className="wb-note px-3 py-2">No server matches “{query.trim()}”.</p>}
       {groups.map((g) => (
-        <div key={g.label || 'all'} className="mb-2 last:mb-0">
-          {g.label && (
-            <p className={`flex items-center gap-1.5 px-3 pt-1 pb-1 text-[12px] font-semibold ${g.prod ? 'text-error' : 'text-text-muted'}`}>
-              {g.prod && <ShieldAlert size={11} />}
-              {g.label}
-              <span className="font-normal text-text-muted">{g.items.length}</span>
-            </p>
-          )}
+        <Section key={g.label} id={`servers:${g.label}`} title={g.label} count={g.items.length} flush>
           <ul>
             {g.items.map((s) => {
               const isSelected = currentServer?.id === s.id;
@@ -175,11 +118,7 @@ function ServerList({
                     {(s.color || s.production) && <span aria-hidden className="absolute left-0 top-0 bottom-0 w-[2px] bg-error/80" style={s.color ? { background: s.color } : undefined} />}
                     <span className="relative shrink-0 flex items-center justify-center w-4" title={state}>
                       <Icon size={14} strokeWidth={1.75} className={s.production ? 'text-error' : isSelected ? 'text-accent' : 'text-text-secondary'} />
-                      <span
-                        className={`absolute -bottom-1 -right-1 w-2 h-2 rounded-full border-2 border-bg-secondary ${
-                          isSelected ? 'bg-success' : isOpen ? 'bg-success/50' : 'bg-text-muted/50'
-                        }`}
-                      />
+                      {(isSelected || isOpen) && <span className={`absolute -bottom-1 -right-1 size-2 rounded-full border-2 border-bg-secondary ${isSelected ? 'bg-success' : 'bg-success/50'}`} />}
                     </span>
                     <span className="min-w-0 flex-1 flex flex-col">
                       <span className="truncate">{connectingTo === s.id ? 'Connecting…' : s.name}</span>
@@ -226,7 +165,7 @@ function ServerList({
               );
             })}
           </ul>
-        </div>
+        </Section>
       ))}
     </div>
   );
@@ -238,12 +177,10 @@ export function Sidebar({
   servers,
   currentServer,
   connectingTo,
-  connectionError,
   onSelectServer,
   onRemoveServer,
   onSetProduction,
   openServerIds = [],
-  onDismissError,
   onOpenFile,
   selectedGuideId,
   onSelectGuideId,
@@ -251,17 +188,13 @@ export function Sidebar({
   deployProjectPaths = [],
   deploySelectedProjectPath = '',
   onDeploySelectProject,
-  deployContextText = '',
-  onDeployContextTextChange,
-  deployContextLoading = false,
-  deployContextError = null,
 }: SidebarProps) {
   const [copied, setCopied] = useState('');
   return (
     <div className="w-full h-full bg-bg-secondary flex flex-col min-w-0">
       {activeView === 'guide' ? (
         <nav aria-label="Guides" className="flex-1 min-h-0 overflow-y-auto select-none pt-1">
-          {[['database', 'Database manager'], ['pipeline', 'Deploy from Git'], ['history', 'History and rollbacks'], ['updates', 'Updates']].map(([id, title]) => (
+          {[['database', 'Database manager'], ['pipeline', 'Deploy commands'], ['history', 'Going back a version'], ['updates', 'Updates']].map(([id, title]) => (
             <button key={id} type="button" className="wb-list-row" aria-current={selectedGuideId === id} onClick={() => onSelectGuideId?.(id)}><BookOpen size={13} strokeWidth={1.75} /><span className="truncate">{title}</span></button>
           ))}
         </nav>
@@ -269,13 +202,6 @@ export function Sidebar({
         <NotesSidebar currentServer={currentServer} onOpenFile={onOpenFile} proxy={proxy} />
       ) : (
         <>
-          {connectionError && (
-            <div className="mx-3 mt-1 mb-3 px-3 py-2 rounded-lg bg-error/8 border border-error/20 text-error text-[12px] leading-relaxed">
-              <p className="font-semibold">Connection problem</p>
-              <p className="truncate mt-0.5" title={connectionError}>{connectionError}</p>
-              <button type="button" onClick={onDismissError} className="mt-1.5 font-semibold underline text-error hover:text-error/80 cursor-pointer">Dismiss</button>
-            </div>
-          )}
           <div id="database-sidebar-panel" className="flex-1 flex flex-col overflow-y-auto min-h-0">
             {activeView === 'firewall' && currentServer && (
               <div className="select-none">
@@ -293,30 +219,17 @@ export function Sidebar({
                 </Section>
               </div>
             )}
-            {activeView === 'files' && !currentServer && <NoServerTree />}
             {(activeView === 'servers' || (!currentServer && (activeView === 'files' || activeView === 'docker' || activeView === 'deploy' || activeView === 'database' || activeView === 'firewall'))) && (
               <ServerList
                 servers={servers}
                 currentServer={currentServer}
                 connectingTo={connectingTo}
                 openServerIds={openServerIds}
-                intro={activeView !== 'servers' && !currentServer && servers.length > 0 ? 'Connect to one' : undefined}
                 onSelectServer={onSelectServer}
                 onRemoveServer={onRemoveServer}
                 onSetProduction={onSetProduction}
               />
             )}
-        {activeView === 'docker' && !currentServer && (
-          <div className="px-3 pt-2">
-            <div className="rounded-xl border border-border/30 bg-bg-primary/60 p-3 text-xs text-text-secondary">
-              <div className="flex items-center gap-2 mb-2 text-sm text-text-primary font-medium">
-                <Box size={16} className="shrink-0 text-accent" />
-                Docker
-              </div>
-              Start, stop and restart containers, open a shell in one, and read logs. Pick a server above to begin.
-            </div>
-          </div>
-        )}
         {activeView === 'docker' && currentServer && (() => {
           // A project connection sees only the containers compose started from its folder.
           const projectDir = currentServer.projectLock ? (currentServer.projectPath ?? '').replace(/\/+$/, '') : '';
@@ -363,29 +276,8 @@ export function Sidebar({
             projectPaths={deployProjectPaths}
             selectedProjectPath={deploySelectedProjectPath}
             onSelectProject={(path) => onDeploySelectProject?.(path)}
-            contextText={deployContextText}
-            onContextTextChange={(text) => onDeployContextTextChange?.(text)}
-            loadingContext={deployContextLoading}
-            contextError={deployContextError}
+            onOpenFile={onOpenFile}
           />
-        )}
-        {activeView === 'database' && !currentServer && (
-          <div className="px-3 pt-2">
-            <div className="rounded-lg border border-border bg-bg-primary p-3 text-sm">
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                  <span className="text-xs font-semibold text-text-secondary">Related topics</span>
-                  <button
-                    type="button"
-                    onClick={() => onSelectGuideId?.('database')}
-                    className="text-xs text-accent hover:underline text-left cursor-pointer"
-                  >
-                    Database Manager Guide ↗
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
         )}
 
       </div>

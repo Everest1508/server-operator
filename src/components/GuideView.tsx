@@ -25,31 +25,30 @@ export function GuideView({ selectedGuideId }: { selectedGuideId: string }) {
           },
           {
             id: 'pipeline',
-            title: 'Git-based Deployment Pipeline',
-            description: 'Trigger reliable, zero-downtime application updates directly from your repositories. Serop automates remote Git branch checkouts, dependency resolution (npm, pip, composer), database migrations, and service restarts with live terminal logging.',
-            howItWorks: 'The deployment pipeline simplifies operations by executing automated build recipes over a secure, non-interactive SSH terminal stream. First, it verifies that the target directory is a valid repository by checking the Git tree. It then fetches active remote repository references, checks out your selected branch, and runs a hard reset ("git reset --hard origin/<branch>") to eliminate any untracked or locally modified file conflicts that could block the build. Next, it searches for a specialized ".server-operator" folder in the project root. If found, it automatically executes lifecycle scripts (such as "pre-deploy.sh" and "post-deploy.sh") to run package managers, transpile frontend bundles, and run database migrations. Finally, it signals your chosen process manager (PM2 or systemd) to perform a graceful reload of your services, ensuring continuous uptime.',
+            title: 'Deploy commands',
+            description: 'Save the commands a project needs, such as deploy, restart, backup and logs, and run them with one click.',
+            howItWorks: 'Commands live in small text files in the project: ".server-operator/deploy.serop" and any other file ending in .serop. Each file is a group in the list. Everyone who works on the project gets the same commands, and they are kept in Git with the code. A command runs in the terminal next to the list. If something is already running, it goes to the background and keeps going when you leave the screen.',
             steps: [
-              'Select the "Deploy" tab on the left-hand Activity Bar (CloudUpload icon).',
-              'Select your target project repository from the project path dropdown list. If your directory is not registered yet, click "Add Current Path as Project" or run "git init" via the remote terminal.',
-              'Choose the git branch you want to pull, build, and publish.',
-              'Choose your preferred process manager: select "PM2" (for Node.js processes) and specify the app name, or "systemd" (for Python, Go, Rust, or system services) and specify the system service name.',
-              'Click the "Deploy Now" button. The app will immediately lock input controls to prevent concurrent builds, open a dedicated terminal stream, and run the pipeline.',
-              'Monitor stdout and stderr streams in real-time as packages install, assets compile, and services restart. The output will flag green on success or red on failure.'
+              'Open Deploy and choose the project at the top of the list.',
+              'Press + and choose "New deploy command". Answer what to install, migrate and restart, check the result and save.',
+              'Press the play button next to a command to run it. The list shows what is running and how the last run ended.',
+              'Press the three dots for more: pin it to the top, edit it, or schedule it for later.',
+              'Commands that can delete data ask before they run.'
             ],
-            tips: 'You can write advanced deployment scripts by creating a ".server-operator/post-deploy.sh" file in your repo. Remember to run "chmod +x .server-operator/*.sh" so the script has execution rights on your remote server!'
+            tips: 'Each line is one command, and the next line only runs if the one before worked. Put a backup on the first line of anything that changes data.'
           },
           {
             id: 'history',
-            title: 'Deployment History & SQLite Rollbacks',
-            description: 'Maintain a robust, local SQLite audit ledger of all production build attempts. Inspect complete historical terminal logs, track deployment timings, and execute instant rollbacks to any previously successful commit with one click.',
-            howItWorks: 'To ensure maximum reliability and transparency, Server Operator runs a local SQLite database ("alerts.db") inside your computer\'s Application Support directory. Every time a build is triggered, the system commits an audit entry containing the server configuration, branch, commit hash, timestamp, and triggered action. Throughout the build process, the entire console output is captured and saved as a text blob in SQLite upon completion, ensuring a permanent log history. If an update introduces a breaking change, clicking "Rollback" extracts the precise previous commit hash from this local database, connects via SSH to run "git checkout <commit_hash>", and re-runs the service manager reload sequence to immediately restore stability.',
+            title: 'Going back to an earlier version',
+            description: 'When an update breaks something, put the project on the server back to an earlier commit.',
+            howItWorks: 'The Git tab in Deploy lists the recent commits of the project on the server. Going back checks out that commit. Nothing is deleted, and Git refuses if it would overwrite changes that are not committed.',
             steps: [
-              'Open the "Deploy" panel in the left-hand Activity Bar, and switch to the "History & Logs" sub-tab.',
-              'Review the chronological list of all previous deployment sessions. You can filter by project or browse build statuses (green for success, red for errors).',
-              'Click the "View Output Log" button on any build card to open the complete terminal output history saved from that run.',
-              'To revert a regression, locate a healthy successful deployment in the log timeline, click the "Rollback" button, verify the commit details, and click "Revert Now".'
+              'Open Deploy, choose the project, and open the Git tab.',
+              'Click a commit to see what changed in it, then "Go back to this version".',
+              'Rebuild or restart the app with one of your commands, because it keeps running the old build until then.',
+              'When the problem is fixed, press "Return to" your branch and deploy as usual.'
             ],
-            tips: 'Because the history ledger is stored locally in a SQLite database, your build history is fully preserved even if you completely rebuild the remote server or switch SSH connection profiles.'
+            tips: 'Going back changes the files, not the database. If the update also changed the database, restore a backup as well.'
           },
           {
             id: 'updates',

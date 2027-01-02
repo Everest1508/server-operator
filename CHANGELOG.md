@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.1.0 "One Click" - 2027-01-02
+
+### Deploy
+- Every command of a project in one list: run it with one click, see what is running and how the last run ended, and stop it.
+- Pin, edit, schedule or delete a command from its menu. New deploy commands are written for you from a few questions.
+- Commands that can delete or overwrite data ask before they run.
+- Git deploy is replaced by deploy commands. To undo an update, open Git, pick a commit and go back to that version.
+- Server admin is now its own Web Server screen, and the config creators are under New from template in the file menus.
+- One-line commands below a [Name] block in a .serop file are read correctly. Before, they were added to the command above.
+
+### Database
+- Each column type has its own editor: a calendar for dates, lists for booleans and enums, a clock for times, and a JSON editor with colours.
+- A value that does not fit the column turns red with the reason, before you save.
+- SQL suggestions open at the cursor, not far away from it.
+- Long numbers inside JSON are no longer rounded, and Esc always cancels an edit.
+- Tables are grouped by schema name when a PostgreSQL database has more than one.
+
+### Logs
+- Compose Logs lists the compose projects on the server by itself. Click a service to follow its log.
+- Find text, filter by level, pause, and save to a file. Errors and warnings are coloured and counted.
+- Compose and container logs work for local folders. Before, they showed Docker's help text.
+- A log stops running on the server when you leave it, and new lines no longer pull you down while you read older ones.
+
+### Look and feel
+- The screens shown before you connect are a simple list of your servers, and the side panel matches it.
+- A failed connection is reported once instead of in several places.
+
 ## 3.0.2 "Fast Backup" - 2027-01-01
 
 ### Database

@@ -1551,11 +1551,12 @@ ipcMain.handle('server:get-docker-compose-services', async (_, { connection, com
         ? `docker compose ${composeFlag} config --services`
         : 'docker compose config --services';
       try {
-        const out = execSync(cmd, { cwd, encoding: 'utf8', shell: true });
+        const out = execSync(cmd, { cwd, encoding: 'utf8', shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
         const services = (out || '').trim().split(/\n/).map((s) => s.trim()).filter(Boolean);
         return { ok: true, services };
-      } catch {
-        return { ok: false, error: 'No compose file found or docker not available.', services: [] };
+      } catch (e) {
+        const out = String(e.stderr || '').trim();
+        return { ok: false, error: /no configuration file|not found|no such file/i.test(out) ? `No compose file found at "${composePath || cwd}".` : out || 'Docker is not available.', services: [] };
       }
     }
     const conn = await getOrCreateConnection(connection, proxy);
@@ -1636,89 +1637,37 @@ function sendComposeLogsData(streamId, data) {
   }
 }
 
-ipcMain.handle('server:start-compose-logs-stream', async (event, { streamId, connection, composePath, service, tail, proxy }) => {
-  try {
-    if (isLocalWorkspace(connection)) {
-      const cwd = ensureLocalWorkspace(connection);
-      const composeFlag = composePath
-        ? isComposeFilePath(composePath)
-          ? composePathFlag(composePath, 'file') + ' '
-          : composePathFlag(composePath, 'project') + ' '
-        : '';
-      const servicePart = service ? ` ${service}` : '';
-      const fullCmd = `docker compose ${composeFlag}logs -f --tail=${tail || 500}${servicePart}`;
-      const shellBin = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh';
-      const args = process.platform === 'win32' ? ['/d', '/s', '/c', fullCmd] : ['-c', fullCmd];
-      const proc = spawn(shellBin, args, { cwd, shell: true });
-      logStreams.set(streamId, { proc, local: true });
-      proc.stdout.on('data', (data) => sendComposeLogsData(streamId, data.toString().replace(/\r?\n/g, '\r\n')));
-      proc.stderr.on('data', (data) => sendComposeLogsData(streamId, data.toString().replace(/\r?\n/g, '\r\n')));
-      proc.on('close', () => {
-        logStreams.delete(streamId);
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('compose-logs-stream-ended', { streamId });
-      });
-      return { ok: true };
-    }
-    const cwd = connection.cwd || connection.projectPath;
-    const pathEsc = (composePath || '').replace(/'/g, "'\\''");
-    const composeFlag = pathEsc
-      ? isComposeFilePath(composePath)
-        ? `-f '${pathEsc}' `
-        : `--project-directory '${pathEsc}' `
-      : '';
-    const servicePart = service ? ` ${service}` : '';
-    const conn = await connectSSH(connection, proxy);
-    const resolved = await resolveDockerPrefix(conn, connection, proxy, cwd);
-    if (resolved.error) {
-      conn.end();
-      return { ok: false, error: resolved.error };
-    }
-    const dockerPrefix = resolved.prefix || 'docker';
-    const fullCmd = cwd
-      ? `cd "${String(cwd).replace(/"/g, '\\"')}" && ${dockerPrefix} compose ${composeFlag}logs -f --tail=${tail || 200}${servicePart}`
-      : `${dockerPrefix} compose ${composeFlag}logs -f --tail=${tail || 200}${servicePart}`;
-    return new Promise((resolve, reject) => {
-      conn.exec(fullCmd, (err, stream) => {
-        if (err) {
-          conn.end();
-          reject(err);
-          return;
-        }
-        logStreams.set(streamId, { conn, stream });
-        stream.on('data', (data) => sendComposeLogsData(streamId, data.toString()));
-        stream.stderr.on('data', (data) => sendComposeLogsData(streamId, data.toString()));
-        stream.on('close', (code) => {
-          logStreams.delete(streamId);
-          conn.end();
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('compose-logs-stream-ended', { streamId });
-          }
-        });
-        resolve({ ok: true });
-      });
-    });
-  } catch (e) {
-    return { ok: false, error: errMsg(e) };
-  }
-});
+const endLogStream = (s) => {
+  if (!s) return;
+  s.stopped = true; // may still be connecting
+  if (!s.proc && !s.stream) return;
+  if (!s.local) { try { s.stream.end(); s.stream.destroy(); } catch (_) {} s.conn.end(); return; }
+  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(s.proc.pid), '/T', '/F']);
+  // The whole group at once: docker answers a polite stop only the second time, and leaves its compose helper running.
+  else try { process.kill(-s.proc.pid, 'SIGKILL'); } catch (_) {}
+};
 
-// Generic log tail (docker logs / journalctl / tail -F). Output goes out on the compose-logs-* events keyed by streamId,
-// and is stopped with server:stop-compose-logs-stream. `__DOCKER__` in the command becomes the docker command that works on that server.
-ipcMain.handle('server:start-log-stream', async (_, { streamId, connection, command, proxy }) => {
-  const ended = () => {
+/**
+ * Runs a command that keeps printing (docker logs, journalctl, tail -F) and sends its output on the compose-logs-* events.
+ * `__DOCKER__` becomes the docker command that works on that machine.
+ */
+async function startLogStream({ streamId, connection, command, proxy }) {
+  const follow = (out, err) => {
+    for (const o of [out, err]) { o.setEncoding('utf8'); o.on('data', (d) => sendComposeLogsData(streamId, d)); }
+  };
+  const entry = {};
+  logStreams.set(streamId, entry);
+  const ended = (code) => {
     logStreams.delete(streamId);
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('compose-logs-stream-ended', { streamId });
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('compose-logs-stream-ended', { streamId, code });
   };
   try {
     if (isLocalWorkspace(connection)) {
-      const cwd = ensureLocalWorkspace(connection);
       const full = String(command).replace(/__DOCKER__/g, 'docker');
-      const shellBin = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh';
-      const args = process.platform === 'win32' ? ['/d', '/s', '/c', full] : ['-c', full];
-      const proc = spawn(shellBin, args, { cwd, shell: true });
-      logStreams.set(streamId, { proc, local: true });
-      proc.stdout.on('data', (d) => sendComposeLogsData(streamId, d.toString()));
-      proc.stderr.on('data', (d) => sendComposeLogsData(streamId, d.toString()));
+      const proc = spawn(full, { cwd: ensureLocalWorkspace(connection), shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+      Object.assign(entry, { proc, local: true });
+      follow(proc.stdout, proc.stderr);
+      proc.on('error', (e) => sendComposeLogsData(streamId, `${errMsg(e)}\n`));
       proc.on('close', ended);
       return { ok: true };
     }
@@ -1726,36 +1675,46 @@ ipcMain.handle('server:start-log-stream', async (_, { streamId, connection, comm
     let full = String(command);
     if (full.includes('__DOCKER__')) {
       const resolved = await resolveDockerPrefix(conn, connection, proxy, connection.cwd || connection.projectPath);
-      if (resolved.error) { conn.end(); return { ok: false, error: resolved.error }; }
+      if (resolved.error) { conn.end(); logStreams.delete(streamId); return { ok: false, error: resolved.error }; }
       full = full.replace(/__DOCKER__/g, resolved.prefix || 'docker');
     }
+    // A quiet log never notices that nobody listens any more. The second job waits for the connection to close, then ends
+    // the command and everything it started.
+    const script = `k() { for x in $(pgrep -P $1); do k $x; done; kill -9 $1 || sudo -n kill -9 $1; }
+exec 3<&0
+${full} </dev/null & p=$!
+{ cat <&3; k $p; } >/dev/null 2>&1 & w=$!
+exec 3<&-
+wait $p; c=$?
+kill $w 2>/dev/null
+exit $c`;
     return await new Promise((resolve) => {
-      conn.exec(full, (err, stream) => {
-        if (err) { conn.end(); resolve({ ok: false, error: errMsg(err) }); return; }
-        logStreams.set(streamId, { conn, stream });
-        stream.on('data', (d) => sendComposeLogsData(streamId, d.toString()));
-        stream.stderr.on('data', (d) => sendComposeLogsData(streamId, d.toString()));
-        stream.on('close', () => { conn.end(); ended(); });
+      conn.exec(`sh -c ${shQuote(script)}`, (err, stream) => {
+        if (err) { conn.end(); logStreams.delete(streamId); resolve({ ok: false, error: errMsg(err) }); return; }
+        Object.assign(entry, { conn, stream });
+        if (entry.stopped) endLogStream(entry);
+        follow(stream, stream.stderr);
+        stream.on('close', (code) => { conn.end(); ended(code); });
         resolve({ ok: true });
       });
     });
   } catch (e) {
+    logStreams.delete(streamId);
     return { ok: false, error: errMsg(e) };
   }
+}
+ipcMain.handle('server:start-log-stream', (_, opts) => startLogStream(opts));
+
+/** Logs of a compose project by its file or folder, for one that has no containers to recognise it by. */
+ipcMain.handle('server:start-compose-logs-stream', (_, { streamId, connection, composePath, service, tail, proxy }) => {
+  const q = (v) => (process.platform === 'win32' && isLocalWorkspace(connection) ? `"${String(v).replace(/"/g, '\\"')}"` : shQuote(v));
+  const where = composePath ? `${isComposeFilePath(composePath) ? '-f' : '--project-directory'} ${q(composePath)} ` : '';
+  return startLogStream({ streamId, connection, proxy, command: `__DOCKER__ compose ${where}logs -f --no-color --tail=${Number(tail ?? 200)}${service ? ` ${q(service)}` : ''}` });
 });
 
-ipcMain.handle('server:stop-compose-logs-stream', async (_, { streamId }) => {
-  const s = logStreams.get(streamId);
-  if (s) {
-    if (s.local) {
-      if (s.proc && !s.proc.killed) s.proc.kill();
-      logStreams.delete(streamId);
-      return;
-    }
-    if (s.stream && !s.stream.writableEnded) s.stream.destroy();
-    s.conn.end();
-    logStreams.delete(streamId);
-  }
+ipcMain.handle('server:stop-compose-logs-stream', (_, { streamId }) => {
+  endLogStream(logStreams.get(streamId));
+  logStreams.delete(streamId);
 });
 
 // A project connection (opened from a CRM project) may only touch paths inside its project folder.
@@ -2127,82 +2086,6 @@ ipcMain.handle('server:download-remote-file', async (event, { connection, proxy,
   }
 });
 
-function execCommandStreamRaw(conn, command, cwd, onData) {
-  return new Promise((resolve) => {
-    const fullCmd = cwd ? `cd "${String(cwd).replace(/"/g, '\\"')}" && ${command}` : command;
-    conn.exec(fullCmd, (err, stream) => {
-      if (err) {
-        onData(`Error: ${err.message}\r\n`);
-        resolve({ code: 1, output: err.message });
-        return;
-      }
-      let output = '';
-      stream.on('data', (data) => {
-        const str = data.toString();
-        output += str;
-        onData(str);
-      });
-      stream.stderr.on('data', (data) => {
-        const str = data.toString();
-        output += str;
-        onData(str);
-      });
-      stream.on('close', (code) => {
-        resolve({ code: code ?? 0, output });
-      });
-    });
-  });
-}
-
-function execCommandStream(conn, command, cwd, onData) {
-  const key = findPoolKey(conn);
-  if (!key) {
-    return execCommandStreamRaw(conn, command, cwd, onData);
-  }
-
-  let currentQueue = connectionQueues.get(key) || Promise.resolve();
-
-  const nextQueue = currentQueue.then(() => {
-    return execCommandStreamRaw(conn, command, cwd, onData);
-  }).catch((err) => {
-    return Promise.reject(err);
-  });
-
-  connectionQueues.set(key, nextQueue.catch(() => {}));
-
-  return nextQueue;
-}
-
-function execLocalCommandStream(command, cwd, onData) {
-  return new Promise((resolve) => {
-    const shell = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh';
-    const args = process.platform === 'win32' ? ['/d', '/s', '/c', command] : ['-c', command];
-    
-    const proc = spawn(shell, args, { cwd });
-    let output = '';
-    
-    proc.stdout.on('data', (data) => {
-      const str = data.toString();
-      output += str;
-      onData(str);
-    });
-    
-    proc.stderr.on('data', (data) => {
-      const str = data.toString();
-      output += str;
-      onData(str);
-    });
-    
-    proc.on('close', (code) => {
-      resolve({ code: code ?? 0, output });
-    });
-    
-    proc.on('error', (err) => {
-      onData(`Local execute error: ${err.message}\r\n`);
-      resolve({ code: 1, output: err.message });
-    });
-  });
-}
 
 function execLocalCommand(command, cwd) {
   try {
@@ -2439,7 +2322,6 @@ ipcMain.handle('deploy:cancel', (_, { jobId }) => {
   const job = deployJobs.get(jobId);
   if (!job) return { ok: false, error: 'Job not found' };
   if (job.status !== 'running') return { ok: true, alreadyDone: true };
-  if (job.noCancel) return { ok: false, error: 'This job cannot be cancelled from here.' };
   job.cancelRequested = true;
   if (job._cancel) job._cancel(); // otherwise it is still connecting; the runner checks cancelRequested
   return { ok: true };
@@ -2538,13 +2420,17 @@ ipcMain.handle('git:status', async (_, { connection, proxy, dir }) => {
       const reason = /not found|No such file|command not found/i.test(inside.stderr) ? inside.stderr.trim() : '';
       return { ok: true, isRepo: false, reason };
     }
-    const [branch, upstream, counts, status, log, top] = await Promise.all([
+    // In two rounds: a server allows about ten channels per connection, and open terminals use some of them.
+    const [branch, upstream, counts] = await Promise.all([
       runGit(connection, proxy, dir, ['rev-parse', '--abbrev-ref', 'HEAD']),
       runGit(connection, proxy, dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
       runGit(connection, proxy, dir, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']),
+    ]);
+    const [status, log, top, heads] = await Promise.all([
       runGit(connection, proxy, dir, ['status', '--porcelain=v1', '-uall']),
       runGit(connection, proxy, dir, ['log', '-n', '40', '--pretty=format:%h%x09%an%x09%cr%x09%s']),
       runGit(connection, proxy, dir, ['rev-parse', '--show-toplevel']),
+      runGit(connection, proxy, dir, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads']),
     ]);
     const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
     const files = status.stdout.split('\n').filter(Boolean).slice(0, 1000).map((line) => {
@@ -2566,6 +2452,7 @@ ipcMain.handle('git:status', async (_, { connection, proxy, dir }) => {
       ahead: ahead || 0,
       behind: behind || 0,
       root: top.stdout.trim(),
+      branches: heads.stdout.split('\n').filter(Boolean),
       files,
       commits,
     };
@@ -2597,12 +2484,15 @@ ipcMain.handle('git:diff', async (_, { connection, proxy, dir, file, untracked, 
 });
 
 // The few actions the panel offers. Each is a fixed git command; the renderer confirms the risky ones first.
-ipcMain.handle('git:action', async (_, { connection, proxy, dir, action, file, untracked }) => {
+ipcMain.handle('git:action', async (_, { connection, proxy, dir, action, file, untracked, commit, branch }) => {
   try {
     let args;
     if (action === 'fetch') args = ['fetch', '--prune'];
     else if (action === 'pull') args = ['pull', '--ff-only'];
     else if (action === 'stash') args = ['stash', 'push', '--include-untracked', '-m', `Stashed by Serop ${new Date().toISOString()}`];
+    // Going back to a commit leaves no branch checked out; `switch` returns to one. Git refuses when it would lose changes.
+    else if (action === 'checkout' && /^[0-9a-f]{4,40}$/i.test(String(commit))) args = ['checkout', String(commit), '--'];
+    else if (action === 'switch' && branch && !String(branch).startsWith('-')) args = ['checkout', String(branch), '--'];
     else if (action === 'discard' && file) args = untracked ? ['clean', '-f', '--', String(file)] : ['checkout', 'HEAD', '--', String(file)];
     else return { ok: false, error: 'Unknown action' };
     const res = await runGit(connection, proxy, dir, args);
@@ -2611,192 +2501,6 @@ ipcMain.handle('git:action', async (_, { connection, proxy, dir, action, file, u
   } catch (e) {
     return { ok: false, error: errMsg(e) };
   }
-});
-
-ipcMain.handle('server:run-deploy-pipeline', async (_, { connection, shellId, projectDir, branch, depType, migType, restartType, serviceName, proxy }) => {
-  const serverId = connection.id;
-  const serverName = connection.name;
-
-  // The branch name is filled in from the repo on the server and goes into a shell command below.
-  if (!branch || /^-|[\s"'`$\\;&|<>()%!]/.test(branch)) {
-    return { ok: false, notStarted: true, error: branch ? `"${branch}" cannot be used as a branch name here.` : 'Choose a branch to deploy.' };
-  }
-  
-  const cmds = [];
-  cmds.push(`echo "🚀 Starting Git-based deployment pipeline..."`);
-  cmds.push(`git pull origin "${branch}"`);
-  
-  if (depType === 'auto') {
-    cmds.push(`if [ -f package.json ]; then echo "↳ Found package.json. Running npm install..." && npm install; elif [ -f requirements.txt ]; then echo "↳ Found requirements.txt. Running pip install..." && pip install -r requirements.txt; else echo "↳ No package.json or requirements.txt found. Skipping dependencies."; fi`);
-  } else if (depType === 'npm') {
-    cmds.push(`npm install`);
-  } else if (depType === 'pip') {
-    cmds.push(`pip install -r requirements.txt`);
-  }
-  
-  if (migType === 'auto') {
-    cmds.push(`if [ -f package.json ] && grep -q '"migrate"' package.json; then echo "↳ Found 'migrate' script. Running npm run migrate..." && npm run migrate; elif [ -f manage.py ]; then echo "↳ Found manage.py. Running python manage.py migrate..." && python manage.py migrate; else echo "↳ No migration scripts detected."; fi`);
-  } else if (migType === 'npm') {
-    cmds.push(`npm run migrate`);
-  } else if (migType === 'pip') {
-    cmds.push(`python manage.py migrate`);
-  }
-  
-  if (restartType === 'pm2') {
-    cmds.push(`pm2 restart "${serviceName || 'app'}"`);
-  } else if (restartType === 'systemd') {
-    cmds.push(`sudo systemctl restart "${serviceName || 'app'}" || systemctl restart "${serviceName || 'app'}"`);
-  }
-  
-  const fullCommand = cmds.join(' && ');
-  const timestamp = new Date().toISOString();
-  
-  // Also tracked as a background job, so progress and logs stay visible after the terminal closes or you switch servers.
-  const job = createDeployJob({ connection, name: `Git deploy (${branch})`, cmd: fullCommand, cwd: projectDir });
-  job.noCancel = true; // runs through the serialized pipeline path, which has no cancel hook
-  const onData = (data) => {
-    appendDeployJobLog(job, data);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell-output', { shellId, data: data.replace(/\r?\n/g, '\r\n') });
-    }
-  };
-  let stopKeepAlive = () => {};
-  
-  try {
-    let result;
-    let workDir = projectDir;
-    
-    if (isLocalWorkspace(connection)) {
-      const root = ensureLocalWorkspace(connection);
-      workDir = projectDir && projectDir.trim() && projectDir !== '.' ? resolveDummyPath(connection, projectDir) : root;
-      result = await execLocalCommandStream(fullCommand, workDir, onData);
-    } else {
-      const conn = await getOrCreateConnection(connection, proxy);
-      stopKeepAlive = keepPoolConnectionAlive(conn);
-      result = await execCommandStream(conn, fullCommand, projectDir, onData);
-    }
-    finishDeployJob(job, { code: result.code });
-    
-    let commitHash = '';
-    const status = result.code === 0 ? 'success' : 'failure';
-    
-    if (result.code === 0) {
-      try {
-        let gitRes;
-        if (isLocalWorkspace(connection)) {
-          gitRes = await execLocalCommandStream('git rev-parse HEAD', workDir, () => {});
-        } else {
-          const conn = await getOrCreateConnection(connection, proxy);
-          gitRes = await execCommandStream(conn, 'git rev-parse HEAD', projectDir, () => {});
-        }
-        commitHash = gitRes.output.trim();
-      } catch (e) {
-        log('Error getting git commit hash', { error: String(e) });
-      }
-    }
-    
-    db.run(`
-      INSERT INTO deployment_history (serverId, serverName, projectDir, branch, commitHash, triggeredCommand, status, output, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [serverId, serverName, projectDir, branch, commitHash, fullCommand, status, result.output, timestamp], (err) => {
-      if (err) {
-        log('SQLite save deployment_history error', { error: err.message });
-      }
-    });
-    
-    if (result.code === 0) {
-      onData(`\r\n✨ Deployment completed successfully! Commit: ${commitHash || 'Unknown'}\r\n`);
-      return { ok: true, commitHash, output: result.output };
-    } else {
-      onData(`\r\n❌ Deployment failed with exit code ${result.code}.\r\n`);
-      return { ok: false, error: `Command chain exited with code ${result.code}`, output: result.output };
-    }
-  } catch (e) {
-    finishDeployJob(job, { error: errMsg(e) });
-    onData(`\r\n❌ Deployment exception: ${errMsg(e)}\r\n`);
-    return { ok: false, error: errMsg(e) };
-  } finally {
-    stopKeepAlive();
-  }
-});
-
-ipcMain.handle('server:rollback-deploy', async (_, { connection, shellId, projectDir, commitHash, restartType, serviceName, proxy }) => {
-  const serverId = connection.id;
-  const serverName = connection.name;
-  
-  const cmds = [];
-  cmds.push(`echo "🔄 Starting rollback process..."`);
-  cmds.push(`git checkout "${commitHash}"`);
-  
-  if (restartType === 'pm2') {
-    cmds.push(`pm2 restart "${serviceName || 'app'}"`);
-  } else if (restartType === 'systemd') {
-    cmds.push(`sudo systemctl restart "${serviceName || 'app'}" || systemctl restart "${serviceName || 'app'}"`);
-  }
-  
-  const fullCommand = cmds.join(' && ');
-  const timestamp = new Date().toISOString();
-  
-  const onData = (data) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell-output', { shellId, data: data.replace(/\r?\n/g, '\r\n') });
-    }
-  };
-  
-  try {
-    let result;
-    let workDir = projectDir;
-    
-    if (isLocalWorkspace(connection)) {
-      const root = ensureLocalWorkspace(connection);
-      workDir = projectDir && projectDir.trim() && projectDir !== '.' ? resolveDummyPath(connection, projectDir) : root;
-      result = await execLocalCommandStream(fullCommand, workDir, onData);
-    } else {
-      const conn = await getOrCreateConnection(connection, proxy);
-      result = await execCommandStream(conn, fullCommand, projectDir, onData);
-    }
-    
-    const status = result.code === 0 ? 'success' : 'failure';
-    const triggeredCommand = `Rollback to ${commitHash}`;
-    
-    db.run(`
-      INSERT INTO deployment_history (serverId, serverName, projectDir, branch, commitHash, triggeredCommand, status, output, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [serverId, serverName, projectDir, 'rollback', commitHash, triggeredCommand, status, result.output, timestamp], (err) => {
-      if (err) {
-        log('SQLite save deployment_history rollback error', { error: err.message });
-      }
-    });
-    
-    if (result.code === 0) {
-      onData(`\r\n✨ Rollback successful! Switched to commit: ${commitHash}\r\n`);
-      return { ok: true };
-    } else {
-      onData(`\r\n❌ Rollback failed with exit code ${result.code}.\r\n`);
-      return { ok: false, error: `Rollback command exited with code ${result.code}` };
-    }
-  } catch (e) {
-    onData(`\r\n❌ Rollback exception: ${errMsg(e)}\r\n`);
-    return { ok: false, error: errMsg(e) };
-  }
-});
-
-ipcMain.handle('server:get-deploy-history', async (_, { serverId, projectDir }) => {
-  return new Promise((resolve) => {
-    db.all(`
-      SELECT * FROM deployment_history 
-      WHERE serverId = ? AND projectDir = ? 
-      ORDER BY id DESC 
-      LIMIT 100
-    `, [serverId, projectDir], (err, rows) => {
-      if (err) {
-        log('SQLite select deployment_history error', { error: err.message });
-        resolve([]);
-      } else {
-        resolve(rows || []);
-      }
-    });
-  });
 });
 
 ipcMain.handle('snippets:get', async () => {
@@ -4494,6 +4198,7 @@ ipcMain.handle('cloudinary:delete-backup', async (_, { publicId }) => {
 app.on('will-quit', async () => {
   // A local shell left running would outlive the app and keep it from closing.
   for (const s of shells.values()) if (s.local) endLocalShell(s);
+  for (const s of logStreams.values()) endLogStream(s);
   for (const id of activeDbConnections.keys()) {
     await closeDbConnection(id);
   }

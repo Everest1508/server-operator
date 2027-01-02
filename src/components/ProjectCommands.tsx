@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Play, RefreshCw, Square, Terminal } from 'lucide-react';
 import type { ServerConnection, ProxySettings } from '../types';
-import { parseSeropShortcuts } from './DeploySidebar';
+import { parseSeropShortcuts } from '../deploy/serop';
 import { BranchLabel } from '../contexts/GitBranchContext';
 
 interface ProjectCommandsProps {

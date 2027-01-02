@@ -93,6 +93,7 @@ export interface ServerOperatorAPI {
     ahead?: number;
     behind?: number;
     root?: string;
+    branches?: string[];
     files?: { code: string; path: string; untracked: boolean }[];
     commits?: { hash: string; author: string; when: string; subject: string }[];
   }>;
@@ -103,7 +104,7 @@ export interface ServerOperatorAPI {
     error?: string;
   }>;
   gitDiff?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dir?: string; file?: string; untracked?: boolean; commit?: string }) => Promise<{ ok: boolean; diff?: string; truncated?: boolean; error?: string }>;
-  gitAction?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dir?: string; action: 'fetch' | 'pull' | 'stash' | 'discard'; file?: string; untracked?: boolean }) => Promise<{ ok: boolean; output?: string; error?: string }>;
+  gitAction?: (opts: { connection: ServerConnection; proxy?: ProxySettings; dir?: string; action: 'fetch' | 'pull' | 'stash' | 'discard' | 'checkout' | 'switch'; file?: string; untracked?: boolean; commit?: string; branch?: string }) => Promise<{ ok: boolean; output?: string; error?: string }>;
   /** Every file under the project folder (relative paths), for quick open. */
   findFiles?: (opts: { connection: ServerConnection; proxy?: ProxySettings }) => Promise<{ ok: boolean; files?: string[]; truncated?: boolean; error?: string }>;
   downloadRemoteFile: (opts: {
@@ -147,41 +148,6 @@ export interface ServerOperatorAPI {
   exportDatabaseSql: (opts: { serverId: string; mode: 'schema' | 'data' | 'full' }) => Promise<{ ok: boolean; sql?: string; filename?: string; error?: string }>;
   importDatabaseSql: (opts: { serverId: string; sql: string }) => Promise<{ ok: boolean; statements?: number; error?: string; lastStatement?: string }>;
   importFullDatabaseSql: (opts: { serverId: string; sql: string }) => Promise<{ ok: boolean; statements?: number; error?: string; lastStatement?: string }>;
-  runDeployPipeline: (opts: {
-    connection: ServerConnection;
-    shellId: string;
-    projectDir: string;
-    branch: string;
-    depType: 'auto' | 'npm' | 'pip' | 'none';
-    migType: 'auto' | 'npm' | 'pip' | 'none';
-    restartType: 'pm2' | 'systemd' | 'none';
-    serviceName: string;
-    proxy?: ProxySettings;
-  }) => Promise<{ ok: boolean; commitHash?: string; output?: string; error?: string; notStarted?: boolean }>;
-  rollbackDeploy: (opts: {
-    connection: ServerConnection;
-    shellId: string;
-    projectDir: string;
-    commitHash: string;
-    restartType: 'pm2' | 'systemd' | 'none';
-    serviceName: string;
-    proxy?: ProxySettings;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  getDeployHistory: (opts: {
-    serverId: string;
-    projectDir: string;
-  }) => Promise<Array<{
-    id: number;
-    serverId: string;
-    serverName: string;
-    projectDir: string;
-    branch: string;
-    commitHash: string;
-    triggeredCommand: string;
-    status: 'success' | 'failure';
-    output: string;
-    timestamp: string;
-  }>>;
   // Cloudinary
   cloudinarySaveConfig: (config: import('./types').CloudinaryConfig) => Promise<{ ok: boolean; error?: string }>;
   cloudinaryLoadConfig: () => Promise<{ ok: boolean; config?: import('./types').CloudinaryConfig; error?: string }>;

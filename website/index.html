@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Server Operator: SSH, Docker and deploy desktop app</title>
-    <meta name="description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, deploy presets and a terminal." />
+    <meta name="description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, project commands and a terminal." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#F2F7F9" />
     <link rel="canonical" href="https://server-operator-zeta.vercel.app/" />
@@ -13,13 +13,13 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Server Operator" />
     <meta property="og:title" content="Server Operator: SSH, Docker and deploy desktop app" />
-    <meta property="og:description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, deploy presets and a terminal." />
+    <meta property="og:description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, project commands and a terminal." />
     <meta property="og:url" content="https://server-operator-zeta.vercel.app/" />
     <meta property="og:image" content="https://server-operator-zeta.vercel.app/logo.png" />
     <meta property="og:image:alt" content="Server Operator logo" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Server Operator: SSH, Docker and deploy desktop app" />
-    <meta name="twitter:description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, deploy presets and a terminal." />
+    <meta name="twitter:description" content="Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, project commands and a terminal." />
     <meta name="twitter:image" content="https://server-operator-zeta.vercel.app/logo.png" />
     <script type="application/ld+json">
 {
@@ -30,7 +30,7 @@
       "@id": "https://server-operator-zeta.vercel.app/#website",
       "url": "https://server-operator-zeta.vercel.app/",
       "name": "Server Operator",
-      "description": "Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, deploy presets and a terminal.",
+      "description": "Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, project commands and a terminal.",
       "inLanguage": "en",
       "publisher": {
         "@id": "https://server-operator-zeta.vercel.app/#author"
@@ -47,7 +47,7 @@
       "about": {
         "@id": "https://server-operator-zeta.vercel.app/#app"
       },
-      "description": "Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, deploy presets and a terminal.",
+      "description": "Server Operator is an open source desktop app for managing servers over SSH: remote files, Docker and Compose logs, project commands and a terminal.",
       "inLanguage": "en"
     },
     {
@@ -57,11 +57,11 @@
       "alternateName": "Serop",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "macOS, Windows, Linux",
-      "description": "Open source desktop app, made by BeForth, for managing servers over SSH, with a remote file tree, Monaco editor, Docker and Compose logs, deploy presets and an integrated terminal.",
+      "description": "Open source desktop app, made by BeForth, for managing servers over SSH, with a remote file tree, Monaco editor, Docker and Compose logs, project commands and an integrated terminal.",
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "3.0.2",
+      "softwareVersion": "3.1.0",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -76,7 +76,7 @@
         "Monaco editor",
         "Docker overview",
         "Compose logs",
-        "Deploy and presets",
+        "Deploy and project commands",
         "Integrated terminal",
         "Proxy and Tor",
         "Groq-powered assist",
@@ -100,7 +100,7 @@
           "name": "What is Server Operator?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Server Operator is an open source desktop app for managing servers over SSH. It combines a remote file tree with the Monaco editor, Docker and Compose logs, deploy presets and an integrated terminal in one workspace."
+            "text": "Server Operator is an open source desktop app for managing servers over SSH. It combines a remote file tree with the Monaco editor, Docker and Compose logs, project commands and an integrated terminal in one workspace."
           }
         },
         {
@@ -197,7 +197,7 @@
             <h1 id="hero-heading">Manage your <span class="accent">servers</span> from one desktop app.</h1>
             <p class="hero__lead">
               Connect over SSH, browse remote files with Monaco, inspect Docker and Compose logs, run
-              deploy presets, and open an integrated terminal — all in one workspace.
+              project commands, and open an integrated terminal — all in one workspace.
             </p>
             <div class="hero__actions">
               <a class="btn btn--primary" href="#downloads">Download</a>
@@ -270,10 +270,10 @@
             </article>
             <article class="feature-card">
               <div class="feature-card__icon"><svg class="icon" viewBox="0 0 52 52" aria-hidden="true" focusable="false"><g class="wob"><rect class="b" x="10" y="28" width="32" height="16"/><path class="a" d="M26 24V6M18 14l8-8 8 8"/></g></svg></div>
-              <h3>Deploy &amp; presets</h3>
+              <h3>Deploy &amp; project commands</h3>
               <p>
                 Run deploy commands such as <code class="mono">git pull &amp;&amp; docker compose up -d --build</code>
-                with one click. Save time with sensible presets for common flows.
+                with one click..
               </p>
             </article>
             <article class="feature-card">
@@ -405,27 +405,54 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 3.0.2</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 3.1.0</h2>
           <p class="section__subtitle">
-            Database downloads are much faster and complete, with progress and a Cancel button.
+            Project commands in one list, an editor for every database column type, and Compose Logs that work.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v3.0.2</span>
-                <h3>Fast Backup</h3>
+                <span class="release-badge">v3.1.0</span>
+                <h3>One Click</h3>
               </div>
-              <p>2027-01-01</p>
+              <p>2027-01-02</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
+                <h4>Deploy</h4>
+                <ul>
+                    <li>Every command of a project in one list: run it with one click, see what is running and how the last run ended, and stop it.</li>
+                    <li>Pin, edit, schedule or delete a command from its menu. New deploy commands are written for you from a few questions.</li>
+                    <li>Commands that can delete or overwrite data ask before they run.</li>
+                    <li>Git deploy is replaced by deploy commands. To undo an update, open Git, pick a commit and go back to that version.</li>
+                    <li>Server admin is now its own Web Server screen, and the config creators are under New from template in the file menus.</li>
+                    <li>One-line commands below a [Name] block in a .serop file are read correctly. Before, they were added to the command above.</li>
+                </ul>
+              </article>
+              <article class="release-block">
                 <h4>Database</h4>
                 <ul>
-                    <li>Downloading a database is much faster. The server now makes and compresses the backup, instead of the app copying every row.</li>
-                    <li>PostgreSQL and MySQL backups now include views, functions and triggers. PostgreSQL backups also include every schema and the ID counters.</li>
-                    <li>Every database in the list has a download button, so you can save it without opening it. You see the size and speed, and can cancel.</li>
-                    <li>A backup is always made from the container you picked, and one that stops halfway is reported instead of saved.</li>
-                    <li>Emptying a database to run a .sql file checks the file first. On PostgreSQL, a failed import brings the old data back.</li>
+                    <li>Each column type has its own editor: a calendar for dates, lists for booleans and enums, a clock for times, and a JSON editor with colours.</li>
+                    <li>A value that does not fit the column turns red with the reason, before you save.</li>
+                    <li>SQL suggestions open at the cursor, not far away from it.</li>
+                    <li>Long numbers inside JSON are no longer rounded, and Esc always cancels an edit.</li>
+                    <li>Tables are grouped by schema name when a PostgreSQL database has more than one.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Logs</h4>
+                <ul>
+                    <li>Compose Logs lists the compose projects on the server by itself. Click a service to follow its log.</li>
+                    <li>Find text, filter by level, pause, and save to a file. Errors and warnings are coloured and counted.</li>
+                    <li>Compose and container logs work for local folders. Before, they showed Docker's help text.</li>
+                    <li>A log stops running on the server when you leave it, and new lines no longer pull you down while you read older ones.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Look and feel</h4>
+                <ul>
+                    <li>The screens shown before you connect are a simple list of your servers, and the side panel matches it.</li>
+                    <li>A failed connection is reported once instead of in several places.</li>
                 </ul>
               </article>
             </div>
@@ -441,7 +468,7 @@
           <h2 class="section__title" id="faq-heading">Frequently asked questions</h2>
           <p class="section__subtitle">Short answers about what Server Operator does and how it works. More detail is in the <a href="changelog.html">changelog</a> and on <a href="https://github.com/Everest1508/server-operator">GitHub</a>.</p>
           <div class="feature-grid">
-            <article class="feature-card"><h3>What is Server Operator?</h3><p>Server Operator is an open source desktop app for managing servers over SSH. It combines a remote file tree with the Monaco editor, Docker and Compose logs, deploy presets and an integrated terminal in one workspace.</p></article>
+            <article class="feature-card"><h3>What is Server Operator?</h3><p>Server Operator is an open source desktop app for managing servers over SSH. It combines a remote file tree with the Monaco editor, Docker and Compose logs, project commands and an integrated terminal in one workspace.</p></article>
             <article class="feature-card"><h3>Which operating systems does it run on?</h3><p>Server Operator has builds for macOS (Apple Silicon and Intel), Windows (installer and portable) and Linux (.deb). Builds are published on the GitHub releases page.</p></article>
             <article class="feature-card"><h3>How does it connect to a server?</h3><p>You add a server with its host and username, then sign in with a private key or a password over SSH. A global SOCKS proxy such as Tor can be switched on, and each server can opt out of it.</p></article>
             <article class="feature-card"><h3>Can I use it without a remote server?</h3><p>Yes. Local workspace mode opens a folder on your own machine, with file browsing, terminal, Docker, compose logs, database tools, deploy commands and .serop shortcuts. No SSH is involved.</p></article>
@@ -525,7 +552,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.0.2</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.1.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

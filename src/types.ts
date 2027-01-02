@@ -1,4 +1,4 @@
-export type ViewId = 'servers' | 'files' | 'docker' | 'deploy' | 'notes' | 'database' | 'guide' | 'settings' | 'firewall' | 'team' | 'api' | 'logs' | 'commands';
+export type ViewId = 'servers' | 'files' | 'docker' | 'deploy' | 'notes' | 'database' | 'guide' | 'settings' | 'firewall' | 'webserver' | 'templates' | 'team' | 'api' | 'logs' | 'commands';
 
 export type AppTheme = 'default' | 'light' | 'slate' | 'graphite' | 'midnight' | 'paper';
 
@@ -14,8 +14,6 @@ export interface FeatureFlags {
   serverAdmin: boolean;
   configCreators: boolean;
   notes: boolean;
-  deployPipeline: boolean;
-  deployHistory: boolean;
   sidebarUx: 'hidden' | 'disabled';
 }
 
@@ -31,8 +29,6 @@ export const DEFAULT_FLAGS: FeatureFlags = {
   serverAdmin: true,
   configCreators: true,
   notes: true,
-  deployPipeline: true,
-  deployHistory: true,
   sidebarUx: 'hidden',
 };
 

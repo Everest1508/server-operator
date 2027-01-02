@@ -102,7 +102,7 @@ function Meter({ label, detail, percentage, onClick }: { label: string; detail: 
 const MODULES: { view: ViewId; icon: typeof Box; title: string; text: string }[] = [
   { view: 'files', icon: FolderOpen, title: 'Files', text: 'Browse and edit' },
   { view: 'docker', icon: Box, title: 'Docker', text: 'Containers and their logs' },
-  { view: 'deploy', icon: Rocket, title: 'Deploy', text: 'Pull, build and roll back' },
+  { view: 'deploy', icon: Rocket, title: 'Deploy', text: 'Run project commands, check Git' },
   { view: 'logs', icon: ScrollText, title: 'Server logs', text: 'Services and files, live' },
   { view: 'database', icon: Database, title: 'Database', text: 'Browse and query' },
 ];

@@ -146,8 +146,9 @@ export function attachHighlighter(term: Terminal, colors: () => Palette, enabled
 
   const subscriptions = [
     term.parser.registerOscHandler(777, (data) => {
-      if (data === 'i') stop();
-      else if (data === 'x') { marksStart = true; stop(); }
+      // Drawn first: a command sent by a button can start before its text was ever on screen.
+      if (data === 'i' || data.startsWith('i;')) { draw(); stop(); }
+      else if (data === 'x') { marksStart = true; draw(); stop(); }
       else if (data === 'b') {
         clear(current);
         current = [];

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GitBranch, RefreshCw, Loader2, Download, ArrowDownToLine, Archive, Undo2, GitCommitHorizontal, FileDiff, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { GitBranch, RefreshCw, Loader2, Download, ArrowDownToLine, Archive, Undo2, GitCommitHorizontal, History, FileDiff, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { buttonVariants } from './ui/Button';
 import type { ServerConnection, ProxySettings } from '../types';
 import { confirmDialog } from '../utils/confirm';
@@ -62,6 +62,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
   useEffect(() => setDir(defaultDir), [defaultDir, currentServer.id]);
 
   const refreshBranches = useRefreshGitBranches();
+  const onBranch = !!status?.branch && status.branch !== 'HEAD';
   const refresh = useCallback(async () => {
     if (!api?.gitStatus) return;
     setLoading(true);
@@ -99,7 +100,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
     }
   };
 
-  const run = async (action: 'fetch' | 'pull' | 'stash' | 'discard', file?: ChangedFile) => {
+  const run = async (action: 'fetch' | 'pull' | 'stash' | 'discard' | 'checkout' | 'switch', file?: ChangedFile, to?: { commit?: string; branch?: string }) => {
     if (!api?.gitAction || !status?.isRepo) return;
     const where = `${dir || 'the project folder'} on ${currentServer.name}`;
     const prod = !!currentServer.production;
@@ -120,12 +121,21 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
       { title: file.untracked ? 'Delete file' : 'Discard changes', confirmLabel: file.untracked ? 'Delete' : 'Discard', server },
     ))) return;
 
+    if (action === 'checkout' && !(await confirmDialog(
+      `Go back to version ${to?.commit} in ${where}?\n\nThe project's files change to that version. Nothing is deleted, and you can return to ${onBranch ? status.branch : 'your branch'} at any time.\n\nThe app keeps running the current version until you rebuild or restart it. A deploy command that pulls will not work until you return to the branch.`,
+      { title: 'Go back to this version', confirmLabel: 'Go back', danger: prod, server },
+    ))) return;
+    if (action === 'switch' && !(await confirmDialog(
+      `Return to ${to?.branch} in ${where}?\n\nThe files change to the latest version of that branch on this server. Rebuild or restart the app afterwards.`,
+      { title: 'Return to branch', confirmLabel: 'Return', danger: prod, server },
+    ))) return;
+
     setBusy(file ? `${action}:${file.path}` : action);
     setNotice(null);
     try {
-      const res = await api.gitAction({ connection: currentServer, proxy: proxyOpt, dir, action, file: file?.path, untracked: file?.untracked });
-      const label = { fetch: 'Fetched', pull: 'Pulled', stash: 'Stashed the changes', discard: file?.untracked ? `Deleted ${file?.path}` : `Discarded changes to ${file?.path}` }[action];
-      setNotice(res.ok ? { ok: true, text: res.output ? `${label}. ${res.output.split('\n').slice(-2).join(' ')}` : `${label}.` } : { ok: false, text: res.error || 'git failed' });
+      const res = await api.gitAction({ connection: currentServer, proxy: proxyOpt, dir, action, file: file?.path, untracked: file?.untracked, ...to });
+      const label = { fetch: 'Fetched', pull: 'Pulled', stash: 'Stashed the changes', checkout: `Now on version ${to?.commit}. Rebuild or restart the app to use it`, switch: `Back on ${to?.branch}. Rebuild or restart the app to use it`, discard: file?.untracked ? `Deleted ${file?.path}` : `Discarded changes to ${file?.path}` }[action];
+      setNotice(res.ok ? { ok: true, text: res.output && action !== 'checkout' && action !== 'switch' ? `${label}. ${res.output.split('\n').slice(-2).join(' ')}` : `${label}.` } : { ok: false, text: res.error || 'git failed' });
       if (action === 'discard' && selected?.kind === 'file' && selected.file.path === file?.path) { setSelected(null); setDiff(null); }
       await refresh();
       refreshBranches();
@@ -139,6 +149,7 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
   }
 
   const files = status?.files ?? [];
+  const branches = status?.branches ?? [];
   const commits = status?.commits ?? [];
   const btn = buttonVariants({ variant: 'outline', size: 'sm' });
 
@@ -197,6 +208,16 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
           {notice.ok ? <CheckCircle2 size={13} className="text-success shrink-0 mt-0.5" /> : <AlertTriangle size={13} className="shrink-0 mt-0.5" />}
           <span className="break-words min-w-0">{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)} className="ml-auto shrink-0 text-text-muted hover:text-text-primary cursor-pointer">Dismiss</button>
+        </div>
+      )}
+
+      {status?.isRepo && !onBranch && commits.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-text-secondary">
+          <AlertTriangle size={13} className="shrink-0 text-warning" />
+          <span>You are on an older version ({commits[0].hash}), not on a branch. Return before you pull or deploy.</span>
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            {branches.slice(0, 4).map((b) => <button key={b} type="button" className={btn} disabled={!!busy} onClick={() => void run('switch', undefined, { branch: b })}>Return to {b}</button>)}
+          </span>
         </div>
       )}
 
@@ -277,8 +298,11 @@ export function GitPanel({ currentServer, proxy, defaultDir }: { currentServer: 
           <div className="flex-1 min-w-0 flex flex-col min-h-0">
             {selected ? (
               <>
-                <div className="px-4 py-2 border-b border-border/20 text-[12px] text-text-secondary truncate shrink-0">
-                  {selected.kind === 'file' ? `${codeStyle(selected.file.code).label}: ${selected.file.path}` : `Commit ${selected.hash}: ${selected.subject}`}
+                <div className="flex min-h-[34px] shrink-0 items-center gap-2 border-b border-border/20 px-4 py-1 text-[12px] text-text-secondary">
+                  <span className="min-w-0 flex-1 truncate">{selected.kind === 'file' ? `${codeStyle(selected.file.code).label}: ${selected.file.path}` : `Commit ${selected.hash}: ${selected.subject}`}</span>
+                  {selected.kind === 'commit' && selected.hash !== commits[0]?.hash && (
+                    <button type="button" className={`${btn} shrink-0`} disabled={!!busy} onClick={() => void run('checkout', undefined, { commit: selected.hash })}><History size={13} /> Go back to this version</button>
+                  )}
                 </div>
                 <div className="flex-1 min-h-0 overflow-auto py-2">
                   {diffLoading ? (

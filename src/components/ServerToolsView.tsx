@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
+import { Section } from './ui/view';
 
 const NGINX_MAIN_CONFIG = '/etc/nginx/nginx.conf';
 const NGINX_DEFAULT_NEW_PATH = '/etc/nginx/sites-available/new-site.conf';
@@ -108,10 +109,6 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
   const [renewOutput, setRenewOutput] = useState<string | null>(null);
   const [renewingCertName, setRenewingCertName] = useState<string | null>(null);
 
-  const [cronOpen, setCronOpen] = useState(true);
-  const [nginxOpen, setNginxOpen] = useState(true);
-  const [certOpen, setCertOpen] = useState(true);
-  const [certsListOpen, setCertsListOpen] = useState(true);
 
   const runCmd = useCallback(
     async (command: string) => {
@@ -475,9 +472,9 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
       <div className="flex-1 flex items-center justify-center p-8 select-none">
         <div className="max-w-sm text-center space-y-3">
           <Server size={32} className="mx-auto text-text-muted opacity-50" />
-          <p className="text-sm font-semibold text-text-primary">Server admin needs a remote server</p>
+          <p className="text-sm font-semibold text-text-primary">Web server tools need a remote server</p>
           <p className="text-xs text-text-muted leading-relaxed">
-            Nginx, certbot and cron tools work on remote servers over SSH. Local projects don't have them.
+            NGINX, certificates and cron jobs are managed over SSH. Connect to a server to use them.
           </p>
         </div>
       </div>
@@ -485,40 +482,21 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
   }
 
   return (
-    <div className="flex-1 overflow-auto p-4 space-y-4 select-none">
-      {onRunInTerminal && (
-        <p className="text-xs text-text-muted mb-3 font-sans  max-w-2xl leading-relaxed">
-          Actions like Cron addition, Nginx commands, and Certbot issuance run asynchronously inside your active SSH deployment pipeline terminal stream.
-        </p>
-      )}
+    <div className="wb-page select-none">
 
       {/* Cron jobs */}
-      <div className="rounded-xl border border-border/20 bg-bg-secondary/35 shadow-sm backdrop-blur-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setCronOpen((o) => !o)}
-          className="w-full flex items-center justify-between gap-2.5 px-4 py-3 bg-bg-secondary/25 hover:bg-bg-secondary/50 border-b border-border/20 transition-colors duration-150 cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-            <Calendar size={14} className="text-text-muted" />
-            Cron Scheduling
-          </span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${cronOpen ? '' : '-rotate-90'}`} />
-        </button>
-        {cronOpen && (
-          <div className="p-4 space-y-4">
+      <Section id="web-cron" title="Cron jobs" note="Commands the server repeats on a schedule.">
             <div className="flex items-center gap-2">
               <Button variant="outline"
                 onClick={loadCron}
                 disabled={cronLoading}
               >
                 {cronLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RefreshCw size={12} />}
-                Refresh Table
+                Reload
               </Button>
             </div>
             {/* Add new cron job */}
-            <div className="rounded-xl border border-border/20 bg-bg-primary/40 p-4 space-y-3">
-              <p className="text-xs font-bold text-text-secondary">Register new job</p>
+            <div className="space-y-2">
               <div className="flex flex-col sm:flex-row gap-3">
                 <Input
                   type="text"
@@ -537,44 +515,29 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                   disabled={cronAddLoading}
                 >
                   {cronAddLoading ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                  Add Cron
+                  Add job
                 </Button>
               </div>
-              {cronAddError && <p className="text-xs text-error font-mono">{cronAddError}</p>}
+              {cronAddError && <p className="text-xs text-error">{cronAddError}</p>}
               <p className="text-[12px] text-text-muted leading-relaxed font-sans select-none">
                 Syntax helper: minute (0–59) hour (0–23) day (1–31) month (1–12) weekday (0–7). For instance, <code className="text-text-primary bg-bg-tertiary px-1 rounded font-mono">0 2 * * *</code> re-runs daily at 02:00.
               </p>
             </div>
-            {cronError && <p className="text-xs text-error font-mono">{cronError}</p>}
-            <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-xl border border-border/20 overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
-              {cronOutput ?? (cronLoading ? 'Querying system daemon…' : '—')}
+            {cronError && <p className="text-xs text-error">{cronError}</p>}
+            <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
+              {cronOutput ?? (cronLoading ? 'Reading…' : '—')}
             </pre>
-          </div>
-        )}
-      </div>
+      </Section>
 
       {/* Nginx */}
-      <div className="rounded-xl border border-border/20 bg-bg-secondary/35 shadow-sm backdrop-blur-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setNginxOpen((o) => !o)}
-          className="w-full flex items-center justify-between gap-2.5 px-4 py-3 bg-bg-secondary/25 hover:bg-bg-secondary/50 border-b border-border/20 transition-colors duration-150 cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-            <Server size={14} className="text-text-muted" />
-            Nginx Virtual Hosts
-          </span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${nginxOpen ? '' : '-rotate-90'}`} />
-        </button>
-        {nginxOpen && (
-          <div className="p-4 space-y-3">
+      <Section id="web-nginx" title="NGINX">
             <div className="flex items-center gap-1.5 flex-wrap">
               <Button variant="outline"
                 onClick={loadNginx}
                 disabled={nginxLoading}
               >
                 {nginxLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RefreshCw size={12} />}
-                Telemetry
+                Check status
               </Button>
               <Button variant="outline"
                 onClick={handleNginxStart}
@@ -611,51 +574,36 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                 {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <CircleX size={12} />}
                 Disable
               </Button>
-              <Button className="justify-center ml-auto"
+              <Button variant="outline" className="justify-center ml-auto"
                 onClick={handleOpenNginxEditor}
               >
                 <FileEdit size={13} />
-                Edit Config Files
+                Edit config files
               </Button>
             </div>
-            {nginxError && <p className="text-xs text-error font-mono">{nginxError}</p>}
+            {nginxError && <p className="text-xs text-error">{nginxError}</p>}
             <p className="text-xs text-text-secondary select-text">
-              Active status: <span className="text-text-primary font-mono bg-bg-primary/50 px-2 py-0.5 rounded border border-border/10 font-bold">{nginxStatus ?? '—'}</span>
+              Status: <span className="font-mono text-text-primary">{nginxStatus ?? 'not checked yet'}</span>
             </p>
             {nginxTest != null && nginxTest.length > 0 && (
-              <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-xl border border-border/20 overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
+              <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
                 {nginxTest}
               </pre>
             )}
-          </div>
-        )}
-      </div>
+      </Section>
 
       {/* Certbot: install / generate */}
-      <div className="rounded-xl border border-border/20 bg-bg-secondary/35 shadow-sm backdrop-blur-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setCertOpen((o) => !o)}
-          className="w-full flex items-center justify-between gap-2.5 px-4 py-3 bg-bg-secondary/25 hover:bg-bg-secondary/50 border-b border-border/20 transition-colors duration-150 cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-            <Shield size={14} className="text-text-muted" />
-            Certbot TLS Certificates
-          </span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${certOpen ? '' : '-rotate-90'}`} />
-        </button>
-        {certOpen && (
-          <div className="p-4 space-y-4">
+      <Section id="web-cert" title="New HTTPS certificate" note="Free, from Let's Encrypt.">
             {certbotCheckLoading && <p className="text-xs text-text-muted">Checking whether certbot is installed…</p>}
             {certbotInstalled === false && !certbotCheckLoading && (
               <div className="space-y-3">
-                <p className="text-xs text-text-secondary font-sans leading-relaxed">Let\'s Encrypt Certbot utility is not detected on the remote server. Snap integration is recommended for Linux environments.</p>
+                <p className="text-xs text-text-secondary font-sans leading-relaxed">Certbot, the tool that gets certificates, is not installed on this server.</p>
                 <Button className="justify-center shrink-0"
                   onClick={handleInstallCertbot}
                   disabled={installCertbotLoading}
                 >
                   {installCertbotLoading ? <Loader2 size={13} className="animate-spin" /> : null}
-                  Provision Certbot via Snap
+                  Install certbot
                 </Button>
               </div>
             )}
@@ -671,7 +619,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1.5 select-none">Email Address (Let\'s Encrypt alert notifications)</label>
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5 select-none">Email (for expiry warnings)</label>
                   <Input
                     type="email"
                     value={certEmail}
@@ -680,68 +628,53 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                   />
                 </div>
                 <p className="text-[12px] text-text-muted leading-relaxed select-none">
-                  Runs standard non-interactive standalone challenge. Please verify port <code className="text-text-primary">80</code> is temporarily freed (shut down Nginx if listening) prior to initiating standalone handshake.
+                  Port 80 must be free while this runs, so stop NGINX first and start it again afterwards.
                 </p>
                 <Button className="justify-center shrink-0"
                   onClick={handleGenerateCert}
                   disabled={certLoading}
                 >
                   {certLoading ? <Loader2 size={13} className="animate-spin" /> : null}
-                  Generate TLS Certificate
+                  Get certificate
                 </Button>
-                {certError && <p className="text-xs text-error font-mono">{certError}</p>}
-                {certOutput && <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-xl border border-border/20 overflow-auto whitespace-pre-wrap select-text">{certOutput}</pre>}
+                {certError && <p className="text-xs text-error">{certError}</p>}
+                {certOutput && <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-auto whitespace-pre-wrap select-text">{certOutput}</pre>}
               </div>
             )}
-          </div>
-        )}
-      </div>
+      </Section>
 
       {/* Existing certificates + renew */}
-      <div className="rounded-xl border border-border/20 bg-bg-secondary/35 shadow-sm backdrop-blur-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setCertsListOpen((o) => !o)}
-          className="w-full flex items-center justify-between gap-2.5 px-4 py-3 bg-bg-secondary/25 hover:bg-bg-secondary/50 border-b border-border/20 transition-colors duration-150 cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-            <Shield size={14} className="text-text-muted" />
-            Active Certificates Ledger
-          </span>
-          <ChevronDown size={14} className={`text-text-secondary transition-transform ${certsListOpen ? '' : '-rotate-90'}`} />
-        </button>
-        {certsListOpen && (
-          <div className="p-4 space-y-4">
+      <Section id="web-certs" title="Certificates">
             <div className="flex items-center gap-2">
               <Button variant="outline"
                 onClick={loadCertList}
                 disabled={certListLoading || certbotInstalled !== true}
               >
                 {certListLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RefreshCw size={12} />}
-                Sync Ledger
+                Reload
               </Button>
-              <Button className="justify-center shrink-0"
+              <Button variant="outline" className="justify-center shrink-0"
                 onClick={handleRenew}
                 disabled={renewLoading || certbotInstalled !== true}
               >
                 {renewLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                Renew All Domains
+                Renew all
               </Button>
             </div>
-            {renewOutput && <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-xl border border-border/20 overflow-auto whitespace-pre-wrap select-text">{renewOutput}</pre>}
+            {renewOutput && <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-auto whitespace-pre-wrap select-text">{renewOutput}</pre>}
             {certList.length === 0 && !certListLoading && certbotInstalled === true && <p className="text-xs text-text-muted ">No certificates yet. Request one above.</p>}
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 select-text">
+            <ul className="select-text">
               {certList.map((c) => (
-                <li key={c.name} className="rounded-xl border border-border/20 bg-bg-primary/50 p-4 text-xs backdrop-blur-xs flex flex-col justify-between">
-                  <div className="space-y-1">
-                    <p className="font-bold text-text-primary truncate" title={c.name}>{c.name}</p>
+                <li key={c.name} className="flex items-start gap-3 border-t border-border py-2 text-xs">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-medium text-text-primary truncate" title={c.name}>{c.name}</p>
                     <p className="text-text-secondary truncate font-mono text-[12px]" title={c.domains.join(', ')}>Domains: {c.domains.join(', ') || '—'}</p>
                     <p className={`font-semibold ${c.valid ? 'text-success' : 'text-error'}`}>
                       Expiry: {c.expiryStr} {c.valid && c.daysLeft != null ? `(${c.daysLeft} days remaining)` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center justify-end mt-3 border-t border-border/10 pt-2 select-none">
-                    <Button size="sm" className="shrink-0"
+                  <div className="select-none">
+                    <Button variant="outline" size="sm" className="shrink-0"
                       onClick={() => handleRenewOne(c.name)}
                       disabled={renewLoading || renewingCertName !== null}
                     >
@@ -752,9 +685,7 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-      </div>
+      </Section>
 
       {/* Nginx config editor modal */}
       {nginxEditorOpen && (

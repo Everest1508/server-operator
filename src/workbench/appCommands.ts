@@ -168,13 +168,13 @@ const c = commandEntry;
 const goMenu = (views: ViewId[]) => views.map((v) => c(`view.${v}`));
 
 export const APP_MENUS: MenuBarMenu[] = [
-  { id: 'file', label: 'File', items: () => [c('file.new'), c('file.quickOpen'), c('file.openPath'), c('file.openLocal'), 'sep', c('file.save'), c('file.saveSudo'), c('file.download'), c('file.close'), 'sep', c('view.settings'), c('window.reload'), 'sep', c('window.exit', isMac ? {} : { shortcut: 'Alt+F4' })] },
+  { id: 'file', label: 'File', items: () => [c('file.new'), c('view.templates', { label: 'New from Template…' }), c('file.quickOpen'), c('file.openPath'), c('file.openLocal'), 'sep', c('file.save'), c('file.saveSudo'), c('file.download'), c('file.close'), 'sep', c('view.settings'), c('window.reload'), 'sep', c('window.exit', isMac ? {} : { shortcut: 'Alt+F4' })] },
   { id: 'edit', label: 'Edit', items: () => [edit('Undo', 'undo', 'Ctrl+Z'), edit('Redo', 'redo', isMac ? 'Ctrl+Shift+Z' : 'Ctrl+Y'), 'sep', edit('Cut', 'cut', 'Ctrl+X'), edit('Copy', 'copy', 'Ctrl+C'), edit('Paste', 'paste', 'Ctrl+V'), 'sep', edit('Select All', 'selectAll', 'Ctrl+A')] },
   {
     id: 'view', label: 'View',
     items: () => [c('palette.show'), 'sep', { heading: 'Panels' }, c('panel.explorer'), c('panel.projects'), c('panel.inspector'), c('panel.terminal'), c('panel.compose-logs'), c('panel.activity'), 'sep', c('panel.maximize'), c('layout.undo'), 'sep', c('prefs.density'), c('window.fullscreen'), c('window.devtools')],
   },
-  { id: 'go', label: 'Go', items: () => [...goMenu(['servers', 'files', 'docker', 'database', 'firewall', 'logs']), 'sep', ...goMenu(['api', 'deploy', 'notes', 'team', 'guide']), 'sep', c('panel.next'), c('panel.previous')] },
+  { id: 'go', label: 'Go', items: () => [...goMenu(['servers', 'files', 'docker', 'database', 'firewall', 'webserver', 'logs']), 'sep', ...goMenu(['api', 'deploy', 'notes', 'team', 'guide']), 'sep', c('panel.next'), c('panel.previous')] },
   { id: 'server', label: 'Server', items: () => [c('server.switch'), c('server.disconnect'), 'sep', c('docker.refresh'), c('file.refresh')] },
   { id: 'terminal', label: 'Terminal', items: () => [c('terminal.new'), c('terminal.split'), c('terminal.find'), 'sep', c('prefs.terminal')] },
   {

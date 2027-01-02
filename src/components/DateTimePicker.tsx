@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Input } from './ui/Input';
 
 interface Props {
@@ -24,7 +24,7 @@ function format(d: Date): string {
 }
 
 /** Two-digit number box: type freely, commits when the draft is a valid in-range number; arrow keys step. */
-function TimeField({ value, min, max, onCommit }: { value: number; min: number; max: number; onCommit: (n: number) => void }) {
+export function TimeField({ value, min, max, onCommit, label }: { value: number; min: number; max: number; onCommit: (n: number) => void; label?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (raw: string) => {
     const n = parseInt(raw, 10);
@@ -33,6 +33,7 @@ function TimeField({ value, min, max, onCommit }: { value: number; min: number; 
   return (
     <input
       inputMode="numeric"
+      aria-label={label}
       maxLength={2}
       value={draft ?? pad(value)}
       onFocus={(e) => e.currentTarget.select()}
@@ -46,6 +47,35 @@ function TimeField({ value, min, max, onCommit }: { value: number; min: number; 
         setDraft(null);
       }} className="w-9 text-center"
     />
+  );
+}
+
+/** One month of days. Buttons do not take the focus, so a text box next to it keeps it. */
+export function MonthGrid({ view, onView, selected, onPick }: { view: Date; onView: (month: Date) => void; selected: Date | null; onPick: (day: Date) => void }) {
+  const shift = (years: number, months: number) => { const d = new Date(view); d.setFullYear(view.getFullYear() + years, view.getMonth() + months, 1); onView(d); };
+  const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(view); d.setHours(0, 0, 0, 0); d.setDate(1); d.setDate(1 - d.getDay() + i); return d; });
+  const today = new Date();
+  const same = (a: Date, b: Date | null) => !!b && a.toDateString() === b.toDateString();
+  const arrow = (label: string, icon: ReactNode, years: number, months: number) => <button type="button" aria-label={label} title={label} className="wb-icon-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => shift(years, months)}>{icon}</button>;
+  return (
+    <>
+      <div className="mb-1 flex items-center">
+        {arrow('Previous year', <ChevronsLeft size={14} />, -1, 0)}
+        {arrow('Previous month', <ChevronLeft size={14} />, 0, -1)}
+        <span className="flex-1 text-center font-medium">{MONTHS[view.getMonth()]} {view.getFullYear()}</span>
+        {arrow('Next month', <ChevronRight size={14} />, 0, 1)}
+        {arrow('Next year', <ChevronsRight size={14} />, 1, 0)}
+      </div>
+      <div className="grid grid-cols-7 gap-0.5 text-center">
+        {DAYS.map((d, i) => <span key={i} className="py-1 text-[12px] text-text-secondary">{d}</span>)}
+        {cells.map((c) => (
+          <button key={c.getTime()} type="button" aria-pressed={same(c, selected)} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c)}
+            className={`h-7 rounded-md text-[12px] transition-colors ${same(c, selected) ? 'bg-accent font-semibold text-white' : same(c, today) ? 'border border-accent/60 text-text-primary' : c.getMonth() === view.getMonth() ? 'text-text-primary hover:bg-bg-primary/60' : 'text-text-secondary/40 hover:bg-bg-primary/40'}`}>
+            {c.getDate()}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -97,10 +127,6 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
     onChange(format(d));
   };
 
-  const first = new Date(view.getFullYear(), view.getMonth(), 1);
-  const cells = Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay() + i));
-  const today = new Date();
-  const same = (a: Date, b: Date | null) => !!b && a.toDateString() === b.toDateString();
   const label = sel
     ? `${pad(sel.getDate())} ${MONTHS[sel.getMonth()].slice(0, 3)} ${sel.getFullYear()}, ${pad(h12)}:${pad(sel.getMinutes())} ${pm ? 'PM' : 'AM'}`
     : 'Pick date & time';
@@ -123,32 +149,7 @@ export function DateTimePicker({ value, onChange, ariaLabel }: Props) {
           className="fixed z-[99999] w-[260px] rounded-md border border-border popover-surface shadow-lg p-3 font-sans text-xs text-text-primary"
           style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, opacity: pos ? 1 : 0 }}
         >
-          <div className="flex items-center justify-between mb-2">
-            <button type="button" className="p-1 rounded hover:bg-bg-primary/60" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}><ChevronLeft size={14} /></button>
-            <span className="font-medium">{MONTHS[view.getMonth()]} {view.getFullYear()}</span>
-            <button type="button" className="p-1 rounded hover:bg-bg-primary/60" onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}><ChevronRight size={14} /></button>
-          </div>
-          <div className="grid grid-cols-7 gap-0.5 text-center">
-            {DAYS.map((d, i) => <span key={i} className="text-[12px] text-text-secondary py-1">{d}</span>)}
-            {cells.map((c) => {
-              const inMonth = c.getMonth() === view.getMonth();
-              const isSel = same(c, sel);
-              return (
-                <button
-                  key={c.getTime()}
-                  type="button"
-                  onClick={() => pickDay(c)}
-                  className={`h-7 rounded-md text-[12px] transition-colors ${
-                    isSel ? 'bg-accent text-white font-semibold'
-                      : same(c, today) ? 'border border-accent/60 text-text-primary'
-                      : inMonth ? 'text-text-primary hover:bg-bg-primary/60' : 'text-text-secondary/40 hover:bg-bg-primary/40'
-                  }`}
-                >
-                  {c.getDate()}
-                </button>
-              );
-            })}
-          </div>
+          <MonthGrid view={view} onView={setView} selected={sel} onPick={pickDay} />
           <div className="mt-3 pt-3 border-t border-border/30 flex items-center gap-2">
             <span className="text-text-secondary mr-auto">Time</span>
             <TimeField value={h12} min={1} max={12} onCommit={(h) => setTime(h, base.getMinutes(), pm)} />

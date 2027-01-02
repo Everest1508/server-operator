@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, CaseSensitive, ChevronDown, ChevronRight, Filter, FilePlus, Folder, FolderOpen, FolderPlus, Link, Loader2, MoreHorizontal, Regex, Search, X } from 'lucide-react';
 import type { ProxySettings, ServerConnection } from '../types';
 import { showMenu, type MenuEntry } from '../workbench/Menu';
-import { isMac } from '../workbench/commands';
+import { findCommand, isMac, runCommand } from '../workbench/commands';
 import { useStore } from '../workbench/store';
 import { logActivity } from '../workbench/activityLog';
 import { select } from '../workbench/selection';
@@ -414,6 +414,7 @@ export function FileExplorer(props: FileExplorerProps) {
     { label: 'Open trash…', run: async () => { if (await trashDialog(access)) await refresh(true); } },
   ];
 
+  const fromTemplate = findCommand('view.templates')?.enabled ? [{ label: 'New from template…', run: () => runCommand('view.templates') }] : [];
   const rowMenu = (paths: string[]): MenuEntry[] => {
     const one = paths.length === 1 ? paths[0] : null;
     const entry = one ? findEntry(one) : undefined;
@@ -423,7 +424,7 @@ export function FileExplorer(props: FileExplorerProps) {
     const files = paths.filter((p) => !findEntry(p)?.isDir);
     return [
       ...(one && !isDir ? [{ label: 'Open', run: () => openFile(one) }] : []),
-      ...(one ? [{ label: 'New file…', run: () => startCreate('file', dir) }, { label: 'New folder…', run: () => startCreate('folder', dir) }, 'sep' as const] : []),
+      ...(one ? [{ label: 'New file…', run: () => startCreate('file', dir) }, { label: 'New folder…', run: () => startCreate('folder', dir) }, ...fromTemplate, 'sep' as const] : []),
       { label: 'Cut', shortcut: `${mod}X`, run: () => copy(paths, 'cut') },
       { label: 'Copy', shortcut: `${mod}C`, run: () => copy(paths, 'copy') },
       { label: 'Paste', shortcut: `${mod}V`, disabled: !clip, run: () => paste(dir) },
@@ -450,6 +451,7 @@ export function FileExplorer(props: FileExplorerProps) {
   const backgroundMenu = (): MenuEntry[] => [
     { label: 'New file…', run: () => startCreate('file', root) },
     { label: 'New folder…', run: () => startCreate('folder', root) },
+    ...fromTemplate,
     { label: 'Paste', shortcut: `${mod}V`, disabled: !clip, run: () => paste(root) },
     'sep',
     ...(props.onOpenTerminal ? [{ label: 'Open terminal here', run: () => props.onOpenTerminal!(toAbs(root)) }] : []),

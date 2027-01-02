@@ -1,17 +1,20 @@
 import { startTransition, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FolderGit2, Lock } from 'lucide-react';
+import { FolderGit2, Lock, ScrollText } from 'lucide-react';
 import { ActivityBar } from './components/ActivityBar';
 import { Sidebar } from './components/Sidebar';
 import { EditorArea, goToLine } from './components/EditorArea';
 import { DockerView } from './components/DockerView';
 import { DeployView } from './components/DeployView';
+import { ServerToolsView } from './components/ServerToolsView';
+import { ConfigCreators } from './components/ConfigCreators';
 import { DatabaseView } from './components/DatabaseView';
 import { FirewallView } from './components/FirewallView';
 import { GuideView } from './components/GuideView';
 import { NoServerView } from './components/NoServerView';
 import { DisconnectedView } from './components/DisconnectedView';
 import { Panel } from './components/Panel';
+import { ComposeLogs } from './logs/ComposeLogs';
 import { SettingsView } from './components/SettingsView';
 import { UpdateBanner } from './components/UpdateBanner';
 import { HostKeyPrompt } from './components/HostKeyPrompt';
@@ -112,7 +115,7 @@ function loadComposePathsByServer(): Record<string, string[]> {
   }
 }
 
-const VIEW_IDS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'notes', 'database', 'firewall', 'logs', 'commands', 'api', 'team', 'guide', 'settings'];
+const VIEW_IDS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'notes', 'database', 'firewall', 'webserver', 'templates', 'logs', 'commands', 'api', 'team', 'guide', 'settings'];
 const PROJECT_LOCK_VIEWS: ViewId[] = ['docker', 'files', 'commands', 'servers', 'team', 'settings'];
 const EXPLORER_VIEWS: ViewId[] = ['servers', 'files', 'docker', 'deploy', 'database', 'firewall', 'notes', 'guide'];
 const EXPLORER_TITLES: Partial<Record<ViewId, string>> = {
@@ -1423,7 +1426,7 @@ export default function App() {
 
   const needsServer = (view: ViewId) => (
     <DisconnectedView
-      view={view as 'files' | 'docker' | 'database' | 'firewall' | 'deploy' | 'notes'}
+      view={view as 'files' | 'docker' | 'database' | 'firewall' | 'webserver' | 'deploy' | 'notes'}
       servers={servers}
       connectingTo={connectingTo}
       onSelectServer={handleSelectServer}
@@ -1506,24 +1509,20 @@ export default function App() {
       case 'deploy': return currentServer ? (
         <DeployView
           currentServer={currentServer}
-          servers={servers}
           openServers={serverTabs.map((t) => t.server)}
-          onSelectServer={setCurrentServer}
           proxy={proxy}
-          onOpenPanel={() => openPanel('compose-logs')}
           currentPath={currentPath}
           basePath={basePath}
           activeFilePath={activeTabPath}
-          projectRepos={repos}
-          projectTreeListings={repoTreeListings}
           selectedDeployProjectPath={activeDeployProjectPath}
           deployContextText={deployContextText}
+          onDeployContextTextChange={setDeployContextText}
           loadingDeployContext={deployContextLoading}
-          onOpenTerminalAndRun={openTerminalAndRun}
-          bottomPanelOpen={dock.visible.includes('terminal') || dock.visible.includes('compose-logs')}
-          bottomPanelTab={dock.visible.includes('terminal') ? 'terminal' : 'logs'}
+          deployContextError={deployContextError}
         />
       ) : needsServer(view);
+      case 'webserver': return currentServer ? <ServerToolsView key={currentServer.id} currentServer={currentServer} proxy={proxy} onRunInTerminal={(cmd) => openTerminalAndRun(cmd, 'Web server')} /> : needsServer(view);
+      case 'templates': return <ConfigCreators currentServer={currentServer} proxy={proxy} projectRepos={repos} projectTreeListings={repoTreeListings} />;
       case 'notes': return currentServer ? (
         <ServerOverview
           currentServer={currentServer}
@@ -1566,22 +1565,16 @@ export default function App() {
           currentServer={currentServer}
           proxy={proxy}
           connectingTo={connectingTo}
-          connectionError={connectionError}
           onSelectServer={handleSelectServer}
           onRemoveServer={removeServer}
           onSetProduction={setServerProduction}
           openServerIds={serverTabs.map((t) => t.server.id)}
-          onDismissError={() => setConnectionError(null)}
           selectedGuideId={selectedGuideId}
           onSelectGuideId={handleSelectGuideId}
           onOpenFile={openFile}
           deployProjectPaths={deployProjectPaths}
           deploySelectedProjectPath={activeDeployProjectPath}
           onDeploySelectProject={setDeploySelectedProjectPath}
-          deployContextText={deployContextText}
-          onDeployContextTextChange={setDeployContextText}
-          deployContextLoading={deployContextLoading}
-          deployContextError={deployContextError}
         />
       );
       case 'projects': return currentServer ? (
@@ -1606,17 +1599,15 @@ export default function App() {
           onRunInTerminal={openTerminalAndRun}
         />
       );
+      case 'compose-logs': return currentServer ? (
+        <ComposeLogs key={currentServer.id} server={currentServer} proxy={proxy} containers={dockerContainers} loading={dockerLoading} onRefresh={refreshDocker} paths={composePaths} onAddPath={addComposePath} onRemovePath={removeComposePath} />
+      ) : <EmptyState icon={ScrollText} title="No server connected" message="Logs of your Docker Compose projects are shown here." />;
       case 'terminal':
-      case 'compose-logs':
-        if (id === 'terminal' && projectLock) return <EmptyState icon={Lock} title="No terminal here" message="A project connection does not include a shell." />;
+        if (projectLock) return <EmptyState icon={Lock} title="No terminal here" message="A project connection does not include a shell." />;
         return (
           <Panel
             currentServer={currentServer}
             proxy={proxy}
-            panelTab={id === 'terminal' ? 'terminal' : 'logs'}
-            composePaths={composePaths}
-            onAddComposePath={addComposePath}
-            onRemoveComposePath={removeComposePath}
             pendingTerminalCommand={pendingTerminalCommand}
             pendingTerminalLabel={pendingTerminalLabel}
             onClearPendingTerminalCommand={() => {

@@ -1,766 +1,358 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ChevronDown, Copy, Folder, Loader2, Play, Square, Trash2, Wand2, X } from 'lucide-react';
-import { fileApi } from '../explorer/fileApi';
-import { Message, Section, Status, type Tone } from './ui/view';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Ellipsis, Folder, Loader2, Play, Plus, RefreshCw, Search, Square, X } from 'lucide-react';
+import { fileApi, type Access } from '../explorer/fileApi';
+import { saveFile } from '../explorer/dialogs';
 import type { ProxySettings, ServerConnection } from '../types';
 import { joinRemotePath } from '../utils/remotePath';
+import { confirmDialog } from '../utils/confirm';
 import { BranchLabel } from '../contexts/GitBranchContext';
-import { stopScheduledJob } from '../utils/useScheduleWatcher';
-import { pushNotification } from '../utils/notifications';
-import { DateTimePicker } from './DateTimePicker';
-import { buildScheduleCancelCommand, buildScheduleInstallCommand } from '../utils/scheduleCommand';
-import { Select } from './Select';
+import { runCommand } from '../workbench/commands';
+import { showMenu, type MenuEntry } from '../workbench/Menu';
+import { useStore } from '../workbench/store';
+import { CommandDialog, type CommandDraft, type ProjectFacts } from '../deploy/CommandDialog';
+import { ScheduledList, ScheduleForm } from '../deploy/Schedule';
+import { runKey, runsStore, type Run } from '../deploy/runs';
+import { SEROP_DIR, STARTER_SEROP_FILES, buildSeropAgentPrompt, editSerop, isRisky, loadNames, parseSeropShortcuts, saveNames, type SeropShortcut } from '../deploy/serop';
 import { Button } from './ui/Button';
-import { Textarea } from './ui/Textarea';
+import { Input } from './ui/Input';
+import { Message, Section } from './ui/view';
 
-interface SeropShortcut {
-  id: string;
-  name: string;
-  command: string;
+const PINS = 'serop-pinned';
+const ORDER = 'serop-file-order';
+const HIDDEN = 'serop-hidden-files';
+
+const folderName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
+/** deploy.serop is shown as Deploy. */
+const groupName = (file: string) => { const n = file.replace(/\.serop$/i, '').replace(/[-_]+/g, ' '); return n.charAt(0).toUpperCase() + n.slice(1); };
+
+function ago(at: number) {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
 }
 
-type ScheduledCommand = {
-  id: number;
-  serverId: string;
-  serverName: string;
-  command: string;
-  runAt: string;
-  marker: string;
-  status: 'scheduled' | 'running' | 'ran' | 'cancelled' | 'error';
-  logPath: string | null;
-  createdAt: string;
-};
-
-function isLocalWorkspaceConnection(server: ServerConnection): boolean {
-  return server.connectionType === 'local' || server.id === 'dummy' || server.id?.startsWith('local:');
+/** The project in one line. Opens into the list of all of them. */
+function ProjectSwitcher({ paths, active, onSelect }: { paths: string[]; active: string; onSelect: (path: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+  const close = () => { setOpen(false); setFilter(''); };
+  const shown = paths.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase()));
+  const pick = (path: string) => { onSelect(path); close(); };
+  return (
+    <div className="shrink-0 border-b border-border" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); } }}>
+      <button type="button" className="wb-list-row !min-h-[34px]" aria-expanded={open} aria-label={`Project: ${folderName(active)}. Switch project`} onClick={() => (open ? close() : setOpen(true))}>
+        <Folder size={14} strokeWidth={1.75} />
+        <span className="min-w-[45%] flex-1 truncate text-[13px] font-medium text-text-primary">{folderName(active) || 'Choose a project'}</span>
+        <span className="end !flex-initial flex min-w-0 items-center gap-2"><BranchLabel dir={active} /><ChevronDown size={13} className={open ? 'rotate-180' : ''} /></span>
+      </button>
+      {open && (
+        <div className="border-t border-border pb-1">
+          {paths.length > 6 && (
+            <div className="px-3 py-1.5">
+              <Input size="sm" autoFocus leftIcon={<Search />} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a project" aria-label="Find a project"
+                onKeyDown={(e) => { if (e.key === 'Enter' && shown.length) pick(shown[0]); }} />
+            </div>
+          )}
+          <div role="listbox" aria-label="Projects" className="max-h-[45vh] overflow-y-auto">
+            {shown.map((path) => (
+              <button key={path} type="button" role="option" aria-selected={path === active} onClick={() => pick(path)} className="wb-list-row" title={path}>
+                <span className="truncate">{folderName(path)}</span>
+                <span className="end min-w-0"><BranchLabel dir={path} /></span>
+              </button>
+            ))}
+            {!shown.length && <p className="wb-note px-3 py-1">No project matches.</p>}
+          </div>
+          <p className="wb-note px-3 pt-1">To add one, right-click its folder in the file explorer.</p>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function formatScheduledTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
-  } catch {
-    return iso;
-  }
+function RunState({ run }: { run: Run }) {
+  const { state, at, code, error } = run;
+  if (state === 'running') return <span className="flex items-center gap-1.5 text-text-secondary"><Loader2 size={12} className="animate-spin text-accent" />Running</span>;
+  const when = new Date(at).toLocaleString();
+  const say = { done: `Finished ${when}`, failed: error || `Failed${code ? ` (exit code ${code})` : ''}, ${when}`, stopped: `Stopped ${when}`, sent: `Sent to the terminal ${when}` }[state];
+  return (
+    <span className="flex items-center gap-1" title={say}>
+      {state === 'done' && <Check size={12} className="text-success" aria-label="Finished" />}
+      {state === 'failed' && <X size={12} className="text-error" aria-label="Failed" />}
+      {state === 'stopped' && <Square size={9} aria-label="Stopped" />}
+      {ago(at)}
+    </span>
+  );
 }
 
-const STARTER_SEROP_FILES: Array<{ name: string; content: string }> = [
-  {
-    name: 'deploy.serop',
-    content: `[Deploy app]
-git pull
-docker compose up -d --build
-
-[Restart api]
-docker compose restart api
-
-Quick logs = docker compose logs --tail=100 api
-`,
-  },
-  {
-    name: 'ops.serop',
-    content: `[Health check]
-docker compose ps
-docker compose logs --tail=80
-
-[Restart all]
-docker compose restart
-`,
-  },
-];
-
-function buildSeropAgentPrompt(projectPath: string): string {
-  const safeProject = (projectPath || '.').trim() || '.';
-  return `Create shortcut files for Server Operator in this project path: ${safeProject}
-
-Requirements:
-- Create folder: ${safeProject}/.server-operator
-- Create/update these files exactly:
-
-1) ${safeProject}/.server-operator/deploy.serop
-${STARTER_SEROP_FILES[0].content.trim()}
-
-2) ${safeProject}/.server-operator/ops.serop
-${STARTER_SEROP_FILES[1].content.trim()}
-
-Use shell commands and keep file names ending in .serop.`;
-}
-
-export function parseSeropShortcuts(content: string): { shortcuts: SeropShortcut[]; warning?: string } {
-  const lines = content.split(/\r?\n/);
-  const shortcuts: SeropShortcut[] = [];
-  let currentSectionName = '';
-  let currentSectionCommands: string[] = [];
-
-  const flushSection = () => {
-    const commands = currentSectionCommands.map((line) => line.trim()).filter(Boolean);
-    if (!commands.length) return;
-    shortcuts.push({
-      id: `shortcut-${shortcuts.length + 1}`,
-      name: currentSectionName || `Shortcut ${shortcuts.length + 1}`,
-      command: commands.join(' && '),
-    });
-    currentSectionName = '';
-    currentSectionCommands = [];
-  };
-
-  lines.forEach((rawLine) => {
-    const trimmed = rawLine.trim();
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) return;
-
-    const section = trimmed.match(/^\[([^\]]+)\]$/);
-    if (section) {
-      flushSection();
-      currentSectionName = section[1].trim();
-      return;
-    }
-
-    if (!currentSectionName && currentSectionCommands.length === 0) {
-      const inlinePair = trimmed.match(/^([^:=]+?)\s*[:=]\s*(.+)$/);
-      if (inlinePair) {
-        shortcuts.push({
-          id: `shortcut-${shortcuts.length + 1}`,
-          name: inlinePair[1].trim(),
-          command: inlinePair[2].trim(),
-        });
-        return;
-      }
-      currentSectionName = `Shortcut ${shortcuts.length + 1}`;
-    }
-
-    currentSectionCommands.push(trimmed);
-  });
-
-  flushSection();
-  if (shortcuts.length === 0) {
-    return {
-      shortcuts: [],
-      warning: 'No shortcuts found. Use [Shortcut Name] sections followed by one or more command lines.',
-    };
-  }
-  return { shortcuts };
-}
-
-function pathChipLabel(path: string): string {
-  const normalized = path.replace(/\/+$/, '');
-  if (normalized === '/' || !normalized) return path;
-  return normalized.split('/').pop() || normalized;
-}
-
-const FILE_ORDER_PREFIX = 'serop-file-order';
-
-function loadStoredFileOrder(projectPath: string): string[] | null {
-  try {
-    const raw = window.localStorage.getItem(`${FILE_ORDER_PREFIX}:${projectPath}`);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredFileOrder(projectPath: string, names: string[]): void {
-  try {
-    window.localStorage.setItem(`${FILE_ORDER_PREFIX}:${projectPath}`, JSON.stringify(names));
-  } catch {
-    return;
-  }
-}
-
-const HIDDEN_FILES_PREFIX = 'serop-hidden-files';
-
-function loadStoredHiddenFiles(projectPath: string): string[] {
-  try {
-    const raw = window.localStorage.getItem(`${HIDDEN_FILES_PREFIX}:${projectPath}`);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredHiddenFiles(projectPath: string, names: string[]): void {
-  try {
-    window.localStorage.setItem(`${HIDDEN_FILES_PREFIX}:${projectPath}`, JSON.stringify(names));
-  } catch {
-    return;
-  }
-}
-
-function applyStringOrder(names: string[], order: string[] | null): string[] {
-  if (!order || !order.length) return names;
-  const rank = new Map(order.map((name, index) => [name, index]));
-  const fallbackRank = order.length;
-  return names
-    .map((name, index) => ({ name, index }))
-    .sort((a, b) => {
-      const ra = rank.get(a.name) ?? fallbackRank;
-      const rb = rank.get(b.name) ?? fallbackRank;
-      return ra === rb ? a.index - b.index : ra - rb;
-    })
-    .map((entry) => entry.name);
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+interface Item extends SeropShortcut { file: string; key: string }
+interface SeropFile { name: string; items: Item[]; error?: string }
 
 interface DeploySidebarProps {
-  currentServer: ServerConnection | null;
+  currentServer: ServerConnection;
   proxy: ProxySettings;
   projectPaths: string[];
   selectedProjectPath: string;
   onSelectProject: (path: string) => void;
-  contextText: string;
-  onContextTextChange: (text: string) => void;
-  loadingContext: boolean;
-  contextError?: string | null;
+  onOpenFile?: (path: string) => void;
 }
 
-export function DeploySidebar({
-  currentServer,
-  proxy,
-  projectPaths,
-  selectedProjectPath,
-  onSelectProject,
-  contextText,
-  onContextTextChange,
-  loadingContext,
-  contextError = null,
-}: DeploySidebarProps) {
-  const [expandedShortcutId, setExpandedShortcutId] = useState<string | null>(null);
-  const [editedShortcutCommands, setEditedShortcutCommands] = useState<Record<string, string>>({});
-  const [shortcutFiles, setShortcutFiles] = useState<string[]>([]);
-  const [selectedShortcutFile, setSelectedShortcutFile] = useState('');
-  const [shortcutsLoading, setShortcutsLoading] = useState(false);
-  const [shortcutsError, setShortcutsError] = useState<string | null>(null);
-  const [shortcutsWarning, setShortcutsWarning] = useState<string | null>(null);
-  const [seropShortcuts, setSeropShortcuts] = useState<SeropShortcut[]>([]);
-  const [shortcutBootstrapBusy, setShortcutBootstrapBusy] = useState(false);
-  const [shortcutBootstrapMessage, setShortcutBootstrapMessage] = useState<string | null>(null);
-  const [shortcutBootstrapError, setShortcutBootstrapError] = useState<string | null>(null);
-  const [shortcutsRefreshToken, setShortcutsRefreshToken] = useState(0);
-  const [fileOrder, setFileOrder] = useState<string[] | null>(null);
-  const [hiddenFiles, setHiddenFiles] = useState<string[]>([]);
+/** The project's commands: every `.serop` file as a group, with run, state and editing on each row. */
+export function DeploySidebar({ currentServer, proxy, projectPaths, selectedProjectPath, onSelectProject, onOpenFile }: DeploySidebarProps) {
+  const project = selectedProjectPath.trim();
+  const dir = joinRemotePath(project || '.', SEROP_DIR);
+  const access = useMemo<Access>(() => ({ connection: currentServer, proxy: proxy.enabled ? proxy : undefined }), [currentServer, proxy]);
 
-  const [scheduledCommands, setScheduledCommands] = useState<ScheduledCommand[]>([]);
-  const [scheduleSource, setScheduleSource] = useState('custom');
-  const [scheduleCustomCommand, setScheduleCustomCommand] = useState('');
-  const [scheduleRunAt, setScheduleRunAt] = useState('');
-  const [scheduleBusy, setScheduleBusy] = useState(false);
-  const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const [scheduleMessage, setScheduleMessage] = useState<string | null>(null);
-  const [scheduleActionId, setScheduleActionId] = useState<number | null>(null);
+  const [files, setFiles] = useState<SeropFile[] | null>(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [filter, setFilter] = useState('');
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState<string | 'custom' | null>(null);
+  const [dialog, setDialog] = useState<{ mode: 'add' | 'edit' | 'deploy'; draft: CommandDraft; item?: Item } | null>(null);
+  const [pins, setPins] = useState<string[]>([]);
+  const [order, setOrder] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const runs = useStore(runsStore);
 
-  const activeProjectPath = selectedProjectPath.trim();
-  const seropFolderPath = joinRemotePath(activeProjectPath || '.', '.server-operator');
-  const orderedShortcutFiles = useMemo(
-    () => applyStringOrder(shortcutFiles, fileOrder),
-    [shortcutFiles, fileOrder]
-  );
-  const visibleShortcutFiles = useMemo(
-    () => orderedShortcutFiles.filter((name) => !hiddenFiles.includes(name)),
-    [orderedShortcutFiles, hiddenFiles]
-  );
+  // "2m ago" has to move on by itself.
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []);
 
-  useEffect(() => {
-    setEditedShortcutCommands(Object.fromEntries(seropShortcuts.map((shortcut) => [shortcut.id, shortcut.command])));
-    setExpandedShortcutId((prev) => (prev && seropShortcuts.some((shortcut) => shortcut.id === prev) ? prev : null));
-  }, [seropShortcuts]);
-
-  useEffect(() => {
-    if (!window.serverOperator || !currentServer || !activeProjectPath) {
-      setShortcutFiles([]);
-      setSelectedShortcutFile('');
-      setSeropShortcuts([]);
-      setFileOrder(null);
-      setHiddenFiles([]);
-      setShortcutsError(null);
-      setShortcutsWarning(null);
-      return;
-    }
-
-    let cancelled = false;
-    const loadSeropFiles = async () => {
-      setShortcutsLoading(true);
-      setShortcutsError(null);
-      setShortcutsWarning(null);
-      setSeropShortcuts([]);
-      setFileOrder(null);
-      try {
-        const listRes = await window.serverOperator.listDir({
-          connection: currentServer,
-          dirPath: seropFolderPath,
-          proxy: proxy.enabled ? proxy : undefined,
-        });
-        if (cancelled) return;
-        if (!listRes.ok || (!listRes.items?.length && !listRes.stdout)) {
-          setShortcutFiles([]);
-          setSelectedShortcutFile('');
-          setShortcutsWarning(`No shortcut folder found at ${seropFolderPath}. Create it and add .serop files.`);
-          return;
-        }
-
-        const entries: Array<{ name: string; isDir: boolean }> = listRes.items
-          ? listRes.items.map((i) => ({ name: i.name, isDir: !!i.isDir }))
-          : (listRes.stdout || '')
-              .trim()
-              .split('\n')
-              .filter(Boolean)
-              .map((line) => {
-                const parts = line.trim().split(/\s+/);
-                if (parts.length < 8) return null;
-                return { isDir: parts[0].startsWith('d'), name: parts.slice(8).join(' ') };
-              })
-              .filter((x): x is { isDir: boolean; name: string } => !!x);
-
-        const files = entries
-          .filter((entry) => !entry.isDir)
-          .map((entry) => entry.name)
-          .filter((name) => name.toLowerCase().endsWith('.serop'))
-          .sort((a, b) => a.localeCompare(b));
-
-        setShortcutFiles(files);
-        const storedOrder = loadStoredFileOrder(activeProjectPath);
-        const storedHidden = loadStoredHiddenFiles(activeProjectPath);
-        setFileOrder(storedOrder);
-        setHiddenFiles(storedHidden);
-        if (!files.length) {
-          setSelectedShortcutFile('');
-          setShortcutsWarning('No .serop files found in .server-operator folder.');
-          return;
-        }
-
-        const visibleNow = applyStringOrder(files, storedOrder).filter((name) => !storedHidden.includes(name));
-        const preferred = visibleNow.includes(selectedShortcutFile) ? selectedShortcutFile : (visibleNow[0] ?? files[0]);
-        setSelectedShortcutFile(preferred);
-
-        const readRes = await window.serverOperator.readFile({
-          connection: currentServer,
-          filePath: joinRemotePath(seropFolderPath, preferred),
-          proxy: proxy.enabled ? proxy : undefined,
-        });
-        if (cancelled) return;
-        if (!readRes.ok) {
-          setShortcutsError(readRes.error || `Failed to read ${preferred}`);
-          return;
-        }
-        const parsed = parseSeropShortcuts(readRes.content || '');
-        setSeropShortcuts(parsed.shortcuts);
-        setShortcutsWarning(parsed.warning || null);
-      } finally {
-        if (!cancelled) setShortcutsLoading(false);
-      }
+  const loadId = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    setError('');
+    if (!window.serverOperator || !project) { setFiles([]); return; }
+    const list = await fileApi.list(access, dir);
+    if (id !== loadId.current) return;
+    // A project without the folder is the normal first visit, not a problem.
+    if (!list.ok && !/no such|not found|enoent|cannot access/i.test(list.error ?? '')) { setError(list.error || 'Could not read the commands.'); setFiles([]); return; }
+    const names = (list.ok ? list.entries ?? [] : []).filter((i) => !i.isDir && /\.serop$/i.test(i.name)).map((i) => i.name).sort((a, b) => a.localeCompare(b));
+    const read = async (name: string): Promise<SeropFile> => {
+      const res = await fileApi.read(access, joinRemotePath(dir, name));
+      if (!res.ok) return { name, items: [], error: res.error || 'Could not read this file.' };
+      return { name, items: parseSeropShortcuts(res.content ?? '').shortcuts.map((s) => ({ ...s, file: name, key: `${name}:${s.name}` })) };
     };
+    // A few at a time: a server allows about ten channels per connection, and the terminals use some.
+    const loaded: SeropFile[] = [];
+    for (let i = 0; i < names.length; i += 3) loaded.push(...await Promise.all(names.slice(i, i + 3).map(read)));
+    if (id === loadId.current) setFiles(loaded);
+  }, [access, dir, project]);
 
-    void loadSeropFiles();
-    return () => {
-      cancelled = true;
+  useEffect(() => {
+    setFiles(null);
+    setOpenKey(null);
+    setScheduling(null);
+    setDialog(null);
+    setNote('');
+    setFilter('');
+    setPins(loadNames(PINS, project));
+    setOrder(loadNames(ORDER, project));
+    setHidden(loadNames(HIDDEN, project));
+    void load();
+  }, [currentServer.id, project, proxy.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rank = (name: string) => { const i = order.indexOf(name); return i < 0 ? order.length : i; };
+  const sorted = [...(files ?? [])].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+  const groups = sorted.filter((f) => !hidden.includes(f.name));
+  const q = filter.trim().toLowerCase();
+  const matches = (i: Item) => !q || i.name.toLowerCase().includes(q) || i.command.toLowerCase().includes(q);
+  const all = groups.flatMap((g) => g.items);
+  const pinned = all.filter((i) => pins.includes(i.key));
+  const found = all.filter(matches);
+
+  const keep = (prefix: string, set: (names: string[]) => void, names: string[]) => { set(names); saveNames(prefix, project, names); };
+  const moveGroup = (name: string, step: number) => {
+    const names = groups.map((g) => g.name);
+    const i = names.indexOf(name);
+    names.splice(i, 1);
+    names.splice(i + step, 0, name);
+    keep(ORDER, setOrder, [...names, ...hidden]);
+  };
+
+  const keyOf = (i: Item) => runKey(currentServer.id, project, i.file, i.name);
+  const run = async (item: Item, command = item.command) => {
+    if (isRisky(item.name, command) && !(await confirmDialog(`Run “${item.name}” on ${currentServer.name}?\n\n${command.split(' && ').join('\n')}\n\nIt can delete or overwrite data.`, { title: 'Run this command?', confirmLabel: 'Run', server: currentServer }))) return;
+    window.dispatchEvent(new CustomEvent('deploy-run-command', { detail: { command, name: item.name, cwd: project, key: keyOf(item) } }));
+  };
+  const stop = async (item: Item, r: Run) => {
+    if (!(await confirmDialog(`Stop “${item.name}”?\n\nStopping part-way can leave the server half updated.`, { title: 'Stop this command?', confirmLabel: 'Stop', server: null }))) return;
+    if (r.jobId) await window.serverOperator?.deployCancel?.({ jobId: r.jobId });
+    else if (r.shellId) void window.serverOperator?.shellWrite({ shellId: r.shellId, data: '\x03' });
+  };
+
+  /** Reads the file again first, so a change someone else made is never overwritten. */
+  const change = async (file: string, old: Item | null, next: { name: string; body: string } | null): Promise<string | undefined> => {
+    const path = joinRemotePath(dir, file);
+    const exists = files?.some((f) => f.name === file);
+    let content = '';
+    let mtime: number | undefined;
+    if (exists) {
+      const now = await fileApi.read(access, path);
+      if (!now.ok) return now.error || 'Could not read the file.';
+      content = now.content ?? '';
+      mtime = now.mtime;
+    } else {
+      const made = await window.serverOperator.mkdir({ connection: access.connection, dirPath: dir, proxy: access.proxy });
+      if (!made.ok) return made.error || `Could not create ${dir}.`;
+    }
+    const edited = editSerop(content, old, next);
+    if ('error' in edited) return edited.error;
+    const saved = await saveFile(access, { path, content: edited.content, expectedMtime: mtime });
+    if (!saved.ok) return saved.error || (saved.conflict ? 'The file was just changed by someone else. Try again.' : 'Could not save the file.');
+    if (old && next && old.name !== next.name.trim() && pins.includes(old.key)) keep(PINS, setPins, pins.map((p) => (p === old.key ? `${file}:${next.name.trim()}` : p)));
+    await load();
+    return undefined;
+  };
+
+  const remove = async (item: Item) => {
+    if (!(await confirmDialog(`Delete “${item.name}” from ${item.file}?\n\nEveryone who uses this project loses it.`, { title: 'Delete command', confirmLabel: 'Delete', server: null }))) return;
+    setError((await change(item.file, item, null)) ?? '');
+  };
+
+  const createStarters = async () => {
+    setError('');
+    const taken = new Set(files?.map((f) => f.name));
+    const missing = STARTER_SEROP_FILES.filter((f) => !taken.has(f.name));
+    const made = await window.serverOperator.mkdir({ connection: access.connection, dirPath: dir, proxy: access.proxy });
+    if (!made.ok) { setError(made.error || `Could not create ${dir}.`); return; }
+    for (const f of missing) {
+      const res = await saveFile(access, { path: joinRemotePath(dir, f.name), content: f.content });
+      if (!res.ok) { setError(res.error || `Could not write ${f.name}.`); break; }
+    }
+    await load();
+  };
+
+  const loadFacts = async (): Promise<ProjectFacts> => {
+    const res = await fileApi.list(access, project);
+    const names = new Set((res.entries ?? []).map((i) => i.name));
+    const npm = names.has('package.json');
+    const pkg = npm ? await fileApi.read(access, joinRemotePath(project, 'package.json')) : null;
+    return {
+      npm,
+      pip: names.has('requirements.txt'),
+      django: names.has('manage.py'),
+      npmMigrate: /"migrate"\s*:/.test(pkg?.content ?? ''),
+      compose: ['compose.yml', 'compose.yaml', 'docker-compose.yml', 'docker-compose.yaml'].some((n) => names.has(n)),
     };
-  }, [currentServer?.id, proxy.enabled, proxy.host, proxy.port, activeProjectPath, seropFolderPath, selectedShortcutFile, shortcutsRefreshToken]);
-
-  const handleCopyShortcutBootstrapPrompt = async () => {
-    const ok = await copyToClipboard(buildSeropAgentPrompt(activeProjectPath || '.'));
-    if (ok) {
-      setShortcutBootstrapError(null);
-      setShortcutBootstrapMessage('AI setup prompt copied.');
-      setTimeout(() => setShortcutBootstrapMessage((msg) => (msg === 'AI setup prompt copied.' ? null : msg)), 2000);
-      return;
-    }
-    setShortcutBootstrapError('Failed to copy prompt to clipboard.');
   };
 
-  const handleCreateStarterShortcuts = async () => {
-    if (!window.serverOperator || !currentServer || !activeProjectPath) return;
-    setShortcutBootstrapBusy(true);
-    setShortcutBootstrapError(null);
-    setShortcutBootstrapMessage(null);
-    try {
-      const mkdirRes = await window.serverOperator.mkdir({
-        connection: currentServer,
-        dirPath: seropFolderPath,
-        proxy: proxy.enabled ? proxy : undefined,
-      });
-      if (!mkdirRes.ok) {
-        setShortcutBootstrapError(mkdirRes.error || `Failed to create ${seropFolderPath}`);
-        return;
-      }
-
-      for (const file of STARTER_SEROP_FILES) {
-        const writeRes = await fileApi.write({ connection: currentServer, proxy: proxy.enabled ? proxy : undefined }, { path: joinRemotePath(seropFolderPath, file.name), content: file.content });
-        if (!writeRes.ok) {
-          setShortcutBootstrapError(writeRes.error || `Failed to write ${file.name}`);
-          return;
-        }
-      }
-
-      setShortcutBootstrapMessage(`Created ${STARTER_SEROP_FILES.length} starter .serop files in ${seropFolderPath}.`);
-      setShortcutsRefreshToken((n) => n + 1);
-    } finally {
-      setShortcutBootstrapBusy(false);
-    }
+  const firstFile = groups[0]?.name ?? 'deploy.serop';
+  const newCommand = (file = firstFile) => setDialog({ mode: 'add', draft: { file, name: '', body: '' } });
+  const newDeploy = () => setDialog({ mode: 'deploy', draft: { file: groups.find((g) => /deploy/i.test(g.name))?.name ?? firstFile, name: 'Deploy', body: 'git pull --ff-only' } });
+  const copyPrompt = async () => {
+    await navigator.clipboard.writeText(buildSeropAgentPrompt(project));
+    setNote('Copied. Paste it into your AI assistant in this project.');
+    setTimeout(() => setNote(''), 4000);
   };
+  const openFile = (name: string) => { void runCommand('view.files'); onOpenFile?.(joinRemotePath(dir, name)); };
 
-  const runShortcut = (command: string, name?: string) => {
-    window.dispatchEvent(new CustomEvent('deploy-run-command', { detail: { command, name: name || 'shortcut', cwd: activeProjectPath } }));
-  };
+  const addMenu = (): MenuEntry[] => [
+    { label: 'New command…', run: () => newCommand() },
+    { label: 'New deploy command…', run: newDeploy },
+    { label: 'Schedule a command…', run: () => { setOpenKey(null); setScheduling('custom'); } },
+    'sep',
+    ...(STARTER_SEROP_FILES.some((s) => !files?.some((f) => f.name === s.name)) ? [{ label: 'Add example commands', run: createStarters }] : []),
+    { label: 'Copy prompt for an AI assistant', run: copyPrompt },
+    ...(hidden.filter((h) => files?.some((f) => f.name === h)).length ? ['sep' as const, ...hidden.filter((h) => files?.some((f) => f.name === h)).map((h) => ({ label: `Show ${groupName(h)}`, run: () => keep(HIDDEN, setHidden, hidden.filter((x) => x !== h)) }))] : []),
+  ];
+  const groupMenu = (name: string): MenuEntry[] => [
+    { label: 'New command here…', run: () => newCommand(name) },
+    { label: `Open ${name}`, run: () => openFile(name) },
+    'sep',
+    { label: 'Move up', disabled: groups[0]?.name === name, run: () => moveGroup(name, -1) },
+    { label: 'Move down', disabled: groups[groups.length - 1]?.name === name, run: () => moveGroup(name, 1) },
+    { label: 'Hide on this computer', run: () => keep(HIDDEN, setHidden, [...hidden, name]) },
+  ];
+  const itemMenu = (i: Item): MenuEntry[] => [
+    { label: 'Run', run: () => run(i) },
+    { label: 'Schedule…', run: () => { setOpenKey(i.key); setScheduling(i.key); } },
+    'sep',
+    { label: pins.includes(i.key) ? 'Unpin' : 'Pin to top', run: () => keep(PINS, setPins, pins.includes(i.key) ? pins.filter((p) => p !== i.key) : [...pins, i.key]) },
+    { label: 'Edit…', run: () => setDialog({ mode: 'edit', item: i, draft: { file: i.file, name: i.name, body: i.body } }) },
+    { label: 'Copy command', run: () => navigator.clipboard.writeText(i.command) },
+    'sep',
+    { label: 'Delete…', danger: true, run: () => remove(i) },
+  ];
 
-  const handleRecipeFileReorder = (fromIndex: number, toIndex: number) => {
-    const from = fromIndex - 1;
-    const to = toIndex - 1;
-    if (from < 0 || to < 0 || from >= visibleShortcutFiles.length || to >= visibleShortcutFiles.length) return;
-    const names = [...visibleShortcutFiles];
-    const [moved] = names.splice(from, 1);
-    names.splice(to, 0, moved);
-    const nextOrder = [...names, ...hiddenFiles];
-    setFileOrder(nextOrder);
-    saveStoredFileOrder(activeProjectPath, nextOrder);
-  };
-
-  // Selecting a recipe file promotes it to the top of the dropdown next time it opens.
-  const handleShortcutFileSelect = (name: string) => {
-    setSelectedShortcutFile(name);
-    if (!name) return;
-    const nextOrder = [name, ...orderedShortcutFiles.filter((n) => n !== name)];
-    setFileOrder(nextOrder);
-    saveStoredFileOrder(activeProjectPath, nextOrder);
-  };
-
-  // Hiding only affects this dropdown (stored locally); the .serop file on the server is untouched.
-  const handleHideShortcutFile = (name: string) => {
-    setHiddenFiles((prev) => {
-      if (prev.includes(name)) return prev;
-      const next = [...prev, name];
-      saveStoredHiddenFiles(activeProjectPath, next);
-      return next;
-    });
-    if (selectedShortcutFile === name) {
-      setSelectedShortcutFile(visibleShortcutFiles.find((f) => f !== name) ?? '');
-    }
-  };
-
-  const handleUnhideShortcutFile = (name: string) => {
-    setHiddenFiles((prev) => {
-      const next = prev.filter((n) => n !== name);
-      saveStoredHiddenFiles(activeProjectPath, next);
-      return next;
-    });
-  };
-
-  const loadScheduledCommands = useCallback(async () => {
-    if (!window.serverOperator || !currentServer) {
-      setScheduledCommands([]);
-      return;
-    }
-    const rows = await window.serverOperator.scheduleList({ serverId: currentServer.id });
-
-    setScheduledCommands(rows);
-  }, [currentServer, proxy]);
-
-  useEffect(() => {
-    void loadScheduledCommands();
-  }, [loadScheduledCommands]);
-
-  // While a job is pending, re-check every 30s so its notification lands soon after it fires
-  const hasPendingSchedule = scheduledCommands.some((r) => r.status === 'scheduled' || r.status === 'running');
-  useEffect(() => {
-    if (!hasPendingSchedule) return;
-    const t = setInterval(() => void loadScheduledCommands(), 30000);
-    return () => clearInterval(t);
-  }, [hasPendingSchedule, loadScheduledCommands]);
-
-  const handleScheduleCommand = async () => {
-    if (!window.serverOperator || !currentServer) return;
-    const command = scheduleSource === 'custom'
-      ? scheduleCustomCommand.trim()
-      : seropShortcuts.find((s) => s.id === scheduleSource)?.command.trim() || '';
-    if (!command) {
-      setScheduleError('Choose a shortcut or enter a command.');
-      return;
-    }
-    if (!scheduleRunAt) {
-      setScheduleError('Pick a date and time.');
-      return;
-    }
-    // datetime-local gives local time string like "2026-10-13T12:34"
-    const runAtDate = new Date(scheduleRunAt);
-    if (Number.isNaN(runAtDate.getTime())) {
-      setScheduleError('Invalid date/time.');
-      return;
-    }
-    // Give small grace (allow ~1 min past if input lags) but generally enforce future
-    if (runAtDate.getTime() <= Date.now() - 60000) {
-      setScheduleError('Pick a date and time in the future.');
-      return;
-    }
-
-    setScheduleBusy(true);
-    setScheduleError(null);
-    setScheduleMessage(null);
-    try {
-      const isWindows = isLocalWorkspaceConnection(currentServer) && window.serverOperator.platform === 'win32';
-      const marker = (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? (crypto as any).randomUUID() : 'serop-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
-      const installCmd = buildScheduleInstallCommand(command, runAtDate, marker, isWindows, activeProjectPath || undefined);
-      const installRes = await window.serverOperator.runCommand({
-        connection: currentServer,
-        command: installCmd,
-        proxy: proxy.enabled ? proxy : undefined,
-      });
-      if (!installRes.ok || (installRes.code ?? 0) !== 0) {
-        setScheduleError(installRes.error || installRes.stderr || 'Failed to install the scheduled job (is crontab available on the target?).');
-        return;
-      }
-      const createRes = await window.serverOperator.scheduleCreate({
-        serverId: currentServer.id,
-        serverName: currentServer.name,
-        command,
-        runAt: runAtDate.toISOString(),
-        marker,
-      });
-      if (!createRes.ok) {
-        setScheduleError(createRes.error || 'Job was installed but could not be saved locally.');
-        return;
-      }
-      setScheduleMessage(`Scheduled for ${formatScheduledTime(runAtDate.toISOString())}.`);
-      pushNotification({
-        kind: 'info',
-        title: 'Command scheduled',
-        message: `${currentServer.name}: ${command.split('\n')[0]}\nRuns ${formatScheduledTime(runAtDate.toISOString())}. You will get a notification when it has run.`,
-      });
-      setScheduleCustomCommand('');
-      setScheduleRunAt('');
-      await loadScheduledCommands();
-    } finally {
-      setScheduleBusy(false);
-    }
-  };
-
-  const handleCancelScheduledCommand = async (row: ScheduledCommand) => {
-    if (!window.serverOperator || !currentServer) return;
-    setScheduleActionId(row.id);
-    setScheduleError(null);
-    try {
-      const isWindows = isLocalWorkspaceConnection(currentServer) && window.serverOperator.platform === 'win32';
-      const res = await window.serverOperator.runCommand({
-        connection: currentServer,
-        command: buildScheduleCancelCommand(row.marker, isWindows),
-        proxy: proxy.enabled ? proxy : undefined,
-      });
-      if (!res.ok) {
-        setScheduleError(res.error || res.stderr || 'Failed to cancel the scheduled job.');
-        return;
-      }
-      await window.serverOperator.scheduleUpdateStatus({ id: row.id, status: 'cancelled' });
-      await loadScheduledCommands();
-    } finally {
-      setScheduleActionId(null);
-    }
-  };
-
-  const handleStopScheduledCommand = async (row: ScheduledCommand) => {
-    if (!currentServer) return;
-    setScheduleActionId(row.id);
-    try {
-      await stopScheduledJob(currentServer, proxy, row.id, row.marker);
-      await loadScheduledCommands();
-    } finally {
-      setScheduleActionId(null);
-    }
-  };
-
-  const handleDeleteScheduledCommand = async (row: ScheduledCommand) => {
-    if (!window.serverOperator) return;
-    setScheduleActionId(row.id);
-    try {
-      await window.serverOperator.scheduleDelete({ id: row.id });
-      await loadScheduledCommands();
-    } finally {
-      setScheduleActionId(null);
-    }
+  const row = (i: Item) => {
+    const r = runs[keyOf(i)];
+    const open = openKey === i.key;
+    return (
+      <div key={i.key} role="listitem">
+        <div className="wb-list-row wb-cmd" data-open={open || undefined} onContextMenu={(e) => showMenu(e, i.name, itemMenu(i))}>
+          <button type="button" className="min-w-0 flex-1 cursor-pointer truncate py-[3px] text-left" aria-expanded={open} title={open ? undefined : i.body} onClick={() => { setOpenKey(open ? null : i.key); setScheduling(null); }}>{i.name}</button>
+          {r && <span className="shrink-0 text-text-muted">{<RunState run={r} />}</span>}
+          <button type="button" className="wb-icon-btn wb-cmd-more" title="More" aria-label={`More for ${i.name}`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, i.name, itemMenu(i))}><Ellipsis size={14} /></button>
+          {r?.state === 'running'
+            ? <button type="button" className="wb-icon-btn" data-danger title="Stop" aria-label={`Stop ${i.name}`} onClick={() => void stop(i, r)}><Square size={11} fill="currentColor" /></button>
+            : <button type="button" className="wb-icon-btn wb-cmd-run" title="Run" aria-label={`Run ${i.name}`} onClick={() => void run(i)}><Play size={13} /></button>}
+        </div>
+        {open && (
+          <div className="space-y-2 px-3 pb-2.5 pt-1">
+            <pre className="max-h-44 select-text overflow-auto whitespace-pre-wrap break-words border-l-2 border-border pl-2.5 font-mono text-xs leading-[18px] text-text-secondary">{i.body}</pre>
+            {r?.state === 'failed' && r.error && <Message>{r.error}</Message>}
+            {scheduling === i.key && <ScheduleForm server={currentServer} proxy={proxy} project={project} command={i.command} onClose={() => setScheduling(null)} />}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
-    <div>
-      <Section id="deploy-projects" title="Projects" flush actions={loadingContext ? <Loader2 size={12} className="mr-1.5 animate-spin text-text-muted" aria-label="Loading" /> : undefined}>
-        <div role="listbox" aria-label="Projects">
-          {projectPaths.map((path) => (
-            <button key={path} type="button" role="option" aria-selected={path === activeProjectPath} onClick={() => onSelectProject(path)} className="wb-list-row" title={path}>
-              <Folder size={13} strokeWidth={1.75} />
-              <span className="truncate">{pathChipLabel(path)}</span>
-              <span className="end min-w-0"><BranchLabel dir={path} /></span>
-            </button>
-          ))}
-        </div>
-      </Section>
+    <div className="flex min-h-0 flex-1 flex-col select-none">
+      <ProjectSwitcher paths={projectPaths} active={project} onSelect={onSelectProject} />
+      <div className="flex shrink-0 items-center gap-1 border-b border-border py-1.5 pl-3 pr-1.5">
+        <div className="min-w-0 flex-1"><Input size="sm" leftIcon={<Search />} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }} placeholder="Find a command" aria-label="Find a command" /></div>
+        <button type="button" className="wb-icon-btn" title="Reload commands" aria-label="Reload commands" onClick={() => void load()}><RefreshCw size={13} /></button>
+        <button type="button" className="wb-icon-btn" title="Add" aria-label="Add a command" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Add', addMenu())}><Plus size={15} /></button>
+      </div>
 
-      <Section id="deploy-commands" title="Serop commands">
-            <Select
-              value={selectedShortcutFile}
-              onChange={handleShortcutFileSelect}
-              disabled={shortcutsLoading || !shortcutFiles.length}
-              reorderable={visibleShortcutFiles.length > 1}
-              onReorder={handleRecipeFileReorder}
-              reorderIgnoreValues={['']}
-              removable={visibleShortcutFiles.length > 0}
-              onRemove={handleHideShortcutFile}
-              removeIgnoreValues={['']}
-              options={[
-                { value: '', label: 'Select recipe file…' },
-                ...visibleShortcutFiles.map((name) => ({ value: name, label: name })),
-              ]}
-            />
-            {hiddenFiles.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[12px] text-text-muted">Hidden from dropdown:</span>
-                {hiddenFiles.map((name) => (
-                  <Button variant="outline" size="sm"
-                    key={name}
-                    onClick={() => handleUnhideShortcutFile(name)}
-                    title="Restore to dropdown"
-                  >
-                    {name} ↺
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className="max-h-56 overflow-auto space-y-2 pr-1">
-              {shortcutsLoading && <p className="text-xs text-text-muted flex items-center gap-1.5"><Loader2 size={12} className="animate-spin text-accent" />Reading recipes…</p>}
-              {!shortcutsLoading && seropShortcuts.map((shortcut) => {
-                const isOpen = expandedShortcutId === shortcut.id;
-                const editedCommand = editedShortcutCommands[shortcut.id] ?? shortcut.command;
-                return (
-                  <div key={shortcut.id} className="border-b border-border last:border-0">
-                    <div className="flex items-center gap-2 py-1">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedShortcutId((prev) => (prev === shortcut.id ? null : shortcut.id))}
-                        className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
-                      >
-                        <ChevronDown size={14} className={`shrink-0 text-text-secondary transition-transform ${isOpen ? 'rotate-0' : '-rotate-90'}`} />
-                        <span className="text-xs text-text-primary truncate">{shortcut.name}</span>
-                      </button>
-                      <Button variant="subtle" size="sm" onClick={() => runShortcut(shortcut.command, shortcut.name)} className="shrink-0">
-                        <Play size={10} />Run
-                      </Button>
-                    </div>
-                    {isOpen && (
-                      <div className="space-y-2 pb-2">
-                        <Textarea
-                          size="sm"
-                          value={editedCommand}
-                          onChange={(e) => setEditedShortcutCommands((prev) => ({ ...prev, [shortcut.id]: e.target.value }))}
-                          rows={4}
-                        />
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Button variant="solid" size="sm" onClick={() => runShortcut(editedCommand, shortcut.name)} disabled={!editedCommand.trim()}>
-                            <Play size={10} />Run edited
-                          </Button>
-                          <Button variant="outline" size="sm"
-                            onClick={() => setEditedShortcutCommands((prev) => ({ ...prev, [shortcut.id]: shortcut.command }))}
-                          >
-                            Reset
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {shortcutsError && <p className="text-xs text-error break-words">{shortcutsError}</p>}
-              {shortcutsWarning && !shortcutsError && <p className="wb-note">{shortcutsWarning}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {(error || note) && <div className="p-3">{error ? <Message>{error}</Message> : <Message tone="success">{note}</Message>}</div>}
+        {scheduling === 'custom' && <div className="border-b border-border p-3"><ScheduleForm server={currentServer} proxy={proxy} project={project} onClose={() => setScheduling(null)} /></div>}
+        {files === null ? (
+          <p className="wb-note flex items-center gap-2 p-3"><Loader2 size={12} className="animate-spin" />Reading commands…</p>
+        ) : q ? (
+          <div role="list" aria-label="Commands found" className="py-1">{found.map(row)}{!found.length && <p className="wb-note px-3 py-2">No command matches “{filter.trim()}”.</p>}</div>
+        ) : !groups.length && !error ? (
+          <div className="space-y-2.5 p-3">
+            <p className="wb-note">No commands in this project yet. Save the ones you use often, like deploy, restart or backup, and run them with one click.</p>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" onClick={newDeploy}>Create a deploy command</Button>
+              <Button size="sm" variant="outline" onClick={createStarters}>Add examples</Button>
             </div>
-            <div className="flex items-center gap-2 flex-wrap pt-1">
-              <Button variant="outline" size="sm" onClick={handleCreateStarterShortcuts} disabled={shortcutBootstrapBusy || !activeProjectPath}>
-                {shortcutBootstrapBusy ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}Create starter shortcuts
-              </Button>
-              <Button variant="outline" size="sm" onClick={handleCopyShortcutBootstrapPrompt}>
-                <Copy size={12} />Copy AI recipe prompt
-              </Button>
-            </div>
-            {shortcutBootstrapMessage && <p className="text-xs text-text-secondary">{shortcutBootstrapMessage}</p>}
-            {shortcutBootstrapError && <p className="text-xs text-error break-words">{shortcutBootstrapError}</p>}
-      </Section>
+          </div>
+        ) : (
+          <>
+            {pinned.length > 0 && <Section id="serop-pinned" title="Pinned" flush><div role="list" aria-label="Pinned">{pinned.map(row)}</div></Section>}
+            {groups.map((g) => {
+              const items = g.items.filter((i) => !pins.includes(i.key));
+              return (
+                <Section key={g.name} id={`serop:${project}:${g.name}`} title={groupName(g.name)} flush
+                  actions={<button type="button" className="wb-icon-btn" title="More" aria-label={`${groupName(g.name)} group options`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, g.name, groupMenu(g.name))}><Ellipsis size={14} /></button>}>
+                  {g.error && <div className="px-3"><Message>{g.error}</Message></div>}
+                  {!g.error && !items.length && <p className="wb-note px-3">{g.items.length ? 'All pinned.' : 'No commands in this file yet.'}</p>}
+                  <div role="list" aria-label={groupName(g.name)}>{items.map(row)}</div>
+                </Section>
+              );
+            })}
+          </>
+        )}
+      </div>
 
-      <Section id="deploy-schedule" title="Scheduled commands" count={scheduledCommands.length || undefined} note="Runs once at the time you pick, on the server's own clock. Serop doesn't need to stay open.">
-            <Select
-              value={scheduleSource}
-              onChange={setScheduleSource}
-              disabled={!currentServer}
-              options={[
-                { value: 'custom', label: 'Custom command' },
-                ...seropShortcuts.map((s) => ({ value: s.id, label: s.name })),
-              ]}
-            />
-            {scheduleSource === 'custom' ? (
-              <Textarea
-                size="sm"
-                value={scheduleCustomCommand}
-                onChange={(e) => setScheduleCustomCommand(e.target.value)}
-                placeholder="Command to run"
-                rows={2}
-              />
-            ) : (
-              <p className="text-[12px] font-mono text-text-secondary bg-bg-secondary/40 rounded-lg px-2.5 py-1.5 break-all">
-                {seropShortcuts.find((s) => s.id === scheduleSource)?.command}
-              </p>
-            )}
-            <DateTimePicker ariaLabel="Run at" value={scheduleRunAt} onChange={setScheduleRunAt} />
-            <Button variant="outline" size="sm" className="self-start" onClick={handleScheduleCommand} disabled={scheduleBusy || !currentServer}>
-              {scheduleBusy ? <Loader2 size={11} className="animate-spin" /> : <CalendarClock size={11} />}
-              Schedule
-            </Button>
-            {scheduleError && <p className="text-xs text-error break-words">{scheduleError}</p>}
-            {scheduleMessage && <p className="text-xs text-text-secondary">{scheduleMessage}</p>}
+      <ScheduledList server={currentServer} proxy={proxy} />
 
-            {scheduledCommands.length > 0 && (
-              <div className="max-h-56 overflow-auto space-y-2 pr-1 pt-1">
-                {scheduledCommands.map((row) => (
-                  <div key={row.id} className="space-y-1 border-t border-border py-2">
-                    <p className="text-[12px] font-mono text-text-primary truncate" title={row.command}>{row.command}</p>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] text-text-muted">{formatScheduledTime(row.runAt)}</span>
-                      <Status tone={({ scheduled: 'accent', running: 'warning', ran: 'success', error: 'error' } as Record<string, Tone>)[row.status] ?? 'muted'} busy={row.status === 'running'}><span className="capitalize">{row.status}</span></Status>
-                    </div>
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      {row.status === 'scheduled' ? (
-                        <Button variant="outline" size="sm"
-                          disabled={scheduleActionId === row.id}
-                          onClick={() => handleCancelScheduledCommand(row)}
-                        >
-                          <X size={10} />Cancel
-                        </Button>
-                      ) : row.status === 'running' ? (
-                        <Button variant="softDestructive" size="sm"
-                          disabled={scheduleActionId === row.id}
-                          onClick={() => handleStopScheduledCommand(row)}
->
-                          <Square size={10} />Stop
-                        </Button>
-                      ) : (
-                        <Button variant="softDestructive" size="sm"
-                          disabled={scheduleActionId === row.id}
-                          onClick={() => handleDeleteScheduledCommand(row)}
->
-                          <Trash2 size={10} />Remove
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-      </Section>
-
-      <Section id="deploy-context" title="AI context" startFolded note="What the AI chat is told about the project.">
-        <Textarea value={contextText} onChange={(e) => onContextTextChange(e.target.value)} placeholder="The project's file tree appears here once a project is selected." rows={10} className="font-mono resize-y" />
-        {contextError && <Message>{contextError}</Message>}
-      </Section>
+      {dialog && (
+        <CommandDialog
+          mode={dialog.mode}
+          draft={dialog.draft}
+          files={groups.length ? groups.map((g) => g.name) : ['deploy.serop']}
+          loadFacts={loadFacts}
+          onSave={(d) => change(d.file, dialog.item ?? null, d)}
+          onRun={dialog.item ? (body) => void run(dialog.item!, parseSeropShortcuts(`[x]\n${body}`).shortcuts[0]?.command ?? body) : undefined}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

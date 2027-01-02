@@ -389,3 +389,21 @@ button.wb-list-row { cursor: pointer; }
 .term-swatch { position: relative; width: 22px; height: 22px; border: 1px solid var(--color-border); border-radius: 3px; cursor: pointer; }
 .term-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .term-swatch:focus-within { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+/* A command of a project: run is always there, the rest shows when the row is pointed at. */
+.wb-cmd { min-height: 28px; padding: 0 6px 0 12px; gap: 2px; }
+.wb-cmd[data-open] { background: color-mix(in srgb, var(--color-bg-tertiary) 55%, transparent); }
+.wb-cmd-more { opacity: 0; }
+.wb-cmd:hover .wb-cmd-more, .wb-cmd:focus-within .wb-cmd-more { opacity: 1; }
+.wb-cmd-run:hover { color: var(--color-accent); }
+/* Editing a database cell: what helps for its type, under the cell. */
+.db-edit { position: fixed; z-index: 99999; min-width: 170px; max-width: 320px; border: 1px solid var(--color-border); border-radius: 5px; font-size: 12px; color: var(--color-text-primary); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+.db-edit-foot { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 4px 2px 9px; color: var(--color-text-muted); line-height: 16px; }
+.db-edit-foot:not(:first-child) { border-top: 1px solid var(--color-border); }
+.db-edit-foot [data-level='error'] { color: var(--color-error); }
+.db-edit-foot [data-level='warning'] { color: var(--color-warning); }
+.db-edit-foot button { flex: none; height: 20px; padding: 0 7px; border-radius: 3px; color: var(--color-accent); cursor: pointer; }
+.db-edit-foot button:hover { background: var(--color-bg-tertiary); }
+.db-grid td input[aria-invalid] { outline-color: var(--color-error); }
+.db-grid td[data-problem='error'] { background: color-mix(in srgb, var(--color-error) 26%, transparent) !important; box-shadow: inset 0 0 0 1.5px var(--color-error); }
+/* Suggestions of the SQL and JSON editors: see popupOptions. */
+.monaco-popups { position: absolute; top: 0; left: 0; z-index: 9999; width: 0; height: 0; }

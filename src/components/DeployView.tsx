@@ -1,25 +1,18 @@
 import { Fragment, useState, useRef, useEffect } from 'react';
-import { Rocket, TerminalSquare, Loader2, FileCode, Send, Play, Server, Copy, GitBranch, RefreshCw, GitCommitHorizontal, SlidersHorizontal, PanelRightClose, PanelRightOpen, Settings2 } from 'lucide-react';
+import { Rocket, TerminalSquare, Loader2, Play, GitCommitHorizontal, SlidersHorizontal, PanelRightClose, PanelRightOpen, Settings2 } from 'lucide-react';
 import { runCommand } from '../workbench/commands';
 import { createStore, useStore } from '../workbench/store';
-import EyeIcon from './icons/EyeIcon';
-import EyeOffIcon from './icons/EyeOffIcon';
 import { useFeatureFlag } from '../contexts/FeatureFlagContext';
-import { BranchLabel, useGitBranch, useRefreshGitBranches } from '../contexts/GitBranchContext';
-import { Field, Section, Status, ViewBar, type ViewTab } from './ui/view';
+import { BranchLabel } from '../contexts/GitBranchContext';
+import { ViewBar } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
-import { loadProjectContext } from '../utils/loadProjectContext';
 import { GitPanel } from './GitPanel';
-import { parseLsLine } from '../utils/parseLs';
-import { joinRemotePath, resolveRemotePath } from '../utils/remotePath';
-import { ConfigCreators } from './ConfigCreators';
-import { ProjectTerminal } from './ProjectTerminal';
-import { ServerToolsView } from './ServerToolsView';
-import { Select } from './Select';
+import { ProjectTerminal, type RunInTerminal } from './ProjectTerminal';
+import { endState, forgetShell, setRun, settleJob, type Run } from '../deploy/runs';
 import { GroqModelSelect, loadGroqModel, DEFAULT_GROQ_MODELS } from './GroqModelSelect';
-import { alertDialog, confirmDialog } from '../utils/confirm';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
+import { Textarea } from './ui/Textarea';
 
 const GROQ_API_KEY_STORAGE = 'server-operator:groq-api-key';
 
@@ -226,136 +219,6 @@ function renderAssistantAnswer(text: string) {
   );
 }
 
-interface SeropShortcut {
-  id: string;
-  name: string;
-  command: string;
-  sourceLine: number;
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const STARTER_SEROP_FILES: Array<{ name: string; content: string }> = [
-  {
-    name: 'deploy.serop',
-    content: `[Deploy app]
-git pull
-docker compose up -d --build
-
-[Restart api]
-docker compose restart api
-
-Quick logs = docker compose logs --tail=100 api
-`,
-  },
-  {
-    name: 'ops.serop',
-    content: `[Health check]
-docker compose ps
-docker compose logs --tail=80
-
-[Restart all]
-docker compose restart
-`,
-  },
-];
-
-function buildSeropAgentPrompt(projectPath: string): string {
-  const safeProject = (projectPath || '.').trim() || '.';
-  return `Create shortcut files for Server Operator in this project path: ${safeProject}
-
-Requirements:
-- Create folder: ${safeProject}/.server-operator
-- Create/update these files exactly:
-
-1) ${safeProject}/.server-operator/deploy.serop
-${STARTER_SEROP_FILES[0].content.trim()}
-
-2) ${safeProject}/.server-operator/ops.serop
-${STARTER_SEROP_FILES[1].content.trim()}
-
-Use shell commands and keep file names ending in .serop.`;
-}
-
-function pathChipLabel(path: string): string {
-  const normalized = path.replace(/\/+$/, '');
-  if (normalized === '/' || !normalized) return path;
-  return normalized.split('/').pop() || normalized;
-}
-
-function parseSeropShortcuts(content: string): { shortcuts: SeropShortcut[]; warning?: string } {
-  const lines = content.split(/\r?\n/);
-  const shortcuts: SeropShortcut[] = [];
-  let currentSectionName = '';
-  let currentSectionCommands: string[] = [];
-  let currentSectionLine = 1;
-
-  const flushSection = () => {
-    const commands = currentSectionCommands.map((line) => line.trim()).filter(Boolean);
-    if (!commands.length) return;
-    const index = shortcuts.length + 1;
-    shortcuts.push({
-      id: `shortcut-${index}-${currentSectionLine}`,
-      name: currentSectionName || `Shortcut ${index}`,
-      command: commands.join(' && '),
-      sourceLine: currentSectionLine,
-    });
-    currentSectionName = '';
-    currentSectionCommands = [];
-  };
-
-  lines.forEach((rawLine, i) => {
-    const lineNo = i + 1;
-    const trimmed = rawLine.trim();
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) return;
-
-    const section = trimmed.match(/^\[([^\]]+)\]$/);
-    if (section) {
-      flushSection();
-      currentSectionName = section[1].trim();
-      currentSectionLine = lineNo;
-      return;
-    }
-
-    if (!currentSectionName && currentSectionCommands.length === 0) {
-      const inlinePair = trimmed.match(/^([^:=]+?)\s*[:=]\s*(.+)$/);
-      if (inlinePair) {
-        const index = shortcuts.length + 1;
-        shortcuts.push({
-          id: `shortcut-${index}-${lineNo}`,
-          name: inlinePair[1].trim(),
-          command: inlinePair[2].trim(),
-          sourceLine: lineNo,
-        });
-        return;
-      }
-    }
-
-    if (!currentSectionName && currentSectionCommands.length === 0) {
-      currentSectionLine = lineNo;
-      currentSectionName = `Shortcut ${shortcuts.length + 1}`;
-    }
-    currentSectionCommands.push(trimmed);
-  });
-
-  flushSection();
-  if (shortcuts.length === 0) {
-    return {
-      shortcuts: [],
-      warning:
-        'No shortcuts found. Use [Shortcut Name] sections followed by one or more command lines.',
-    };
-  }
-  return { shortcuts };
-}
-
 async function suggestCommandWithGroq(
   apiKey: string,
   preferredModel: string,
@@ -430,78 +293,46 @@ interface DeployChatMessage {
 
 interface DeployViewProps {
   currentServer: ServerConnection;
-  servers?: ServerConnection[];
   /** Servers with an open tab; their terminals stay connected while another server is shown. */
   openServers?: ServerConnection[];
-  onSelectServer?: (server: ServerConnection) => void;
   proxy: ProxySettings;
-  onOpenPanel: () => void;
   /** Current folder in the file tree (e.g. "." or "src/app") */
   currentPath?: string;
   /** Base path on server (e.g. project root) */
   basePath?: string;
   /** Currently open file path (e.g. "docker-compose.yml") */
   activeFilePath?: string | null;
-  /** Project paths added by right-click "Add as project" */
-  projectRepos?: string[];
-  /** Cached repo tree listings (key "repoPath:pathKey") */
-  projectTreeListings?: Record<string, string>;
   selectedDeployProjectPath?: string;
   deployContextText?: string;
+  onDeployContextTextChange?: (text: string) => void;
+  deployContextError?: string | null;
   loadingDeployContext?: boolean;
-  /** Open panel terminal and run a command (e.g. cd to project then run) */
-  onOpenTerminalAndRun?: (command: string, label?: string) => void;
-  bottomPanelOpen?: boolean;
-  bottomPanelTab?: 'logs' | 'terminal';
 }
 
 const hasServerOperator = typeof window !== 'undefined' && typeof window.serverOperator?.deploy === 'function';
 
-type DeploySubTab = 'deploy' | 'creators' | 'server' | 'pipeline' | 'git';
+type DeploySubTab = 'deploy' | 'git';
 
 /** Whether Ask AI is folded into a strip, so the terminal gets the width. */
 const aiFoldedStore = createStore<boolean>(false, 'serop-deploy-ai-folded', (raw) => raw === true);
 
 export function DeployView({
   currentServer,
-  servers = [],
   openServers = [],
-  onSelectServer,
   proxy,
-  onOpenPanel: _onOpenPanel,
   currentPath = '.',
   basePath,
   activeFilePath,
-  projectRepos = [],
-  projectTreeListings = {},
   selectedDeployProjectPath = '',
   deployContextText = '',
+  onDeployContextTextChange,
+  deployContextError = null,
   loadingDeployContext = false,
-  onOpenTerminalAndRun: _onOpenTerminalAndRun,
-  bottomPanelOpen = false,
-  bottomPanelTab = 'logs',
 }: DeployViewProps) {
   const [deploySubTab, setDeploySubTab] = useState<DeploySubTab>('deploy');
-  const isPipelineEnabled = useFeatureFlag('deployPipeline');
-  const isCreatorsEnabled = useFeatureFlag('configCreators');
-  const isServerEnabled = useFeatureFlag('serverAdmin');
   const isAiEnabled = useFeatureFlag('aiAssistant');
-
-  useEffect(() => {
-    if (deploySubTab === 'pipeline' && !isPipelineEnabled) {
-      setDeploySubTab('deploy');
-    } else if (deploySubTab === 'creators' && !isCreatorsEnabled) {
-      setDeploySubTab('deploy');
-    } else if (deploySubTab === 'server' && !isServerEnabled) {
-      setDeploySubTab('deploy');
-    }
-  }, [deploySubTab, isPipelineEnabled, isCreatorsEnabled, isServerEnabled]);
-
   const aiFolded = useStore(aiFoldedStore);
-  const showRightPanel =
-    deploySubTab === 'pipeline' ||
-    deploySubTab === 'server' ||
-    (deploySubTab === 'deploy' && isAiEnabled && !aiFolded);
+  const showRightPanel = isAiEnabled && !aiFolded;
   const [command, setCommand] = useState('');
   const [groqApiKey, setGroqApiKey] = useState(loadGroqApiKey);
   const [deployChatMessages, setDeployChatMessages] = useState<DeployChatMessage[]>([]);
@@ -509,9 +340,8 @@ export function DeployView({
   const [deployResizing, setDeployResizing] = useState(false);
   const deployResizeStartRef = useRef({ x: 0, percent: 65 });
   // One live terminal per server, so switching servers doesn't close the shell.
-  const [terminals, setTerminals] = useState<Record<string, { run: (cmd: string) => void; shellId: string } | null>>({});
+  const [terminals, setTerminals] = useState<Record<string, { run: RunInTerminal; shellId: string } | null>>({});
   const terminal = terminals[currentServer.id] ?? null;
-  const isTerminalReady = !!terminal;
   // Connect a server's terminal the first time it is shown; closing its tab drops it.
   const shownServerIdsRef = useRef(new Set<string>());
   shownServerIdsRef.current.add(currentServer.id);
@@ -524,43 +354,6 @@ export function DeployView({
   const [aiError, setAiError] = useState<string | null>(null);
   const [showGroqKey, setShowGroqKey] = useState(false);
   const [groqModel, setGroqModel] = useState(loadGroqModel);
-
-  // Pipeline form states
-  const [pipelineDirByServer, setPipelineDirByServer] = useState<Record<string, string>>({});
-  const pipelineProjDir = pipelineDirByServer[currentServer.id] ?? (currentServer.projectPath || currentServer.cwd || '');
-  const setPipelineProjDir = (dir: string) => setPipelineDirByServer((prev) => ({ ...prev, [currentServer.id]: dir }));
-  const [typedBranch, setTypedBranch] = useState<string | null>(null); // null: follow what the folder has checked out
-  const checkedOut = useGitBranch(pipelineProjDir);
-  const pipelineBranch = (typedBranch ?? checkedOut?.branch ?? '').trim();
-  const refreshBranches = useRefreshGitBranches();
-  const [pipelineDepType, setPipelineDepType] = useState<'auto' | 'npm' | 'pip' | 'none'>('auto');
-  const [pipelineMigType, setPipelineMigType] = useState<'auto' | 'npm' | 'pip' | 'none'>('auto');
-  const [pipelineRestartType, setPipelineRestartType] = useState<'pm2' | 'systemd' | 'none'>('none');
-  const [pipelineServiceName, setPipelineServiceName] = useState('');
-  const [deploying, setDeploying] = useState(false);
-  const [deployHistory, setDeployHistory] = useState<any[]>([]);
-  const [expandedDeployId, setExpandedDeployId] = useState<number | null>(null);
-
-  const fetchDeployHistory = async () => {
-    if (!pipelineProjDir.trim() || !window.serverOperator) return;
-    try {
-      const rows = await window.serverOperator.getDeployHistory({
-        serverId: currentServer.id,
-        projectDir: pipelineProjDir.trim(),
-      });
-      setDeployHistory(rows || []);
-    } catch (e) {
-      console.error('Failed to fetch deployment history:', e);
-    }
-  };
-
-  useEffect(() => {
-    setTypedBranch(null);
-  }, [currentServer?.id]);
-
-  useEffect(() => {
-    fetchDeployHistory();
-  }, [currentServer?.id, pipelineProjDir]);
 
   const handleSaveGroqKey = () => {
     saveGroqApiKey(groqApiKey);
@@ -615,69 +408,6 @@ export function DeployView({
     terminal?.run(toRun);
   };
 
-  const handleStartDeployment = async () => {
-    const dir = pipelineProjDir.trim();
-    if (!dir || !pipelineBranch || !window.serverOperator || !terminal) return;
-    // Read the branch again: the one on screen can be a few seconds old.
-    const now = await window.serverOperator.gitBranches?.({ connection: currentServer, proxy: proxy?.enabled ? proxy : undefined, dirs: [dir] });
-    const on = now?.branches?.[dir];
-    const warning = on?.branch
-      ? on.branch === pipelineBranch ? '' : `This folder is on "${on.branch}", not "${pipelineBranch}". Deploying merges ${pipelineBranch} into ${on.branch}. It does not switch branches.\n\n`
-      : on?.commit
-        ? `No branch is checked out here (commit ${on.commit}), as happens after a rollback. Deploying brings ${pipelineBranch} into that commit. It does not switch to ${pipelineBranch}.\n\n`
-        : 'Could not check which branch this folder is on.\n\n';
-    if (!await confirmDialog(`Deploy branch "${pipelineBranch}" to ${currentServer.name}?\n\n${warning}This runs git pull in ${dir}, then your install, migration and restart steps. Uncommitted changes on the server are kept. If they conflict with the pull, the deploy stops.`)) return;
-
-    setDeploying(true);
-    try {
-      const res = await window.serverOperator.runDeployPipeline({
-        connection: currentServer,
-        shellId: terminal.shellId,
-        projectDir: pipelineProjDir.trim(),
-        branch: pipelineBranch,
-        depType: pipelineDepType,
-        migType: pipelineMigType,
-        restartType: pipelineRestartType,
-        serviceName: pipelineServiceName,
-        proxy: proxy?.enabled ? proxy : undefined,
-      });
-      if (res.notStarted) void alertDialog(res.error || 'The deploy did not start.');
-
-      fetchDeployHistory();
-    } catch (err) {
-      console.error('Deployment error:', err);
-    } finally {
-      setDeploying(false);
-      setTypedBranch(null);
-    }
-  };
-
-  const handleRollback = async (commitHash: string) => {
-    if (!pipelineProjDir.trim() || !window.serverOperator || !terminal) return;
-    if (!await confirmDialog(`Roll ${currentServer.name} back to commit ${commitHash.slice(0, 7)}?\n\nThe server will check out that commit and restart the service.`)) return;
-
-    setDeploying(true);
-    try {
-      await window.serverOperator.rollbackDeploy({
-        connection: currentServer,
-        shellId: terminal.shellId,
-        projectDir: pipelineProjDir.trim(),
-        commitHash,
-        restartType: pipelineRestartType,
-        serviceName: pipelineServiceName,
-        proxy: proxy?.enabled ? proxy : undefined,
-      });
-
-      fetchDeployHistory();
-    } catch (err) {
-      console.error('Rollback error:', err);
-    } finally {
-      setDeploying(false);
-      setTypedBranch(null); // the folder is on a commit now, so the next deploy has to name its branch
-      refreshBranches();
-    }
-  };
-
   const [logsModal, setLogsModal] = useState<{ open: boolean; jobId?: string; logPath?: string; content?: string; loading?: boolean; offset?: number; size?: number }>({ open: false });
   const [bgJobs, setBgJobs] = useState<any[]>([]);
 
@@ -717,31 +447,40 @@ export function DeployView({
 
   useEffect(() => {
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ command?: string; name?: string; cwd?: string }>).detail;
+      const detail = (event as CustomEvent<{ command?: string; name?: string; cwd?: string; key?: string }>).detail;
       const toRun = detail?.command?.trim();
-      if (!toRun || !window.serverOperator?.deployStartBg) return;
-      // A lone run belongs in the terminal; only overlapping runs go to the background dock.
-      const runBg = () => window.serverOperator!
-        .deployStartBg!({
-          serverId: currentServer.id,
-          cwd: detail?.cwd || activeProjectPath || runCwd || currentServer.projectPath || currentServer.cwd,
-          cmd: toRun,
-          name: detail?.name || 'shortcut',
-          connection: currentServer,
-          proxy,
-        })
-        .then(() => {
-          loadBgJobs();
-        })
-        .catch(() => {
-          // fallback to terminal if bg fails
-          terminal?.run(toRun);
-        });
-      if (!terminal) { runBg(); return; }
-      window.serverOperator.deployList?.().then((r) => {
-        const busy = r.ok && (r.jobs || []).some((j: any) => j.status === 'running');
-        if (busy) runBg(); else terminal.run(toRun);
-      }).catch(() => terminal.run(toRun));
+      const api = window.serverOperator;
+      if (!toRun || !api?.deployStartBg) return;
+      const note = (run: Run) => { if (detail.key) setRun(detail.key, run); };
+      note({ state: 'running', at: Date.now() });
+      const runBg = async () => {
+        try {
+          const res = await api.deployStartBg!({
+            serverId: currentServer.id,
+            cwd: detail.cwd || runCwd,
+            cmd: toRun,
+            name: detail.name || 'command',
+            connection: currentServer,
+            proxy,
+          });
+          if (!res.ok || !res.jobId) { note({ state: 'failed', at: Date.now(), error: res.error || 'The command did not start.' }); return; }
+          note({ state: 'running', at: Date.now(), jobId: res.jobId });
+          // A quick command may have ended before its id was known here.
+          settleJob((await api.deployStatus?.({ jobId: res.jobId }))?.job);
+          void loadBgJobs();
+        } catch (e) {
+          note({ state: 'failed', at: Date.now(), error: e instanceof Error ? e.message : String(e) });
+        }
+      };
+      // A lone run belongs in the terminal. While something else runs, it goes to the background.
+      const start = (busy: boolean) => {
+        if (!terminal || busy) { void runBg(); return; }
+        const sent = terminal.run(toRun, (code) => note({ state: endState(code), at: Date.now(), code }));
+        if (sent === 'busy' || sent === 'closed') void runBg();
+        else note({ state: sent === 'sent' ? 'running' : 'sent', at: Date.now(), shellId: terminal.shellId });
+      };
+      if (api.deployList) api.deployList().then((r) => start(r.ok && (r.jobs || []).some((j: any) => j.status === 'running')), () => start(false));
+      else start(false);
     };
     window.addEventListener('deploy-run-command', handler as EventListener);
     return () => window.removeEventListener('deploy-run-command', handler as EventListener);
@@ -809,42 +548,17 @@ export function DeployView({
     <div className="flex-grow flex flex-col bg-bg-primary min-h-0">
       <ViewBar
         label="Deploy"
-        tabs={([
-          { id: 'deploy', label: 'Terminal', icon: TerminalSquare, show: true },
-          { id: 'pipeline', label: 'Git deploy', icon: GitBranch, show: isPipelineEnabled },
-          { id: 'git', label: 'Git', icon: GitCommitHorizontal, show: true },
-          { id: 'creators', label: 'Config creators', icon: FileCode, show: isCreatorsEnabled },
-          { id: 'server', label: 'Server admin', icon: Server, show: isServerEnabled },
-        ] as (ViewTab<DeploySubTab> & { show: boolean })[]).filter((t) => t.show)}
+        tabs={[{ id: 'deploy', label: 'Terminal', icon: TerminalSquare }, { id: 'git', label: 'Git', icon: GitCommitHorizontal }]}
         active={deploySubTab}
         onChange={setDeploySubTab}
       />
 
-      {/* Content: Config creators when that sub-tab is selected */}
       {deploySubTab === 'git' && (
-        <GitPanel
-          currentServer={currentServer}
-          proxy={proxy}
-          defaultDir={pipelineProjDir || activeProjectPath || currentServer.projectPath || currentServer.cwd || ''}
-        />
+        <GitPanel currentServer={currentServer} proxy={proxy} defaultDir={runCwd} />
       )}
 
-      {deploySubTab === 'creators' && (
-        <div className="flex-1 flex flex-col min-h-0">
-          <ConfigCreators
-            currentServer={currentServer}
-            proxy={proxy}
-            projectRepos={projectRepos}
-            projectTreeListings={projectTreeListings}
-          />
-        </div>
-      )}
-
-      {/* Terminal (left) + Server tools (right) */}
-      <div
-        className="flex-grow flex flex-col min-h-0 overflow-hidden"
-        style={{ display: deploySubTab === 'deploy' || deploySubTab === 'server' || deploySubTab === 'pipeline' ? 'flex' : 'none' }}
-      >
+      {/* Kept mounted behind Git, so the shells stay alive. */}
+      <div className="flex-grow flex flex-col min-h-0 overflow-hidden" style={{ display: deploySubTab === 'deploy' ? 'flex' : 'none' }}>
         <div data-deploy-split className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
           {/* Left: Terminal */}
           <div
@@ -858,11 +572,9 @@ export function DeployView({
             <div className="flex h-[26px] shrink-0 items-center gap-2 border-b border-border px-3 select-none">
               <span className="min-w-0 truncate text-xs text-text-secondary">
                 {currentServer.connectionType === 'local' ? 'Local terminal' : `Terminal on ${currentServer.name}`}
-                {(deploySubTab === 'pipeline' ? pipelineProjDir : runCwd) && (
-                  <span className="font-mono text-text-muted"> · {deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}</span>
-                )}
+                {runCwd && <span className="font-mono text-text-muted"> · {runCwd}</span>}
               </span>
-              <BranchLabel dir={deploySubTab === 'pipeline' ? pipelineProjDir : runCwd} className="max-w-[40%] shrink-0" />
+              <BranchLabel dir={runCwd} className="max-w-[40%] shrink-0" />
               <button type="button" className="wb-icon-btn -mr-2 ml-auto" onClick={() => void runCommand('prefs.terminal')} title="Terminal settings" aria-label="Terminal settings"><Settings2 size={13} /></button>
             </div>
    
@@ -874,10 +586,14 @@ export function DeployView({
                     currentServer={server}
                     proxy={proxy}
                     active={active}
-                    projectPath={!active ? '' : deploySubTab === 'pipeline' ? pipelineProjDir : runCwd}
-                    disabled={deploying}
+                    projectPath={active ? runCwd : ''}
                     onReady={(run, shellId) => setTerminals((prev) => ({ ...prev, [server.id]: { run, shellId } }))}
-                    onUnready={() => setTerminals((prev) => (prev[server.id] ? { ...prev, [server.id]: null } : prev))}
+                    onUnready={() => setTerminals((prev) => {
+                      const gone = prev[server.id];
+                      if (!gone) return prev;
+                      queueMicrotask(() => forgetShell(gone.shellId));
+                      return { ...prev, [server.id]: null };
+                    })}
                   />
                 </div>
               );
@@ -901,11 +617,10 @@ export function DeployView({
             />
           )}
   
-          {deploySubTab === 'deploy' && isAiEnabled && aiFolded && (
+          {isAiEnabled && aiFolded && (
             <button type="button" className="wb-folded" onClick={() => aiFoldedStore.set(false)} title="Open Ask AI" aria-label="Open Ask AI"><PanelRightOpen size={13} /><span>Ask AI</span></button>
           )}
 
-          {/* Right Panel: Chat when Deploy tab, Server tools when Server tab */}
           {showRightPanel && (
             <div
               style={{
@@ -915,11 +630,7 @@ export function DeployView({
               }}
               className="flex flex-col min-h-0 overflow-hidden"
             >
-              {/* Deploy tab: Chat */}
-              <div
-                className="flex flex-col h-full min-h-0 overflow-hidden"
-                style={{ display: deploySubTab === 'deploy' ? 'flex' : 'none' }}
-              >
+              <div className="flex flex-col h-full min-h-0 overflow-hidden">
                 {isAiEnabled && (
                   <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
                     <div className="border-b border-border shrink-0 select-none">
@@ -928,7 +639,7 @@ export function DeployView({
                         <span className="text-[12px] text-text-muted truncate font-mono min-w-0 flex-1 text-right" title={activeProjectPath}>
                           {activeProjectPath.split('/').filter(Boolean).pop() || activeProjectPath}
                         </span>
-                        <button type="button" className="wb-icon-btn" onClick={() => setShowGroqKey((v) => !v)} aria-pressed={showGroqKey || !groqApiKey.trim()} title="Groq key and model" aria-label="Groq key and model"><SlidersHorizontal size={13} /></button>
+                        <button type="button" className="wb-icon-btn" onClick={() => setShowGroqKey((v) => !v)} aria-pressed={showGroqKey || !groqApiKey.trim()} title="AI settings" aria-label="AI settings"><SlidersHorizontal size={13} /></button>
                         <button type="button" className="wb-icon-btn -mr-1.5" onClick={() => aiFoldedStore.set(true)} title="Fold away" aria-label="Fold Ask AI away"><PanelRightClose size={13} /></button>
                       </div>
                       {(showGroqKey || !groqApiKey.trim()) && (
@@ -954,6 +665,9 @@ export function DeployView({
                             <div className="flex-1 min-w-0"><GroqModelSelect apiKey={groqApiKey} model={groqModel} onChange={setGroqModel} /></div>
                           </div>
                           <p className="text-[12px] text-text-muted">Get a free key at console.groq.com/keys. It is stored on this computer only.</p>
+                          <label className="block text-xs text-text-secondary" htmlFor="ai-context">What the AI knows about this project{loadingDeployContext && ' (reading…)'}</label>
+                          <Textarea size="sm" id="ai-context" rows={6} value={deployContextText} onChange={(e) => onDeployContextTextChange?.(e.target.value)} placeholder="The project's file tree appears here." />
+                          {deployContextError && <p className="text-xs text-error break-words">{deployContextError}</p>}
                         </div>
                       )}
                     </div>
@@ -1060,114 +774,6 @@ export function DeployView({
                 )}
               </div>
 
-              {/* Pipeline tab: Git-based deployment pipeline */}
-              <div
-                className="flex-grow flex flex-col min-h-0 overflow-auto"
-                style={{ display: deploySubTab === 'pipeline' ? 'flex' : 'none' }}
-              >
-                <Section id="pipeline-form" title="Deploy from Git" note="Pulls a branch, installs what it needs, runs migrations and restarts the service.">
-                  <Field label="Server">
-                    <Select size="sm" value={currentServer.id} onChange={(val) => { const target = servers?.find((s) => s.id === val); if (target && onSelectServer) onSelectServer(target); }} options={servers?.map((s) => ({ value: s.id, label: s.name })) || []} />
-                  </Field>
-                  <Field label="Folder" htmlFor="pipeline-dir">
-                    <Input size="sm" id="pipeline-dir" value={pipelineProjDir} onChange={(e) => { setPipelineProjDir(e.target.value); setTypedBranch(null); }} placeholder="/var/www/app" className="font-mono" />
-                    {projectRepos.length > 0 && <Select value="" onChange={(val) => { if (val) { setPipelineProjDir(val); setTypedBranch(null); } }} size="sm" containerClassName="mt-1.5" options={[{ value: '', label: 'Use a linked project…' }, ...projectRepos.map((path) => ({ value: path, label: path.split('/').pop() || path }))]} />}
-                  </Field>
-                  <Field label="Branch" htmlFor="pipeline-branch" hint={checkedOut?.commit ? `No branch is checked out (commit ${checkedOut.commit}). Type the branch to deploy.` : checkedOut?.branch && pipelineBranch && checkedOut.branch !== pipelineBranch ? `The server is on ${checkedOut.branch}. Deploying merges ${pipelineBranch} into it.` : undefined}>
-                    <Input size="sm" id="pipeline-branch" value={typedBranch ?? checkedOut?.branch ?? ''} onChange={(e) => setTypedBranch(e.target.value)} placeholder="Branch to deploy" className="font-mono" />
-                  </Field>
-
-                    {/* Dependency Installer */}
-                    <Field label="Dependencies">
-                      <Select
-                        size="sm"
-                        value={pipelineDepType}
-                        onChange={(val) => setPipelineDepType(val as any)}
-                        options={[
-                          { value: 'auto', label: 'Detect automatically' },
-                          { value: 'npm', label: 'npm ci (Node.js)' },
-                          { value: 'pip', label: 'pip install -r requirements.txt (Python)' },
-                          { value: 'none', label: 'Skip' }
-                        ]}
-                      />
-                    </Field>
-
-                    {/* Database Migrations */}
-                    <Field label="Migrations">
-                      <Select
-                        size="sm"
-                        value={pipelineMigType}
-                        onChange={(val) => setPipelineMigType(val as any)}
-                        options={[
-                          { value: 'auto', label: 'Detect automatically' },
-                          { value: 'npm', label: 'npm run migrate (Prisma, TypeORM)' },
-                          { value: 'pip', label: 'python manage.py migrate (Django)' },
-                          { value: 'none', label: 'Skip' }
-                        ]}
-                      />
-                    </Field>
-
-                    {/* Service Restart */}
-                    <Field label="Restart">
-                      <Select
-                        size="sm"
-                        value={pipelineRestartType}
-                        onChange={(val) => setPipelineRestartType(val as any)}
-                        options={[
-                          { value: 'none', label: 'Don\'t restart anything' },
-                          { value: 'pm2', label: 'PM2' },
-                          { value: 'systemd', label: 'systemd (systemctl)' }
-                        ]}
-                      />
-                    </Field>
-
-                    {/* Service Name (PM2 / Systemd) */}
-                    {pipelineRestartType !== 'none' && (
-                      <Field label="Service name">
-                        <Input
-                          size="sm"
-                          type="text"
-                          value={pipelineServiceName}
-                          onChange={(e) => setPipelineServiceName(e.target.value)}
-                          placeholder="e.g. nginx or backend-api" className="font-mono"
-                        />
-                      </Field>
-                    )}
-
-                  <Field label="" hint={!isTerminalReady ? 'Waiting for the terminal to connect…' : deploying ? undefined : 'The output appears in the terminal on the left.'}>
-                    <Button size="sm" onClick={handleStartDeployment} loading={deploying} disabled={!pipelineProjDir.trim() || !pipelineBranch || !isTerminalReady}>{deploying ? 'Deploying…' : <><Rocket size={12} />Deploy</>}</Button>
-                  </Field>
-                </Section>
-
-                <Section id="pipeline-history" title="History" count={deployHistory.length || undefined} flush actions={<button type="button" onClick={fetchDeployHistory} className="wb-icon-btn" title="Reload" aria-label="Reload history"><RefreshCw size={12} /></button>}>
-                  {deployHistory.length === 0 ? <p className="wb-note px-3">No deploys yet.</p> : deployHistory.map((item) => (
-                    <div key={item.id}>
-                      <div className="wb-list-row flex-wrap">
-                        <Status tone={item.status === 'success' ? 'success' : 'error'}>{item.status === 'success' ? 'Succeeded' : 'Failed'}</Status>
-                        <span className="truncate font-mono text-text-secondary">{item.branch}{item.commitHash && ` ${item.commitHash.slice(0, 7)}`}</span>
-                        <span className="text-text-muted">{new Date(item.timestamp).toLocaleString()}</span>
-                        <span className="end flex gap-1">
-                          <Button variant="ghost" size="sm" aria-expanded={expandedDeployId === item.id} onClick={() => setExpandedDeployId(expandedDeployId === item.id ? null : item.id)}>Output</Button>
-                          {item.status === 'success' && item.commitHash && <Button variant="outline" size="sm" onClick={() => handleRollback(item.commitHash)} disabled={deploying || !isTerminalReady} title="Check out this commit again and restart the service">Roll back</Button>}
-                        </span>
-                      </div>
-                      {expandedDeployId === item.id && <pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap border-y border-border bg-bg-secondary px-3 py-2 font-mono text-xs">{`$ ${item.triggeredCommand}\n\n${item.output || 'No output was recorded.'}`}</pre>}
-                    </div>
-                  ))}
-                </Section>
-              </div>
-
-              {/* Server tab: Cron, Nginx, Certbot */}
-              <div
-                className="flex flex-col min-h-0 overflow-auto"
-                style={{ display: deploySubTab === 'server' ? 'flex' : 'none' }}
-              >
-                <ServerToolsView
-                  currentServer={currentServer}
-                  proxy={proxy}
-                  onRunInTerminal={(cmd: string) => terminal?.run(cmd)}
-                />
-              </div>
             </div>
           )}
         </div>

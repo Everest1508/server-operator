@@ -1,5 +1,5 @@
 import type { ElementType } from 'react';
-import { Activity, BookOpen, Database, FolderGit2, FolderTree, ScrollText, Send, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, TerminalSquare, Users, Container, CloudUpload, FileCode, NotebookText, Server } from 'lucide-react';
+import { Activity, BookOpen, Database, FilePlus2, FolderGit2, FolderTree, Globe, ScrollText, Send, Settings, ShieldCheck, SlidersHorizontal, SquareTerminal, TerminalSquare, Users, Container, CloudUpload, FileCode, NotebookText, Server } from 'lucide-react';
 import type { FeatureFlags, ViewId } from '../types';
 
 export type ToolId = 'explorer' | 'projects' | 'inspector' | 'terminal' | 'compose-logs' | 'activity';
@@ -36,6 +36,8 @@ export const PANELS: PanelMeta[] = [
   view('docker', 'Docker', Container, { flag: 'docker' }),
   view('database', 'Database', Database, { flag: 'database', keepAlive: true }),
   view('firewall', 'Security & Firewall', ShieldCheck, { flag: 'firewall' }),
+  view('webserver', 'Web Server', Globe, { flag: 'serverAdmin' }),
+  view('templates', 'New from Template', FilePlus2, { flag: 'configCreators' }),
   view('logs', 'Server Logs', ScrollText),
   view('api', 'API Tester', Send),
   view('commands', 'Commands', TerminalSquare),

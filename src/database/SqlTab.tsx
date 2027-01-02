@@ -7,12 +7,12 @@ import { Select } from '../components/Select';
 import { Button } from '../components/ui/Button';
 import { Message } from '../components/ui/view';
 import { confirmDialog } from '../utils/confirm';
-import { SEROP_EDITOR_THEME, defineSeropTheme } from '../utils/monacoSetup';
+import { SEROP_EDITOR_THEME, defineSeropTheme, popupOptions } from '../utils/monacoSetup';
 import { useEditorPrefs } from '../workbench/prefs';
 import { showMenu } from '../workbench/Menu';
 import { cellText, dbApi, saveText, toCsv, type DbType, type RunResult } from './dbApi';
 import { Grid, type CellAt } from './Grid';
-import { ValuePane } from './TableTab';
+import { ValuePane } from './ValuePane';
 
 interface SqlTabProps {
   serverId: string;
@@ -115,7 +115,7 @@ export function SqlTab({ serverId, dbType, scope, draftKey, initial, visible, on
             ed.addAction({ id: 'serop.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => void runRef.current() });
             ed.onDidChangeCursorSelection(() => setSelected(!(ed.getSelection()?.isEmpty() ?? true)));
           }}
-          options={{ minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: prefs.fontSize, fontFamily: 'var(--font-mono)', lineNumbers: 'on', lineNumbersMinChars: 3, automaticLayout: true, wordWrap: 'on', renderLineHighlight: 'none', padding: { top: 6 }, contextmenu: false, fixedOverflowWidgets: true }}
+          options={{ minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: prefs.fontSize, fontFamily: 'var(--font-mono)', lineNumbers: 'on', lineNumbersMinChars: 3, automaticLayout: true, wordWrap: 'on', renderLineHighlight: 'none', padding: { top: 6 }, contextmenu: false, ...popupOptions() }}
         />
       </div>
       <div role="separator" aria-orientation="horizontal" aria-label="Resize the editor" className="wb-split-h" onPointerDown={split} />
@@ -142,7 +142,7 @@ export function SqlTab({ serverId, dbType, scope, draftKey, initial, visible, on
             ])}
           />
         ) : <p className="flex-1 p-3 text-xs text-text-muted">{running ? 'Running…' : result ? (result.affected !== undefined && result.affected !== null ? `Done. ${result.affected} ${result.affected === 1 ? 'row' : 'rows'} changed.` : 'Done. No rows.') : error ? '' : redis ? 'One command per line, such as HGETALL user:1.' : `${mod}Enter runs everything, or only what is selected.`}</p>}
-        {showValue && result?.columns.length > 0 && <ValuePane key={active ? `${shown}:${active.row}:${active.col}` : 'none'} name={active ? result.columns[active.col]?.name : undefined} value={active ? result.rows[active.row]?.[active.col] : undefined} />}
+        {showValue && result?.columns.length > 0 && <ValuePane key={active ? `${shown}:${active.row}:${active.col}` : 'none'} column={active ? result.columns[active.col] : undefined} value={active ? result.rows[active.row]?.[active.col] : undefined} />}
       </div>
       {result && (
         <div className="flex h-[30px] shrink-0 items-center gap-2 border-t border-border bg-bg-secondary px-2 text-xs text-text-secondary">

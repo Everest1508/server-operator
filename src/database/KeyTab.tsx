@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Message } from '../components/ui/view';
 import { dbApi, type Rows } from './dbApi';
 import { Grid, type CellAt } from './Grid';
-import { ValuePane } from './TableTab';
+import { ValuePane } from './ValuePane';
 
 const lasts = (s: number) => (s < 0 ? 'Never expires' : s < 120 ? `Expires in ${s} s` : s < 7200 ? `Expires in ${Math.round(s / 60)} min` : `Expires in ${Math.round(s / 3600)} h`);
 
@@ -27,7 +27,7 @@ export function KeyTab({ serverId, name, visible }: { serverId: string; name: st
       {data && (
         <div className="flex min-h-0 flex-1">
           <Grid label={name} columns={data.columns} rows={data.rows} active={active} onActive={setActive} />
-          <ValuePane key={active ? `${active.row}:${active.col}:${JSON.stringify(data.rows[active.row]?.[active.col])}` : 'none'} name={active ? data.columns[active.col]?.name : undefined} value={active ? data.rows[active.row]?.[active.col] : undefined} />
+          <ValuePane key={active ? `${active.row}:${active.col}:${JSON.stringify(data.rows[active.row]?.[active.col])}` : 'none'} column={active ? data.columns[active.col] : undefined} value={active ? data.rows[active.row]?.[active.col] : undefined} />
         </div>
       )}
     </div>

@@ -46,7 +46,7 @@ export const PRESETS: { id: string; name: string; description: string; groups: P
   },
   {
     id: 'administration', name: 'Administration', description: 'Servers, firewall and system tools',
-    groups: [{ panels: ['view:servers', 'view:firewall', 'view:notes'] }, bottom('view:servers', ['activity', 'terminal'], 190), inspector('view:servers')],
+    groups: [{ panels: ['view:servers', 'view:firewall', 'view:webserver', 'view:notes'] }, bottom('view:servers', ['activity', 'terminal'], 190), inspector('view:servers')],
   },
 ];
 

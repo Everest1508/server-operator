@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Terminal as TerminalIcon, FileText, Loader2, RefreshCw, Plus, Trash2, X, Search, Copy, Check, Eraser, FolderOpen, Columns2, ChevronUp, ChevronDown, CaseSensitive, Settings2 } from 'lucide-react';
+import { Terminal as TerminalIcon, Loader2, Plus, X, Search, Columns2, ChevronUp, ChevronDown, CaseSensitive, Settings2 } from 'lucide-react';
 import { runCommand } from '../workbench/commands';
 import { EmptyState } from './ui/EmptyState';
 import { Button } from './ui/Button';
@@ -12,11 +12,6 @@ import { Input } from './ui/Input';
 interface PanelProps {
   currentServer: ServerConnection | null;
   proxy: ProxySettings;
-  /** Which panel this instance is. Each keeps its own tabs. */
-  panelTab: 'logs' | 'terminal';
-  composePaths?: string[];
-  onAddComposePath?: (path: string) => void;
-  onRemoveComposePath?: (path: string) => void;
   pendingTerminalCommand?: string | null;
   pendingTerminalLabel?: string | null;
   onClearPendingTerminalCommand?: () => void;
@@ -33,19 +28,8 @@ interface TerminalTab {
   pendingCommand?: string;
 }
 
-export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAddComposePath, onRemoveComposePath, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
+export function Panel({ currentServer, proxy, pendingTerminalCommand = null, pendingTerminalLabel = null, onClearPendingTerminalCommand }: PanelProps) {
   const xtermTheme = useTerminalTheme();
-  const [newComposePath, setNewComposePath] = useState('');
-  const [servicesByPath, setServicesByPath] = useState<Record<string, string[]>>({});
-  const [loadingServicesForPath, setLoadingServicesForPath] = useState<string | null>(null);
-  const [logTabs, setLogTabs] = useState<Array<{ id: string; composePath: string; service: string; label: string }>>([]);
-  const [activeLogTabId, setActiveLogTabId] = useState<string | null>(null);
-  const [logContentByTabId, setLogContentByTabId] = useState<Record<string, string>>({});
-  const logPreRef = useRef<HTMLPreElement>(null);
-  const [logFilter, setLogFilter] = useState('');
-  const [logCopied, setLogCopied] = useState(false);
-  const [tail, setTail] = useState<number | ''>(200);
-
   const [allTerminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
   // Only show tabs belonging to the selected server; others keep running in the background.
   const terminalTabs = useMemo(() => allTerminalTabs.filter((t) => t.serverId === currentServer?.id), [allTerminalTabs, currentServer?.id]);
@@ -143,7 +127,7 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
 
   // When pending command arrives: add a new terminal tab and open a shell for it
   useEffect(() => {
-    if (!currentServer || !window.serverOperator || panelTab !== 'terminal' || !pendingTerminalCommand) return;
+    if (!currentServer || !window.serverOperator || !pendingTerminalCommand) return;
     const id = `term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const label = (pendingTerminalLabel && pendingTerminalLabel.trim()) || 'Shell';
     const tab: TerminalTab = {
@@ -186,11 +170,10 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
           prev.map((t) => (t.id === id ? { ...t, connecting: false, status: 'closed', error: msg } : t))
         );
       });
-  }, [pendingTerminalCommand, panelTab, currentServer?.id]);
+  }, [pendingTerminalCommand, currentServer?.id]);
 
   // Create or remove xterm instances per tab when tabs or active tab change
   useEffect(() => {
-    if (panelTab !== 'terminal') return;
     const containerMap = terminalContainerRefs.current;
     const xtermMap = xtermByTabIdRef.current;
     allTerminalTabs.forEach((tab) => {
@@ -227,16 +210,15 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
         xtermMap.delete(tabId);
       }
     });
-  }, [panelTab, allTerminalTabs]);
+  }, [allTerminalTabs]);
 
   // Fit active tab's xterm when switching or when terminal panel is visible
   useEffect(() => {
-    if (panelTab !== 'terminal') return;
     [activeTerminalTabId, splitTabId].forEach((id) => {
       const entry = id ? xtermByTabIdRef.current.get(id) : undefined;
       if (entry) requestAnimationFrame(() => entry.fit.fit());
     });
-  }, [panelTab, activeTerminalTabId, splitTabId, terminalTabs]);
+  }, [activeTerminalTabId, splitTabId, terminalTabs]);
 
   // Forward shell output to the correct tab's xterm
   useEffect(() => {
@@ -302,7 +284,6 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
 
   // Listen for paste snippet requests
   useEffect(() => {
-    if (panelTab !== 'terminal') return;
     const handlePaste = (e: Event) => {
       const customEvent = e as CustomEvent<{ command: string }>;
       const cmdText = customEvent.detail.command;
@@ -358,7 +339,7 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
     return () => {
       window.removeEventListener('paste-to-active-terminal', handlePaste as EventListener);
     };
-  }, [panelTab, terminalTabs, activeTerminalTabId, currentServer, proxy]);
+  }, [terminalTabs, activeTerminalTabId, currentServer, proxy]);
 
   const closeTerminalTab = useCallback((tabId: string) => {
     const tab = terminalTabs.find((t) => t.id === tabId);
@@ -390,7 +371,7 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
   }, [renamingTabId, renameValue]);
 
   const addTerminalTab = useCallback((asSplit = false) => {
-    if (!currentServer || !window.serverOperator || panelTab !== 'terminal') return;
+    if (!currentServer || !window.serverOperator) return;
     const id = `term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const tab: TerminalTab = {
       id,
@@ -424,155 +405,7 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
           prev.map((t) => (t.id === id ? { ...t, connecting: false, status: 'closed', error: msg } : t))
         );
       });
-  }, [currentServer, proxy, panelTab, activeTerminalTabId]);
-
-  const addComposePathLocal = () => {
-    const path = newComposePath.trim();
-    if (!path || composePaths.includes(path)) return;
-    setNewComposePath('');
-    onAddComposePath?.(path);
-    if (!window.serverOperator || !currentServer) return;
-    setLoadingServicesForPath(path);
-    window.serverOperator
-      .getDockerComposeServices({ connection: currentServer, composePath: path, proxy })
-      .then((res) => {
-        setServicesByPath((prev) => ({
-          ...prev,
-          [path]: res.ok && res.services ? res.services : [],
-        }));
-      })
-      .finally(() => setLoadingServicesForPath(null));
-  };
-
-  const removeComposePathLocal = (path: string) => {
-    const tabsToRemove = logTabs.filter((t) => t.composePath === path);
-    tabsToRemove.forEach((t) => window.serverOperator?.stopComposeLogsStream({ streamId: t.id }));
-    onRemoveComposePath?.(path);
-    setServicesByPath((prev) => {
-      const next = { ...prev };
-      delete next[path];
-      return next;
-    });
-    setLogTabs((prev) => prev.filter((t) => t.composePath !== path));
-    setLogContentByTabId((prev) => {
-      const next = { ...prev };
-      tabsToRemove.forEach((t) => delete next[t.id]);
-      return next;
-    });
-    if (tabsToRemove.some((t) => t.id === activeLogTabId)) {
-      setActiveLogTabId(logTabs.filter((t) => t.composePath !== path)[0]?.id ?? null);
-    }
-  };
-
-  const addComposePath = addComposePathLocal;
-  const removeComposePath = removeComposePathLocal;
-
-  const refreshServicesForPath = (path: string) => {
-    if (!window.serverOperator || !currentServer) return;
-    setLoadingServicesForPath(path);
-    window.serverOperator
-      .getDockerComposeServices({ connection: currentServer, composePath: path, proxy })
-      .then((res) => {
-        setServicesByPath((prev) => ({
-          ...prev,
-          [path]: res.ok && res.services ? res.services : [],
-        }));
-      })
-      .finally(() => setLoadingServicesForPath(null));
-  };
-
-  const openLogTab = useCallback(
-    (composePath: string, service: string) => {
-      if (!currentServer || !window.serverOperator) return;
-      const label = service ? `${composePath.split('/').pop() || composePath} · ${service}` : `${composePath.split('/').pop() || composePath} · all`;
-      const id = `log-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      setLogTabs((prev) => [...prev, { id, composePath, service, label }]);
-      setLogContentByTabId((prev) => ({ ...prev, [id]: '' }));
-      setActiveLogTabId(id);
-      window.serverOperator
-        .startComposeLogsStream({
-          streamId: id,
-          connection: currentServer,
-          composePath,
-          service: service || undefined,
-          tail: tail === '' ? 200 : tail,
-          proxy,
-        })
-        .then((res) => {
-          if (!res.ok) {
-            setLogContentByTabId((prev) => ({ ...prev, [id]: (prev[id] || '') + `\n[Error: ${res.error}]\n` }));
-          }
-        })
-        .catch((err) => {
-          setLogContentByTabId((prev) => ({ ...prev, [id]: (prev[id] || '') + `\n[Error: ${err}]\n` }));
-        });
-    },
-    [currentServer, proxy, tail]
-  );
-
-  const closeLogTab = useCallback((tabId: string) => {
-    window.serverOperator?.stopComposeLogsStream({ streamId: tabId });
-    setLogTabs((prev) => prev.filter((t) => t.id !== tabId));
-    setLogContentByTabId((prev) => {
-      const next = { ...prev };
-      delete next[tabId];
-      return next;
-    });
-    setActiveLogTabId((current) => (current === tabId ? null : current));
-  }, []);
-
-  useEffect(() => {
-    if (logPreRef.current) {
-      logPreRef.current.scrollTop = logPreRef.current.scrollHeight;
-    }
-  }, [logContentByTabId, activeLogTabId]);
-
-  useEffect(() => {
-    const onData = (e: CustomEvent<{ streamId: string; data: string }>) => {
-      const { streamId, data } = e.detail;
-      setLogContentByTabId((prev) => ({ ...prev, [streamId]: (prev[streamId] ?? '') + data }));
-    };
-    const onEnd = (e: CustomEvent<{ streamId: string }>) => {
-      setLogContentByTabId((prev) => ({ ...prev, [e.detail.streamId]: (prev[e.detail.streamId] ?? '') + '\n[Stream ended]\n' }));
-    };
-    window.addEventListener('compose-logs-data', onData as EventListener);
-    window.addEventListener('compose-logs-stream-ended', onEnd as EventListener);
-    return () => {
-      window.removeEventListener('compose-logs-data', onData as EventListener);
-      window.removeEventListener('compose-logs-stream-ended', onEnd as EventListener);
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      logTabs.forEach((t) => window.serverOperator?.stopComposeLogsStream({ streamId: t.id }));
-    };
-  }, [currentServer?.id]);
-
-  const prevServerIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const id = currentServer?.id ?? null;
-    if (prevServerIdRef.current !== id) {
-      prevServerIdRef.current = id;
-      setLogTabs([]);
-      setLogContentByTabId({});
-      setActiveLogTabId(null);
-      if (id != null && composePaths.length > 0 && currentServer && window.serverOperator) {
-        composePaths.forEach((p) => {
-          window.serverOperator
-            .getDockerComposeServices({ connection: currentServer, composePath: p, proxy })
-            .then((res) => {
-              setServicesByPath((prev) => ({
-                ...prev,
-                [p]: res.ok && res.services ? res.services : [],
-              }));
-            });
-        });
-      } else {
-        setServicesByPath({});
-      }
-    }
-  }, [currentServer?.id, composePaths]);
+  }, [currentServer, proxy, activeTerminalTabId]);
 
   // New, split and find, sent by the Terminal menu and shortcuts.
   const terminalActionRef = useRef<(action: string) => void>(() => {});
@@ -582,252 +415,14 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
     else if (action === 'find' && activeTerminalTabId) openSearch(focusedTabId === splitTabId && splitTabId ? splitTabId : activeTerminalTabId);
   };
   useEffect(() => {
-    if (panelTab !== 'terminal') return;
     const onAction = (e: Event) => terminalActionRef.current((e as CustomEvent<string>).detail);
     window.addEventListener('serop-terminal-action', onAction);
     return () => window.removeEventListener('serop-terminal-action', onAction);
-  }, [panelTab]);
-
-  const showLogOptions = panelTab === 'logs' && !!currentServer && composePaths.length > 0;
+  }, []);
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-bg-primary select-none">
-      {showLogOptions && <div className="wb-panel-bar">
-        <div className="flex items-center gap-3">
-        {(
-          <div className="flex items-center gap-2">
-            <label htmlFor="log-tail" className="text-xs text-text-secondary">Start with last</label>
-            <Input
-              id="log-tail"
-              type="number"
-              value={tail}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
-                  setTail('');
-                } else {
-                  const num = parseInt(val, 10);
-                  setTail(isNaN(num) ? '' : Math.max(0, num));
-                }
-              }}
-              onBlur={() => {
-                if (tail === '') {
-                  setTail(200);
-                }
-              }} className="w-14 text-center font-mono"
-              title="How many past lines to load when a stream opens"
-            />
-            <span className="text-xs text-text-secondary">lines</span>
-          </div>
-        )}
-        </div>
-      </div>}
       <div className="flex-1 overflow-auto min-h-0 flex flex-col">
-        {panelTab === 'logs' && (
-          <>
-            {currentServer && (
-              <div className="shrink-0 border-b border-border/20 p-3 space-y-3 bg-bg-secondary/20">
-                <div className="flex items-center gap-2 flex-wrap max-w-3xl">
-                  <Input size="sm"
-                    type="text"
-                    value={newComposePath}
-                    onChange={(e) => setNewComposePath(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && addComposePath()}
-                    placeholder="Compose file or project folder, e.g. docker-compose.yml"
-                    aria-label="Compose file or project folder" className="flex-1 min-w-[200px] font-mono"
-                  />
-                  <Button variant="outline"
-                    onClick={addComposePath}
-                    disabled={!newComposePath.trim() || loadingServicesForPath !== null}
-                  >
-                    <Plus size={13} />
-                    Add
-                  </Button>
-                  {currentServer.connectionType === 'local' && currentServer.projectPath && !composePaths.includes(currentServer.projectPath) && (
-                    <button
-                      type="button"
-                      onClick={() => { setNewComposePath(currentServer.projectPath || ''); }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-text-secondary hover:text-accent text-xs font-medium cursor-pointer transition-colors"
-                      title="Fill in this project's folder"
-                    >
-                      <FolderOpen size={13} />
-                      Use project folder
-                    </button>
-                  )}
-                </div>
-                {composePaths.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold text-text-secondary">Compose projects</p>
-                    <div className="flex flex-col gap-2">
-                      {composePaths.map((p) => {
-                        const services = servicesByPath[p] ?? [];
-                        const isLoading = loadingServicesForPath === p;
-                        const shortName = p.split('/').filter(Boolean).pop() || p;
-                        return (
-                          <div
-                            key={p}
-                            className="grid grid-cols-[minmax(170px,300px)_1fr_auto] items-center gap-4 border border-border/40 border-l-2 border-l-accent bg-bg-primary/50 pl-3.5 pr-2.5 py-2.5"
-                            style={{ borderRadius: 4 }}
-                          >
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-semibold text-text-primary truncate" title={p}>{shortName}</p>
-                              <p className="text-[12px] text-text-muted truncate font-mono" title={p}>
-                                {shortName !== p ? `${p} · ` : ''}{isLoading ? 'loading…' : `${services.length} service${services.length !== 1 ? 's' : ''}`}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 min-w-0">
-                              <Button variant="outline" size="sm" onClick={() => openLogTab(p, '')}>
-                                All services
-                              </Button>
-                              {services.map((s) => (
-                                <Button variant="outline" size="sm" key={s} onClick={() => openLogTab(p, s)}>
-                                  {s}
-                                </Button>
-                              ))}
-                            </div>
-                            <div className="flex items-center gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => refreshServicesForPath(p)}
-                                disabled={loadingServicesForPath !== null}
-                                className="p-1.5 rounded-md text-text-secondary hover:bg-bg-tertiary hover:text-accent disabled:opacity-50 cursor-pointer transition-colors"
-                                title="Reload services"
-                                aria-label="Reload services"
-                              >
-                                {loadingServicesForPath === p ? <Loader2 size={14} className="animate-spin text-accent" /> : <RefreshCw size={14} />}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeComposePath(p)}
-                                className="p-1.5 rounded-md text-text-secondary hover:bg-error/15 hover:text-error cursor-pointer transition-colors"
-                                title="Remove this project from the list"
-                                aria-label="Remove compose project"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {currentServer && logTabs.length > 0 && (
-              <>
-                <div role="tablist" className="shrink-0 flex items-center gap-1 border-b border-border/20 bg-bg-secondary/35 px-2 py-1.5 overflow-x-auto">
-                  {logTabs.map((t) => (
-                    <div
-                      key={t.id}
-                      role="tab"
-                      aria-selected={activeLogTabId === t.id}
-                      tabIndex={0}
-                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer shrink-0 max-w-[200px] min-w-0 group border transition-colors text-xs ${
-                        activeLogTabId === t.id
-                          ? 'bg-bg-primary border-border/40 text-text-primary font-medium shadow-sm'
-                          : 'bg-transparent border-transparent text-text-secondary hover:bg-bg-tertiary/30 hover:text-text-primary'
-                      }`}
-                      onClick={() => setActiveLogTabId(t.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveLogTabId(t.id); } }}
-                      title={t.label}
-                    >
-                      <FileText size={12} className="shrink-0" />
-                      <span className="truncate min-w-0 flex-1">{t.label}</span>
-                      <button
-                        type="button"
-                        className={`${activeLogTabId === t.id ? 'opacity-70' : 'opacity-0'} group-hover:opacity-100 focus-visible:opacity-100 p-0.5 rounded-md hover:bg-bg-tertiary text-text-muted hover:text-text-primary transition-opacity shrink-0 cursor-pointer`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          closeLogTab(t.id);
-                        }}
-                        aria-label={`Close ${t.label}`}
-                      >
-                        <X size={11} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-bg-primary">
-                  {(() => {
-                    const raw = activeLogTabId ? (logContentByTabId[activeLogTabId] ?? 'Connecting to the log stream…') : '';
-                    const q = logFilter.trim().toLowerCase();
-                    const shown = !activeLogTabId
-                      ? 'Pick a log tab above.'
-                      : q
-                        ? raw.split('\n').filter((l) => l.toLowerCase().includes(q)).join('\n') || 'No lines match the filter.'
-                        : raw;
-                    const barBtn = 'p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-colors cursor-pointer';
-                    return (
-                      <>
-                        <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 border-b border-border/20">
-                          <div className="relative flex-1 max-w-xs">
-                            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-                            <Input size="sm"
-                              value={logFilter}
-                              onChange={(e) => setLogFilter(e.target.value)}
-                              placeholder="Filter lines"
-                              aria-label="Filter log lines" className="pl-7 pr-2"
-                            />
-                          </div>
-                          <span className="mr-auto" />
-                          <button
-                            type="button"
-                            title="Copy logs"
-                            aria-label="Copy logs"
-                            disabled={!activeLogTabId}
-                            className={barBtn}
-                            onClick={() => {
-                              navigator.clipboard.writeText(raw);
-                              setLogCopied(true);
-                              setTimeout(() => setLogCopied(false), 1500);
-                            }}
-                          >
-                            {logCopied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
-                          </button>
-                          <button
-                            type="button"
-                            title="Clear output"
-                            aria-label="Clear output"
-                            disabled={!activeLogTabId}
-                            className={barBtn}
-                            onClick={() => activeLogTabId && setLogContentByTabId((prev) => ({ ...prev, [activeLogTabId]: '' }))}
-                          >
-                            <Eraser size={13} />
-                          </button>
-                        </div>
-                        <pre
-                          ref={logPreRef}
-                          className="flex-1 p-4 font-mono text-xs leading-relaxed text-text-primary whitespace-pre-wrap break-words overflow-auto min-h-0 select-text selection:bg-accent/30"
-                        >
-                          {shown}
-                        </pre>
-                      </>
-                    );
-                  })()}
-                </div>
-              </>
-            )}
-            {currentServer && logTabs.length === 0 && (
-              <div className="flex-1 p-6 flex flex-col items-center justify-center text-text-secondary text-xs text-center max-w-md mx-auto gap-1">
-                <p className="text-sm font-semibold text-text-primary">
-                  {composePaths.length === 0 ? 'No compose project yet' : 'Choose what to stream'}
-                </p>
-                <p className="text-text-secondary">
-                  {composePaths.length === 0
-                    ? 'Add a docker-compose.yml, or the folder that contains it, above. Its services will appear here.'
-                    : 'Select All services, or a single service, above to open a live log tab.'}
-                </p>
-              </div>
-            )}
-            {!currentServer && panelTab === 'logs' && (
-              <div className="flex-1 p-6 flex items-center justify-center text-text-secondary text-xs">
-                Select a server to see its Docker Compose logs.
-              </div>
-            )}
-          </>
-        )}
-        {panelTab === 'terminal' && (
           <div className="flex flex-col h-full min-h-0 flex-1 flex">
             {!currentServer ? (
               <div className="flex-1 p-6 flex items-center justify-center text-xs text-text-secondary">
@@ -1065,7 +660,6 @@ export function Panel({ currentServer, proxy, panelTab, composePaths = [], onAdd
               </>
             )}
           </div>
-        )}
       </div>
     </div>
   );

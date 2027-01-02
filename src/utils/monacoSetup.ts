@@ -277,3 +277,16 @@ export function defineSeropTheme(monaco: MonacoApi) {
     },
   });
 }
+
+let popups: HTMLDivElement | null = null;
+/**
+ * For editors whose suggestions and hints may reach outside them. Dock panels are moved with a transform, which makes
+ * "fixed" mean fixed to the panel, so the popups are drawn at the end of the page instead.
+ */
+export function popupOptions() {
+  if (!popups) {
+    popups = document.body.appendChild(document.createElement('div'));
+    popups.className = 'monaco-editor monaco-popups';
+  }
+  return { fixedOverflowWidgets: true, overflowWidgetsDomNode: popups };
+}

@@ -106,6 +106,59 @@
 <path class="a" d="M62 56l8 8 14-16M62 104l8 8 14-16M62 152l8 8 14-16"/>
 <path class="l" d="M104 56h110M104 104h110M104 152h80"/></g></svg></div>
 
+                    <!-- 3.1.0 — One Click -->
+          <div class="release-card" style="margin-bottom: 32px;">
+            <div class="release-card__header">
+              <div>
+                <span class="release-badge">v3.1.0</span>
+                <h3>One Click</h3>
+              </div>
+              <p>2027-01-02</p>
+            </div>
+            <p style="color: var(--ash); font-size: 15px; margin: 0 0 24px;">
+              Project commands in one list, an editor for every database column type, and Compose Logs that work.
+            </p>
+            <div class="release-grid">
+              <article class="release-block">
+                <h4>Deploy</h4>
+                <ul>
+                    <li>Every command of a project in one list: run it with one click, see what is running and how the last run ended, and stop it.</li>
+                    <li>Pin, edit, schedule or delete a command from its menu. New deploy commands are written for you from a few questions.</li>
+                    <li>Commands that can delete or overwrite data ask before they run.</li>
+                    <li>Git deploy is replaced by deploy commands. To undo an update, open Git, pick a commit and go back to that version.</li>
+                    <li>Server admin is now its own Web Server screen, and the config creators are under New from template in the file menus.</li>
+                    <li>One-line commands below a [Name] block in a .serop file are read correctly. Before, they were added to the command above.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Database</h4>
+                <ul>
+                    <li>Each column type has its own editor: a calendar for dates, lists for booleans and enums, a clock for times, and a JSON editor with colours.</li>
+                    <li>A value that does not fit the column turns red with the reason, before you save.</li>
+                    <li>SQL suggestions open at the cursor, not far away from it.</li>
+                    <li>Long numbers inside JSON are no longer rounded, and Esc always cancels an edit.</li>
+                    <li>Tables are grouped by schema name when a PostgreSQL database has more than one.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Logs</h4>
+                <ul>
+                    <li>Compose Logs lists the compose projects on the server by itself. Click a service to follow its log.</li>
+                    <li>Find text, filter by level, pause, and save to a file. Errors and warnings are coloured and counted.</li>
+                    <li>Compose and container logs work for local folders. Before, they showed Docker's help text.</li>
+                    <li>A log stops running on the server when you leave it, and new lines no longer pull you down while you read older ones.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Look and feel</h4>
+                <ul>
+                    <li>The screens shown before you connect are a simple list of your servers, and the side panel matches it.</li>
+                    <li>A failed connection is reported once instead of in several places.</li>
+                </ul>
+              </article>
+            </div>
+          </div>
+
                     <!-- 3.0.2 — Fast Backup -->
           <div class="release-card" style="margin-bottom: 32px;">
             <div class="release-card__header">
@@ -1614,7 +1667,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.0.2</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.1.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

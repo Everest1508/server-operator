@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, KeyRound } from 'lucide-react';
+import { CellEditor } from './CellEditor';
 import { cellText, isBinary, type Cell, type Column, type Sort } from './dbApi';
+import type { ColumnType, Problem } from './types';
 
 const ROW = 25;
 const HEAD = 26;
 export interface CellAt { row: number; col: number }
-export interface GridColumn extends Column { type?: string; key?: boolean; link?: string }
+export interface GridColumn extends Column { type?: string; key?: boolean; link?: string; /** Needed to edit: what the column accepts. */ of?: ColumnType; nullable?: boolean }
 
 interface GridProps {
   label: string;
@@ -17,7 +19,9 @@ interface GridProps {
   rowState?: (row: number) => 'new' | 'deleted' | undefined;
   changed?: (row: number, col: number) => boolean;
   /** Leave out for a read-only grid. */
-  onEdit?: (at: CellAt, text: string) => void;
+  onEdit?: (at: CellAt, text: string | null) => void;
+  /** Why a changed value cannot be saved as it is. */
+  problem?: (row: number, col: number) => Problem | undefined;
   sort?: Sort | null;
   onSort?: (column: string) => void;
   onMenu?: (e: ReactMouseEvent, at: CellAt) => void;
@@ -31,10 +35,10 @@ interface GridProps {
 }
 
 /** A table of values that moves like a spreadsheet: arrows to move, Enter or typing to edit, Ctrl+C to copy. Only the rows in view are drawn. */
-export function Grid({ label, columns, rows, from = 1, rowState, changed, onEdit, sort, onSort, onMenu, onFollow, onOpenLong, active, onActive, picked, onPick }: GridProps) {
+export function Grid({ label, columns, rows, from = 1, rowState, changed, onEdit, problem, sort, onSort, onMenu, onFollow, onOpenLong, active, onActive, picked, onPick }: GridProps) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 600 });
-  const [editing, setEditing] = useState<{ at: CellAt; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ at: CellAt; text: string; typed: boolean } | null>(null);
   const [resized, setResized] = useState<Record<string, number>>({});
   const anchor = useRef(0);
 
@@ -77,15 +81,15 @@ export function Grid({ label, columns, rows, from = 1, rowState, changed, onEdit
     const value = rows[at.row]?.[at.col];
     if (!onEdit || rowState?.(at.row) === 'deleted' || (value !== undefined && isBinary(value))) return;
     const text = cellText(value);
-    if (typed === undefined && onOpenLong && (text.includes('\n') || text.length > 120)) { onOpenLong(at); return; }
-    setEditing({ at, text: typed ?? text });
+    if (onOpenLong && (columns[at.col].of?.kind.name === 'json' || (typed === undefined && (text.includes('\n') || text.length > 120)))) { onOpenLong(at); return; }
+    setEditing({ at, text: typed ?? text, typed: typed !== undefined });
   };
-  const commit = (move?: [number, number]) => {
+  const commit = (move?: [number, number], text: string | null = editing?.text ?? '') => {
     if (!editing) return;
-    const { at, text } = editing;
+    const { at } = editing;
     setEditing(null);
     // Opening a cell and leaving it is not a change, so NULL stays NULL.
-    if (text !== cellText(rows[at.row]?.[at.col])) onEdit?.(at, text);
+    if (text === null ? rows[at.row]?.[at.col] !== null : text !== cellText(rows[at.row]?.[at.col])) onEdit?.(at, text);
     box.current?.focus();
     if (move) go(at.row + move[0], at.col + move[1]);
   };
@@ -175,12 +179,15 @@ export function Grid({ label, columns, rows, from = 1, rowState, changed, onEdit
                 {columns.map((c, col) => {
                   const value = r[col];
                   const on = active?.row === row && active.col === col;
+                  const wrong = problem?.(row, col);
                   const inEdit = on && editing?.at.row === row && editing.at.col === col;
                   return (
                     <td
                       key={col}
                       role="gridcell"
                       data-active={on || undefined}
+                      data-problem={wrong?.level}
+                      title={wrong?.text}
                       data-changed={changed?.(row, col) || undefined}
                       className={c.numeric ? 'right' : undefined}
                       onMouseDown={(e) => { if (inEdit) return; if (editing) commit(); if (e.button === 0) onPick?.(new Set()); onActive({ row, col }); }}
@@ -188,18 +195,16 @@ export function Grid({ label, columns, rows, from = 1, rowState, changed, onEdit
                       onContextMenu={onMenu && ((e) => { onActive({ row, col }); onMenu(e, { row, col }); })}
                     >
                       {inEdit ? (
-                        <input
-                          autoFocus
-                          aria-label={`${c.name}, row ${from + row}`}
-                          spellCheck={false}
-                          value={editing.text}
-                          onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                          onBlur={() => commit()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') { e.preventDefault(); commit([1, 0]); }
-                            else if (e.key === 'Tab') { e.preventDefault(); commit([0, e.shiftKey ? -1 : 1]); }
-                            else if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); box.current?.focus(); }
-                          }}
+                        <CellEditor
+                          of={c.of}
+                          type={c.type}
+                          nullable={c.nullable}
+                          label={`${c.name}, row ${from + row}`}
+                          text={editing.text}
+                          typed={editing.typed}
+                          onText={(text) => setEditing({ ...editing, text })}
+                          onDone={(text, move) => commit(move, text)}
+                          onCancel={() => { setEditing(null); box.current?.focus(); }}
                         />
                       ) : value === undefined ? <em>default</em>
                         : value === null ? <em>NULL</em>

@@ -55,13 +55,17 @@ One `FileExplorer` serves the Explorer and Projects panels. All file changes go 
 
 ### Database (`src/database/`, `electron/dbOps.js`)
 
-`DatabaseView.tsx` owns connecting, the table list and the tabs; `TableTab` (rows, filters, edits, structure), `SqlTab` and `KeyTab` (Redis) sit on one `Grid`. Everything goes through `dbApi.ts` to the `db:*` channels. Rules to keep: values are driver parameters, never glued into SQL; grid edits run in one transaction and each must change exactly one row, or all are rolled back; numbers and dates stay the text the database prints, so nothing is rounded; Redis is read with `SCAN`, never `KEYS`. A SQLite file on a server is worked on as a local copy, so every write must end in `pushSqlite`, which refuses when the file changed on the server.
+`DatabaseView.tsx` owns connecting, the table list and the tabs; `TableTab` (rows, filters, edits, structure), `SqlTab` and `KeyTab` (Redis) sit on one `Grid`. `types.ts` decides from a column's type which editor a cell gets (`CellEditor.tsx`; JSON opens in `ValuePane.tsx`) and whether a typed value can be right: errors block saving, warnings do not, and anything only the database can judge is let through. Everything goes through `dbApi.ts` to the `db:*` channels. Rules to keep: values are driver parameters, never glued into SQL; grid edits run in one transaction and each must change exactly one row, or all are rolled back; numbers and dates stay the text the database prints, so nothing is rounded; Redis is read with `SCAN`, never `KEYS`. A SQLite file on a server is worked on as a local copy, so every write must end in `pushSqlite`, which refuses when the file changed on the server.
 
 Backups (`electron/dbExport.js`, `src/database/exportJob.ts`) run the database's own dump tool next to the database, in the exact container that was picked, and stream the compressed output to a file. A file counts as complete only when it ends with the tool's closing line. The old table-by-table export in `main.js` is a fallback the user has to agree to, because it leaves things out.
 
 ### Views (`src/components/ui/view.tsx`)
 
 Views are built from `ViewBar`, `Section`, `Field`, `Status` and `Message`, plus the `wb-list-row` and `wb-grid` classes. No cards, page titles, icon tiles or coloured pills. A plain `title` attribute is enough for a tooltip: `TitleTooltips` draws it in the app's style.
+
+### Logs (`src/logs/`)
+
+Server Logs (`LogsView.tsx`) and the Compose Logs panel (`ComposeLogs.tsx`) share `useLogBuffer` (batched, capped at 20,000 lines) and `LogRows`. Compose projects come from the labels of the containers; a compose path is only needed for a project that has none. Every log command runs through `startLogStream` in `main.js`. Each stream must be stopped when its view stops showing it, and stopping ends the whole process family, because `docker compose logs -f` ignores a polite signal.
 
 ### Connection model (`src/types.ts` `ServerConnection`)
 
@@ -77,13 +81,15 @@ SSH clients are pooled and reused per `serverId:proxy` key (`connectionPool`/`ge
 
 Because `local`/`dummy` connections run shell commands directly on whatever OS the app is running on (including Windows), command-construction code paths generally need a `process.platform === 'win32'` branch (`cmd.exe` / `/d /s /c`) alongside the POSIX one (`/bin/sh -c`) — see the Docker/Compose helpers in `main.js` for the pattern to follow when adding new local-exec features. Remote (SSH) paths, by contrast, are always POSIX and normalized with `src/utils/remotePath.ts` (`joinRemotePath`/`normalizeRemotePath`), which never touches the local `path` module.
 
-### `.serop` deploy shortcuts
+### Project commands (`src/deploy/`, `.serop` files)
 
-Projects can carry a `.server-operator/*.serop` folder (created by the CLI init scripts or the in-app "Write starter shortcuts" action) containing `[Section Name]` blocks of shell commands, or `Name = command` one-liners. `src/components/DeploySidebar.tsx` (`parseSeropShortcuts`) reads and parses these remotely; running a shortcut dispatches a `deploy-run-command` `CustomEvent` that `DeployView.tsx` picks up and pipes into the active terminal.
+Projects can carry a `.server-operator/*.serop` folder with `[Name]` blocks of shell commands (joined with `&&`), or `Name = command` one-liners. `serop.ts` is the only code that parses or edits these files: edits keep all other text and are refused when reading the result back shows any other command changed. `DeploySidebar.tsx` lists every file as a group. Running one dispatches `deploy-run-command`; `DeployView.tsx` types it into the idle terminal, or starts a background job when something is already running. `runs.ts` keeps the last result of each command, from the terminal's exit code marker or the job events. Commands that can destroy data (`isRisky`) ask first.
+
+Deploy has two tabs, Terminal and Git. NGINX, certificates and cron are the `webserver` view; the config forms are the `templates` view, opened from "New from template" in the file menus. A server allows about ten SSH channels per connection, so never start many remote reads at once.
 
 ### Terminal/shell streaming
 
-Look and behaviour come from `src/terminal/`: `terminalPrefs.ts` (settings and colour themes, applied live by `createTerminal`), `TerminalSettings.tsx`, and `highlight.ts`, which colours the command being typed. `electron/shellInit.js` is the one line typed into every new bash or zsh: tool colours, prompt, and the invisible markers `777;i` (last command done), `777;b` (typing starts here) and `777;x` (a command starts) that the highlighter and the busy state depend on. It must not touch files on the machine and must stay under 4096 bytes.
+Look and behaviour come from `src/terminal/`: `terminalPrefs.ts` (settings and colour themes, applied live by `createTerminal`), `TerminalSettings.tsx`, and `highlight.ts`, which colours the command being typed. `electron/shellInit.js` is the one line typed into every new bash or zsh: tool colours, prompt, and the invisible markers `777;i;CODE` (last command done, with its exit code), `777;b` (typing starts here) and `777;x` (a command starts) that the highlighter and the busy state depend on. It must not touch files on the machine and must stay under 4096 bytes.
 
 Local shells run under the system `script` tool, which gives them a pseudo-terminal without a native module; Windows still uses plain pipes. Interactive shells (`ProjectTerminal.tsx`, `Panel.tsx`) open a PTY-like SSH shell channel via `server:open-shell`, then stream bytes both ways: keystrokes go out via `shellWrite`, output arrives as `shell-output` events (re-dispatched by preload.js) and is fed into an `xterm.js` instance. The same `runCommand`-callback pattern (`onReady(runCommand, shellId)`) is used to let sibling components (e.g. a deploy shortcut button) inject a command into an already-open terminal instead of opening a new shell.
 

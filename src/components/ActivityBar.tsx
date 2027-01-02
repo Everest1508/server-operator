@@ -4,7 +4,7 @@ import FolderIcon from './icons/FolderIcon';
 import DockerIcon from './icons/DockerIcon';
 import CloudUploadIcon from './icons/CloudUploadIcon';
 import FileDescriptionIcon from './icons/FileDescriptionIcon';
-import { Unplug, Database, Terminal, Lock, Settings, BookOpen, ShieldCheck, Send, ScrollText, Users } from 'lucide-react';
+import { Unplug, Globe, Database, Terminal, Lock, Settings, BookOpen, ShieldCheck, Send, ScrollText, Users } from 'lucide-react';
 import type { ViewId, ServerConnection, FeatureFlags } from '../types';
 import { Tooltip } from './Tooltip';
 import { ProjectsMenu } from './ProjectsMenu';
@@ -18,6 +18,7 @@ const items: { id: ViewId; icon: React.ElementType; label: string; startsGroup?:
   { id: 'docker', icon: DockerIcon, label: 'Docker' },
   { id: 'database', icon: Database, label: 'Database' },
   { id: 'firewall', icon: ShieldCheck, label: 'Security & Firewall' },
+  { id: 'webserver', icon: Globe, label: 'Web Server' },
   { id: 'logs', icon: ScrollText, label: 'Logs' },
   { id: 'api', startsGroup: true, icon: Send, label: 'API Tester' },
   { id: 'commands', icon: Terminal, label: 'Commands' },
@@ -33,6 +34,7 @@ const flagMapping: Record<string, keyof FeatureFlags> = {
   docker: 'docker',
   database: 'database',
   firewall: 'firewall',
+  webserver: 'serverAdmin',
   deploy: 'deployModule',
   notes: 'notes',
 };

@@ -5,7 +5,7 @@ export interface Binary { binary: true; size: number; hex: string }
 export type Cell = string | number | boolean | null | Binary | object;
 export interface Column { name: string; numeric?: boolean }
 export interface Rows { columns: Column[]; rows: Cell[][]; more?: boolean }
-export interface ColumnInfo { name: string; type: string; nullable: boolean; default: string | null; key: boolean; auto?: boolean }
+export interface ColumnInfo { name: string; type: string; nullable: boolean; default: string | null; key: boolean; auto?: boolean; /** What an enum column allows. */ values?: string[] }
 export interface Structure {
   columns: ColumnInfo[];
   indexes: { name: string; unique: boolean; columns: string[] }[];

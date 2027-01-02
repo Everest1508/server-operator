@@ -149,7 +149,7 @@ export function Select({
       {isOpen && createPortal(
         <div
           ref={setDropdownEl}
-          className="fixed z-[99999] overflow-hidden rounded-xl border border-border/40 bg-bg-tertiary/95 shadow-2xl backdrop-blur-md font-sans p-1"
+          className="pointer-events-auto fixed z-[99999] overflow-hidden rounded-xl border border-border/40 bg-bg-tertiary/95 shadow-2xl backdrop-blur-md font-sans p-1"
           style={{
             top: coords ? `${coords.top}px` : '0px',
             left: coords ? `${coords.left}px` : '0px',

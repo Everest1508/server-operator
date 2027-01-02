@@ -52,17 +52,6 @@ export const FeatureFlagProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     const nextFlags = { ...flags, [key]: nextVal };
 
-    // Hierarchical rule 1: If top-level module is disabled, disable its sub-features
-    if (key === 'deployModule' && !nextVal) {
-      nextFlags.deployPipeline = false;
-      nextFlags.deployHistory = false;
-    }
-
-    // Hierarchical rule 2: If a sub-feature is enabled, ensure its parent module is enabled
-    if (nextVal && (key === 'deployPipeline' || key === 'deployHistory')) {
-      nextFlags.deployModule = true;
-    }
-
     saveConfig(nextFlags);
   };
 

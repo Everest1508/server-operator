@@ -23,6 +23,59 @@ export interface ChangelogVersion {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '3.1.0',
+    codename: 'One Click',
+    date: '2027-01-02',
+    summary: "Project commands in one list, an editor for every database column type, and Compose Logs that work.",
+    groups: [
+      {
+        label: 'Deploy',
+        icon: TerminalSquare,
+        color: '#60a5fa',
+        items: [
+          { type: 'feat', text: "Every command of a project in one list: run it with one click, see what is running and how the last run ended, and stop it." },
+          { type: 'feat', text: "Pin, edit, schedule or delete a command from its menu. New deploy commands are written for you from a few questions." },
+          { type: 'feat', text: "Commands that can delete or overwrite data ask before they run." },
+          { type: 'improve', text: "Git deploy is replaced by deploy commands. To undo an update, open Git, pick a commit and go back to that version." },
+          { type: 'improve', text: "Server admin is now its own Web Server screen, and the config creators are under New from template in the file menus." },
+          { type: 'fix', text: "One-line commands below a [Name] block in a .serop file are read correctly. Before, they were added to the command above." },
+        ],
+      },
+      {
+        label: 'Database',
+        icon: Database,
+        color: '#34d399',
+        items: [
+          { type: 'feat', text: "Each column type has its own editor: a calendar for dates, lists for booleans and enums, a clock for times, and a JSON editor with colours." },
+          { type: 'feat', text: "A value that does not fit the column turns red with the reason, before you save." },
+          { type: 'fix', text: "SQL suggestions open at the cursor, not far away from it." },
+          { type: 'fix', text: "Long numbers inside JSON are no longer rounded, and Esc always cancels an edit." },
+          { type: 'improve', text: "Tables are grouped by schema name when a PostgreSQL database has more than one." },
+        ],
+      },
+      {
+        label: 'Logs',
+        icon: ScrollText,
+        color: '#f59e0b',
+        items: [
+          { type: 'feat', text: "Compose Logs lists the compose projects on the server by itself. Click a service to follow its log." },
+          { type: 'feat', text: "Find text, filter by level, pause, and save to a file. Errors and warnings are coloured and counted." },
+          { type: 'fix', text: "Compose and container logs work for local folders. Before, they showed Docker's help text." },
+          { type: 'fix', text: "A log stops running on the server when you leave it, and new lines no longer pull you down while you read older ones." },
+        ],
+      },
+      {
+        label: 'Look and feel',
+        icon: Palette,
+        color: '#a78bfa',
+        items: [
+          { type: 'improve', text: "The screens shown before you connect are a simple list of your servers, and the side panel matches it." },
+          { type: 'fix', text: "A failed connection is reported once instead of in several places." },
+        ],
+      },
+    ],
+  },
+  {
     version: '3.0.2',
     codename: 'Fast Backup',
     date: '2027-01-01',

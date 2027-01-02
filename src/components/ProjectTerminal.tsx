@@ -8,6 +8,12 @@ import { createTerminal } from '../utils/terminalSetup';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Button } from './ui/Button';
 
+/**
+ * Types a command into the terminal. With `onDone`, nothing is typed while another command runs ('busy'), and `onDone` gets
+ * the exit code when it ends. 'untracked': sent, but this shell never tells when a command ends.
+ */
+export type RunInTerminal = (cmd: string, onDone?: (code: number | null) => void) => 'sent' | 'untracked' | 'busy' | 'closed';
+
 export interface ProjectTerminalProps {
   currentServer: ServerConnection | null;
   proxy: ProxySettings;
@@ -16,7 +22,7 @@ export interface ProjectTerminalProps {
   /** Project path to cd into when shell opens (e.g. selected project from dropdown). Empty: stay put. */
   projectPath: string;
   /** Called when terminal is ready; pass a function that sends a command to this terminal */
-  onReady: (runCommand: (cmd: string) => void, shellId: string) => void;
+  onReady: (runCommand: RunInTerminal, shellId: string) => void;
   /** When terminal is closed or unavailable */
   onUnready: () => void;
   disabled?: boolean;
@@ -54,12 +60,15 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
   onReadyRef.current = onReady;
   onUnreadyRef.current = onUnready;
 
-  const runCommand = useCallback((cmd: string) => {
+  const onDoneRef = useRef<((code: number | null) => void) | null>(null);
+  const runCommand = useCallback<RunInTerminal>((cmd, onDone) => {
     const id = shellIdRef.current;
-    if (id && window.serverOperator && cmd.trim()) {
-      setBusy(true);
-      window.serverOperator.shellWrite({ shellId: id, data: cmd.trim() + '\n' });
-    }
+    if (!id || !window.serverOperator || !cmd.trim()) return 'closed';
+    if (onDone && !idleRef.current) return 'busy';
+    if (onDone && markerSeenRef.current) onDoneRef.current = onDone;
+    setBusy(true);
+    window.serverOperator.shellWrite({ shellId: id, data: cmd.trim() + '\n' });
+    return markerSeenRef.current ? 'sent' : 'untracked';
   }, []);
 
   useEffect(() => {
@@ -141,17 +150,27 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
     termRef.current = term;
     // the shell opened at a default size: tell it the real one
     void window.serverOperator?.shellResize?.({ shellId: sid, cols: term.cols, rows: term.rows });
+    let tail = '';
     const handler = (e: CustomEvent<{ shellId: string; data: string }>) => {
       if (e.detail.shellId !== sid) return;
-      if (e.detail.data.includes('\x1b]777;i\x07')) {
+      // A marker can arrive in two pieces, so the end of the last one is kept.
+      const text = tail + e.detail.data;
+      const marks = [...text.matchAll(/\x1b\]777;i;?(\d*)\x07/g)];
+      const last = marks[marks.length - 1];
+      tail = text.slice(Math.max(last ? last.index + last[0].length : 0, text.length - 16));
+      if (last) {
         markerSeenRef.current = true;
         setBusy(false);
+        const done = onDoneRef.current;
+        onDoneRef.current = null;
+        done?.(last[1] ? Number(last[1]) : null);
       }
       term.write(e.detail.data);
     };
     window.addEventListener('shell-output', handler as EventListener);
     return () => {
       setBusy(false);
+      onDoneRef.current = null;
       markerSeenRef.current = false;
       window.removeEventListener('shell-output', handler as EventListener);
       termRef.current = null;
@@ -229,7 +248,7 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
     return (
       <div className="flex-1 flex items-center justify-center gap-2 p-6 text-text-secondary text-xs font-mono select-none">
         <Loader2 size={14} className="animate-spin text-accent" />
-        Connecting pipeline terminal…
+        Connecting…
       </div>
     );
   }

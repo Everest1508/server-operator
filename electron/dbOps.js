@@ -43,7 +43,8 @@ function registerDbOps({ ipcMain, connections, splitSqlStatements, isNoop, openS
       return { columns: (r.fields || []).map((f) => ({ name: f.name, numeric: PG_NUMERIC.has(f.dataTypeID) })), rows: r.rows || [], affected: r.rowCount };
     }
     if (c.dbType === 'mysql') {
-      const typeCast = (field, next) => (['DATE', 'NEWDATE', 'DATETIME', 'DATETIME2', 'TIMESTAMP', 'TIMESTAMP2', 'LONGLONG', 'DECIMAL', 'NEWDECIMAL'].includes(field.type) ? field.string() : next());
+      // JSON as text: parsed, its long numbers would be rounded.
+      const typeCast = (field, next) => (field.type === 'JSON' ? field.string('utf8') : ['DATE', 'NEWDATE', 'DATETIME', 'DATETIME2', 'TIMESTAMP', 'TIMESTAMP2', 'LONGLONG', 'DECIMAL', 'NEWDECIMAL'].includes(field.type) ? field.string() : next());
       const [rows, fields] = await c.dbClient.query({ sql, values: params, rowsAsArray: true, typeCast });
       if (!Array.isArray(rows)) return { columns: [], rows: [], affected: rows.affectedRows };
       return { columns: (fields || []).map((f) => ({ name: f.name, numeric: MY_NUMERIC.has(f.columnType ?? f.type) })), rows: rows.map((r) => r.map(plain)), affected: rows.length };
@@ -169,13 +170,14 @@ function registerDbOps({ ipcMain, connections, splitSqlStatements, isNoop, openS
         byIndex.get(r.Key_name).columns.push(r.Column_name);
       }
       return {
-        columns: cols.map((x) => ({ name: x.Field, type: String(x.Type), nullable: x.Null === 'YES', default: x.Default, key: x.Key === 'PRI', auto: /auto_increment|generated/i.test(x.Extra || '') })),
+        columns: cols.map((x) => ({ name: x.Field, type: String(x.Type), nullable: x.Null === 'YES', default: x.Default, key: x.Key === 'PRI', auto: /auto_increment|generated/i.test(x.Extra || ''), values: /^enum\(/i.test(x.Type) ? [...String(x.Type).matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'")) : undefined })),
         indexes: [...byIndex.values()],
         links: (await objects(c, 'SELECT COLUMN_NAME AS c, REFERENCED_TABLE_NAME AS t, REFERENCED_COLUMN_NAME AS r FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL', [table.name])).map((f) => ({ column: f.c, table: { name: f.t }, to: f.r })),
       };
     }
     const id = tableName('postgres', table);
     const cols = await objects(c, `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, NOT a.attnotnull AS nullable, pg_get_expr(d.adbin, d.adrelid) AS "default", a.attidentity <> '' OR a.attgenerated <> '' AS auto,
+      (SELECT json_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = a.atttypid) AS "values",
       EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY(i.indkey)) AS key
       FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`, [id]);
     const indexes = await objects(c, `SELECT i.relname AS name, x.indisunique AS "unique", array_to_json(ARRAY(SELECT pg_get_indexdef(x.indexrelid, k, true) FROM generate_series(1, x.indnkeyatts) k)) AS columns
@@ -183,7 +185,7 @@ function registerDbOps({ ipcMain, connections, splitSqlStatements, isNoop, openS
     const links = await objects(c, `SELECT a.attname AS c, n.nspname AS s, t.relname AS t, b.attname AS r FROM pg_constraint k JOIN pg_class t ON t.oid = k.confrelid JOIN pg_namespace n ON n.oid = t.relnamespace
       JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1] JOIN pg_attribute b ON b.attrelid = k.confrelid AND b.attnum = k.confkey[1]
       WHERE k.contype = 'f' AND k.conrelid = $1::regclass AND array_length(k.conkey, 1) = 1`, [id]);
-    return { columns: cols, indexes: indexes.map((i) => ({ ...i, columns: JSON.parse(i.columns) })), links: links.map((f) => ({ column: f.c, table: { schema: f.s === 'public' ? undefined : f.s, name: f.t }, to: f.r })) };
+    return { columns: cols.map((x) => ({ ...x, values: x.values ? JSON.parse(x.values) : undefined })), indexes: indexes.map((i) => ({ ...i, columns: JSON.parse(i.columns) })), links: links.map((f) => ({ column: f.c, table: { schema: f.s === 'public' ? undefined : f.s, name: f.t }, to: f.r })) };
   }
   handle('db:structure', (c, { table }) => structure(c, table));
 

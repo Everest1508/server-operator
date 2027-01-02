@@ -14,7 +14,6 @@ interface DockJob {
   status: JobStatus;
   exitCode?: number | null;
   error?: string;
-  noCancel?: boolean;
   serverName?: string;
   production?: boolean;
   startedAt: number;
@@ -50,7 +49,6 @@ function fromRecord(j: any): DockJob {
     status: j.status || 'running',
     exitCode: j.exitCode,
     error: j.error,
-    noCancel: j.noCancel,
     serverName: j.serverName,
     production: j.production,
     startedAt: j.startedAt || Date.now(),
@@ -128,7 +126,7 @@ function JobCard({
           </div>
           <span className="sr-only" aria-live="polite">{`${job.name}: ${statusLabel(job)}`}</span>
         </div>
-        {running && !job.noCancel && (
+        {running && (
           <button
             type="button"
             onClick={onCancel}

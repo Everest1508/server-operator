@@ -1,30 +1,17 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Pause, Play, Trash2, Download, ScrollText, Crosshair, X, ChevronRight, ChevronDown, RefreshCw, Plus } from 'lucide-react';
+import { Pause, Play, Trash2, Download, ScrollText, Crosshair, X, RefreshCw, Plus } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { EmptyState } from './ui/EmptyState';
-import { levelOf, isContinuation, segments, type Entry, type Level } from '../utils/logParse';
+import type { Level } from '../utils/logParse';
+import { LevelFilter, LogRows, countLevels, saveLines, sourceColor as color } from '../logs/LogRows';
+import { useLogBuffer } from '../logs/useLogBuffer';
 import { escapeShellSingleQuotes as esc } from '../utils/shellQuote';
-import { Section, Status } from './ui/view';
+import { Section } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 
 type Kind = 'docker' | 'systemd' | 'file';
 interface Source { key: string; kind: Kind; name: string }
-
-const MAX_ENTRIES = 20000;
-const SHOW = 1500; // ponytail: no virtualised list, only the last 1500 matches are drawn
-const LEVELS: { id: Level; label: string; on: string }[] = [
-  { id: 'error', label: 'Errors', on: 'bg-error/20 text-error' },
-  { id: 'warn', label: 'Warnings', on: 'bg-warning/20 text-warning' },
-  { id: 'info', label: 'Info', on: 'bg-accent/20 text-accent' },
-  { id: 'debug', label: 'Debug', on: 'bg-bg-tertiary text-text-secondary' },
-];
-const ROW: Record<Level, string> = {
-  error: 'border-error bg-error/10 text-text-primary',
-  warn: 'border-warning bg-warning/5 text-text-primary',
-  info: 'border-transparent text-text-primary',
-  debug: 'border-transparent text-text-muted',
-};
 
 const COMMANDS: Record<Kind, (n: string) => string> = {
   docker: (n) => `__DOCKER__ logs -f --tail 200 --timestamps '${esc(n)}' 2>&1`,
@@ -32,11 +19,6 @@ const COMMANDS: Record<Kind, (n: string) => string> = {
   file: (n) => `tail -n 200 -F '${esc(n)}' 2>&1`,
 };
 const KIND_LABEL: Record<Kind, string> = { docker: 'Containers', systemd: 'Services', file: 'Log files' };
-const color = (src: string) => {
-  let h = 0;
-  for (const c of src) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `hsl(${h} 65% 62%)`;
-};
 const srcKey = (kind: Kind, name: string) => `${kind}:${name}`;
 
 export function LogsView({ currentServer, proxy }: { currentServer?: ServerConnection | null; proxy?: ProxySettings }) {
@@ -44,43 +26,17 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
   const [live, setLive] = useState<Record<string, string>>({}); // source key -> streamId
   const [loadingSources, setLoadingSources] = useState(false);
   const [error, setError] = useState('');
-  const [entries, setEntries] = useState<Entry[]>([]);
   const [paused, setPaused] = useState(false);
-  const [follow, setFollow] = useState(true);
+  const { entries, addLines, clear } = useLogBuffer(paused);
   const [search, setSearch] = useState('');
   const [regex, setRegex] = useState(false);
   const [exclude, setExclude] = useState('');
   const [levels, setLevels] = useState<Record<Level, boolean>>({ error: true, warn: true, info: true, debug: true });
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [trace, setTrace] = useState('');
-  const [openIds, setOpenIds] = useState<Set<number>>(new Set());
   const [customPath, setCustomPath] = useState('');
 
-  // incoming lines pile up in refs and reach React ~7 times a second, so a chatty container can't freeze the UI
-  const buf = useRef<Entry[]>([]);
-  const partial = useRef<Record<string, string>>({});
-  const idSeq = useRef(0);
   const streams = useRef<Record<string, string>>({}); // streamId -> source key
-  const pausedRef = useRef(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  pausedRef.current = paused;
-
-  const addLines = useCallback((src: string, data: string) => {
-    const text = (partial.current[src] || '') + data;
-    const lines = text.split(/\r?\n/);
-    partial.current[src] = lines.pop() || '';
-    for (const raw of lines) {
-      const line = raw.replace(/\x1b\[[0-9;]*m/g, '');
-      if (!line.trim()) continue;
-      const last = buf.current[buf.current.length - 1];
-      if (last && last.src === src && isContinuation(line)) {
-        last.extra.push(line);
-        continue;
-      }
-      buf.current.push({ id: idSeq.current++, src, text: line, extra: [], level: levelOf(line) });
-    }
-    if (buf.current.length > MAX_ENTRIES) buf.current = buf.current.slice(-MAX_ENTRIES);
-  }, []);
 
   useEffect(() => {
     const onData = (e: Event) => {
@@ -97,11 +53,9 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
     };
     window.addEventListener('compose-logs-data', onData);
     window.addEventListener('compose-logs-stream-ended', onEnd);
-    const t = setInterval(() => { if (!pausedRef.current) setEntries([...buf.current]); }, 150);
     return () => {
       window.removeEventListener('compose-logs-data', onData);
       window.removeEventListener('compose-logs-stream-ended', onEnd);
-      clearInterval(t);
     };
   }, [addLines]);
 
@@ -114,13 +68,12 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
   // new server: drop everything
   useEffect(() => {
     stopAll();
-    buf.current = [];
-    setEntries([]);
+    clear();
     setAvailable([]);
     setError('');
     setTrace('');
     return stopAll;
-  }, [currentServer?.id, stopAll]);
+  }, [currentServer?.id, stopAll, clear]);
 
   const discover = async () => {
     if (!currentServer) return;
@@ -195,29 +148,8 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
     if (searchRe) { searchRe.lastIndex = 0; if (!searchRe.test(full)) return false; }
     return true;
   }), [entries, levels, hidden, trace, excludeRe, searchRe]);
-  const shown = shownAll.slice(-SHOW);
 
-  const counts = useMemo(() => {
-    const c = { error: 0, warn: 0 };
-    entries.forEach((e) => { if (e.level === 'error') c.error++; else if (e.level === 'warn') c.warn++; });
-    return c;
-  }, [entries]);
-
-  useEffect(() => {
-    if (follow && !paused && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [shown, follow, paused]);
-
-  const exportLog = () => {
-    const text = shownAll.map((e) => `[${e.src}] ${[e.text, ...e.extra].join('\n')}`).join('\n');
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  const clear = () => { buf.current = []; setEntries([]); setOpenIds(new Set()); };
-  const toggleOpen = (id: number) => setOpenIds((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const counts = useMemo(() => countLevels(entries), [entries]);
 
   if (!currentServer) {
     return <div className="flex-1 flex bg-bg-primary"><EmptyState icon={ScrollText} title="Connect to a server" message="Pick a server to tail its container, service and file logs in one place." /></div>;
@@ -259,15 +191,10 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           <button type="button" onClick={() => setRegex((r) => !r)} aria-pressed={regex} aria-label="Regular expression" title="Treat the search as a regular expression" className="wb-icon-btn font-mono">.*</button>
           <Input size="sm" placeholder="Hide lines matching" aria-label="Hide lines matching a regular expression" title="A regular expression" value={exclude} onChange={(e) => setExclude(e.target.value)} className="w-44" />
           {badRegex && <span className="text-xs text-error">Not a valid expression</span>}
-          <div role="group" aria-label="Levels" className="wb-segmented ml-1">
-            {LEVELS.map((l) => {
-              const n = l.id === 'error' ? counts.error : l.id === 'warn' ? counts.warn : 0;
-              return <button key={l.id} type="button" aria-pressed={levels[l.id]} onClick={() => setLevels((v) => ({ ...v, [l.id]: !v[l.id] }))}><Status tone={!levels[l.id] ? 'muted' : l.id === 'error' ? 'error' : l.id === 'warn' ? 'warning' : l.id === 'info' ? 'accent' : 'muted'}>{l.label}{n > 0 && ` ${n}`}</Status></button>;
-            })}
-          </div>
+          <LevelFilter levels={levels} onChange={setLevels} counts={counts} />
           <span className="ml-auto flex items-center gap-0.5">
             <button type="button" className="wb-icon-btn" aria-pressed={paused} onClick={() => setPaused((p) => !p)} title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume' : 'Pause'}>{paused ? <Play size={13} /> : <Pause size={13} />}</button>
-            <button type="button" className="wb-icon-btn" onClick={exportLog} disabled={!shownAll.length} title="Save the lines you see to a file" aria-label="Save to a file"><Download size={13} /></button>
+            <button type="button" className="wb-icon-btn" onClick={() => saveLines(shownAll)} disabled={!shownAll.length} title="Save the lines you see to a file" aria-label="Save to a file"><Download size={13} /></button>
             <button type="button" className="wb-icon-btn" onClick={clear} title="Clear the screen" aria-label="Clear the screen"><Trash2 size={13} /></button>
           </span>
         </div>
@@ -294,53 +221,9 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
           </div>
         )}
 
-        <div
-          ref={listRef}
-          onScroll={(e) => { const el = e.currentTarget; setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40); }}
-          className="flex-1 overflow-auto font-mono text-[12px] leading-[1.45] py-1"
-        >
-          {entries.length === 0 && (
-            <EmptyState className="font-sans" icon={ScrollText} title="Pick something to watch" message="Tick a container, service or log file on the left. New lines appear here as they are written." />
-          )}
-          {entries.length > 0 && shown.length === 0 && <p className="p-4 text-xs text-text-muted font-sans">Nothing matches the filters.</p>}
-          {shownAll.length > SHOW && <p className="px-3 py-1 text-[12px] text-text-muted font-sans">Showing the latest {SHOW} of {shownAll.length} matching lines. Narrow the filters or export to see all.</p>}
-          {shown.map((e) => {
-            const open = openIds.has(e.id);
-            return (
-              <div key={e.id} className={`flex gap-2 px-3 border-l-2 hover:bg-bg-tertiary/40 ${ROW[e.level]}`}>
-                <span className="w-24 shrink-0 truncate select-none" style={{ color: color(e.src) }} title={e.src}>{e.src.replace(/^\/var\/log\//, '')}</span>
-                <div className="min-w-0 flex-1 whitespace-pre-wrap break-all">
-                  {e.extra.length > 0 && (
-                    <button type="button" onClick={() => toggleOpen(e.id)} className="inline-flex items-center text-text-muted hover:text-text-primary mr-1 align-middle" title={open ? 'Hide the stack trace' : `Show ${e.extra.length} more lines`}>
-                      {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    </button>
-                  )}
-                  <Line text={e.text} re={searchRe} onFollow={setTrace} />
-                  {e.extra.length > 0 && !open && <span className="text-text-muted"> (+{e.extra.length} lines)</span>}
-                  {open && e.extra.map((x, i) => <div key={i} className="text-text-secondary"><Line text={x} re={searchRe} onFollow={setTrace} /></div>)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {!follow && entries.length > 0 && (
-          <button type="button" onClick={() => { setFollow(true); if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }} className="absolute bottom-4 right-6 rounded-md bg-primary px-2.5 py-1 text-xs text-white shadow-md">
-            Jump to latest
-          </button>
-        )}
+        <LogRows entries={shownAll} total={entries.length} paused={paused} search={searchRe} onTrace={setTrace}
+          empty={<EmptyState className="font-sans" icon={ScrollText} title="Pick something to watch" message="Tick a container, service or log file on the left. New lines appear here as they are written." />} />
       </div>
     </div>
-  );
-}
-
-function Line({ text, re, onFollow }: { text: string; re: RegExp | null; onFollow: (v: string) => void }) {
-  return (
-    <>
-      {segments(text, re).map((s, i) => (
-        <span key={i} className={s.cls} onClick={s.follow ? () => onFollow(s.follow!) : undefined} style={s.follow ? { cursor: 'pointer' } : undefined} title={s.follow ? 'Click to trace this across all sources' : undefined}>
-          {s.text}
-        </span>
-      ))}
-    </>
   );
 }

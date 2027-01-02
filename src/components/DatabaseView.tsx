@@ -390,9 +390,11 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
 
   const sidebar = document.getElementById('database-sidebar-panel');
   const found = (overview?.tables ?? []).filter((t) => tableKey(t).toLowerCase().includes(search.toLowerCase()));
+  // Postgres schemas other than the usual one. Named only when there are any.
+  const schemas = [...new Set((overview?.tables ?? []).filter((t) => t.schema && !t.view).map((t) => t.schema!))];
   const groups = [
-    { title: conn?.dbType === 'redis' ? 'Keys' : 'Tables', items: found.filter((t) => !t.view && !t.schema) },
-    ...[...new Set(found.filter((t) => t.schema && !t.view).map((t) => t.schema!))].map((s) => ({ title: s, items: found.filter((t) => t.schema === s && !t.view) })),
+    { title: conn?.dbType === 'redis' ? 'Keys' : schemas.length ? 'Tables · public' : 'Tables', items: found.filter((t) => !t.view && !t.schema) },
+    ...schemas.map((s) => ({ title: `Tables · ${s}`, items: found.filter((t) => t.schema === s && !t.view) })),
     { title: 'Views', items: found.filter((t) => t.view) },
   ].filter((g) => g.items.length);
   const current = tabs.find((t) => t.id === activeTab);

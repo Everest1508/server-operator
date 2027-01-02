@@ -4,11 +4,12 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Message } from '../components/ui/view';
 import { Select } from '../components/Select';
-import { Textarea } from '../components/ui/Textarea';
 import { confirmDialog } from '../utils/confirm';
 import { showMenu, type MenuEntry } from '../workbench/Menu';
 import { cellText, dbApi, isBinary, saveText, tableKey, toCsv, type Cell, type Change, type DbType, type Filter, type FilterOp, type Rows, type Sort, type Structure, type TableRef } from './dbApi';
 import { Grid, type CellAt } from './Grid';
+import { ValuePane } from './ValuePane';
+import { checkValue, columnType } from './types';
 
 const OPS: { value: FilterOp; label: string }[] = [
   { value: '=', label: 'is' }, { value: '<>', label: 'is not' }, { value: 'contains', label: 'contains' }, { value: 'starts', label: 'starts with' },
@@ -49,6 +50,8 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
   const [active, setActive] = useState<CellAt | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [showValue, setShowValue] = useState(false);
+  /** Goes up each time the value panel is asked to take the keyboard. */
+  const [focusValue, setFocusValue] = useState(0);
 
   const [edits, setEdits] = useState<Record<number, Record<number, Cell>>>({});
   const [added, setAdded] = useState<(Cell | undefined)[][]>([]);
@@ -86,8 +89,8 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
   // An empty SQLite result has no headings of its own.
   const columns = useMemo(() => (data?.columns.length ? data.columns : structure?.columns.map((c) => ({ name: c.name })) ?? []).map((c) => {
     const link = structure?.links.find((l) => l.column === c.name);
-    return { ...c, type: info.get(c.name)?.type, key: info.get(c.name)?.key, link: link && tableKey(link.table) };
-  }), [data, structure, info]);
+    return { ...c, type: info.get(c.name)?.type, of: columnType(dbType, info.get(c.name)), nullable: info.get(c.name)?.nullable, key: info.get(c.name)?.key, link: link && tableKey(link.table) };
+  }), [data, structure, info, dbType]);
   const base = data?.rows ?? [];
   const rows = useMemo(() => [...base.map((r, i) => (edits[i] ? r.map((v, c) => (c in edits[i] ? edits[i][c] : v)) : r)), ...added], [base, edits, added]);
   const editable = !table.view && !!structure;
@@ -95,6 +98,7 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
 
   const setCell = ({ row, col }: CellAt, value: Cell) => {
     setNote('');
+    setError('');
     if (isNew(row)) { setAdded((a) => a.map((r, i) => (i === row - base.length ? r.map((v, c) => (c === col ? value : v)) : r))); return; }
     setEdits((all) => {
       const mine = { ...all[row], [col]: value };
@@ -104,7 +108,20 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
     });
   };
   // Nothing typed into a number or a date means no value; only text can be empty.
-  const typed = (at: CellAt, text: string) => setCell(at, text === '' && !TEXT_TYPE.test(columns[at.col].type ?? '') ? null : text);
+  const typed = (at: CellAt, text: string | null) => setCell(at, text === '' && !TEXT_TYPE.test(columns[at.col].type ?? '') ? null : text);
+  const problem = (row: number, col: number) => {
+    const value = isNew(row) ? added[row - base.length]?.[col] : deleted.has(row) ? undefined : edits[row]?.[col];
+    return value === null || value === undefined || isBinary(value) ? undefined : checkValue(columns[col].of, cellText(value));
+  };
+  /** The first value the database would refuse. */
+  const firstWrong = (): CellAt | null => {
+    for (let row = 0; row < rows.length; row++) {
+      if (!isNew(row) && !edits[row]) continue;
+      const col = columns.findIndex((_, c) => problem(row, c)?.level === 'error');
+      if (col >= 0) return { row, col };
+    }
+    return null;
+  };
   const addRow = (from?: number) => {
     const row = columns.map((c, i) => (from === undefined || info.get(c.name)?.key || info.get(c.name)?.auto || (rows[from][i] !== undefined && isBinary(rows[from][i] as Cell)) ? undefined : rows[from][i]));
     setAdded((a) => [...a, row]);
@@ -121,6 +138,8 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
 
   const save = async () => {
     if (!changes || saving) return;
+    const wrong = firstWrong();
+    if (wrong) { setActive(wrong); setNote(''); setError(`${columns[wrong.col].name}, row ${(start + wrong.row + 1).toLocaleString()}: ${problem(wrong.row, wrong.col)!.text} Nothing was saved yet.`); return; }
     if (deleted.size && !await confirmDialog(`Delete ${deleted.size} ${deleted.size === 1 ? 'row' : 'rows'} from ${table.name}?`, { confirmLabel: 'Delete and save' })) return;
     const keys = structure!.columns.filter((c) => c.key).map((c) => c.name);
     const where = (row: number) => Object.fromEntries(columns.map((c, i) => [c.name, base[row][i]] as const).filter(([n, v]) => (keys.length ? keys.includes(n) : !isBinary(v))));
@@ -248,11 +267,12 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
                 rowState={(r) => (isNew(r) ? 'new' : deleted.has(r) ? 'deleted' : undefined)}
                 changed={(r, c) => !isNew(r) && !!edits[r] && c in edits[r]}
                 onEdit={editable ? typed : undefined}
+                problem={problem}
                 sort={sort}
                 onSort={(column) => void reload({ page: 0, sort: sort?.column !== column ? { column, desc: false } : sort.desc ? null : { column, desc: true } })}
                 onMenu={menu}
                 onFollow={follow}
-                onOpenLong={() => setShowValue(true)}
+                onOpenLong={() => { setShowValue(true); setFocusValue((n) => n + 1); }}
                 active={active}
                 onActive={setActive}
                 picked={picked}
@@ -261,7 +281,15 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
             )}
             {data && rows.length === 0 && <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-xs text-text-muted">{filters.length ? 'No rows match the filter.' : 'This table is empty.'}</p>}
           </div>
-          {showValue && <ValuePane key={active ? `${active.row}:${active.col}` : 'none'} name={active ? columns[active.col]?.name : undefined} type={active ? columns[active.col]?.type : undefined} value={current} onSave={editable && active && !deleted.has(active.row) && !(current && isBinary(current as Cell)) ? (t) => typed(active, t) : undefined} />}
+          {showValue && (
+            <ValuePane
+              key={active ? `${active.row}:${active.col}` : 'none'}
+              column={active ? columns[active.col] : undefined}
+              value={current}
+              focus={focusValue}
+              onSave={editable && active && !deleted.has(active.row) && !(current && isBinary(current as Cell)) ? (t) => typed(active, t) : undefined}
+            />
+          )}
         </div>
       )}
 
@@ -284,31 +312,6 @@ export function TableTab({ serverId, dbType, table, startFilters, visible, onDir
     </div>
   );
 }
-function pretty(value: Cell | undefined): string {
-  const text = cellText(value);
-  if (/^\s*[[{]/.test(text)) try { return JSON.stringify(JSON.parse(text), null, 2); } catch { /* not JSON */ }
-  return text;
-}
-
-export function ValuePane({ name, type, value, onSave }: { name?: string; type?: string; value: Cell | undefined; onSave?: (text: string) => void }) {
-  const shown = pretty(value);
-  const [text, setText] = useState(shown);
-  return (
-    <aside aria-label="Value" className="flex w-72 shrink-0 flex-col gap-2 border-l border-border bg-bg-secondary p-2 text-xs">
-      {!name ? <p className="wb-note">Select a cell to see its whole value.</p> : (
-        <>
-          <p className="flex gap-2"><span className="truncate font-medium">{name}</span><span className="truncate text-text-muted">{type}</span></p>
-          <Textarea aria-label={name} spellCheck={false} readOnly={!onSave} value={text} placeholder={value === null ? 'NULL' : value === undefined ? 'default' : 'Empty text'} onChange={(e) => setText(e.target.value)} className="min-h-0 flex-1 resize-none font-mono" />
-          <div className="flex gap-1.5">
-            {onSave && <Button variant="outline" size="sm" disabled={text === shown} onClick={() => onSave(text)}>Use this value</Button>}
-            <Button variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(cellText(value))}>Copy</Button>
-          </div>
-        </>
-      )}
-    </aside>
-  );
-}
-
 function StructureView({ structure, onOpen }: { structure: Structure | null; onOpen: (t: TableRef) => void }) {
   if (!structure) return <p className="wb-note p-3">Reading…</p>;
   const link = (name: string) => structure.links.find((l) => l.column === name);

@@ -34,9 +34,9 @@ function shellInit(prompt = 'auto') {
       '[ "$(id -u)" = 0 ] && _c=31m || _c=32m',
       PROMPTS[prompt] ? choose : `case "$PS1" in *033*|*'\\e['*|*$(printf '\\033')*|*%F*|*%{*) ;; *) ${choose};; esac`,
     ]),
-    // ]777;i before a prompt: the last command is done. ]777;b at its end: what follows is typed by the user.
+    // ]777;i;CODE before a prompt: the last command is done, with this exit code. ]777;b at its end: what follows is typed by the user.
     // ]777;x: a command starts, so what follows is its output (bash 4.4 and later, and zsh).
-    "_s(){ _r=$?; printf '\\033]777;i\\007'; return $_r; }",
+    "_s(){ _r=$?; printf '\\033]777;i;%s\\007' $_r; return $_r; }",
     "_m(){ case \"$PS1\" in *'777;b'*) ;; *) if [ -n \"$ZSH_VERSION\" ]; then PS1=\"$PS1%{$(printf '\\033]777;b\\007')%}\"; else PS1=\"$PS1\"'\\[\\e]777;b\\a\\]'; fi;; esac; }",
     // A new line between the hooks: the user's own may already end in a semicolon.
     "if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions=(_s $precmd_functions _m)'; _x(){ printf '\\033]777;x\\007'; }; eval 'preexec_functions+=(_x)'; else PS0=\"$PS0\"'\\e]777;x\\a'; _n=$(printf '\\n_'); _n=${_n%_}; PROMPT_COMMAND=\"_s${PROMPT_COMMAND:+$_n$PROMPT_COMMAND}${_n}_m\"; fi",

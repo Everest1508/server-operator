@@ -118,7 +118,6 @@ interface FeatureItem {
   description: string;
   category: 'core' | 'advanced' | 'integrations' | 'deploy';
   icon: React.ComponentType<any>;
-  isSubFeature?: boolean;
 }
 
 const ALL_FEATURES: FeatureItem[] = [
@@ -159,15 +158,15 @@ const ALL_FEATURES: FeatureItem[] = [
   },
   {
     key: 'serverAdmin',
-    title: 'Server Admin Tools',
-    description: 'Deep operating system manager, service status controller, process supervisor, and automated server maintenance tasks.',
+    title: 'Web Server',
+    description: 'NGINX, HTTPS certificates and cron jobs on a server.',
     category: 'advanced',
     icon: Cpu,
   },
   {
     key: 'configCreators',
-    title: 'Config Creators',
-    description: 'Auto-generation wizards for systemd service declarations, Nginx reverse proxy blocks, and boilerplate files.',
+    title: 'File Templates',
+    description: 'Forms that write Docker Compose, Dockerfile, NGINX and Apache files.',
     category: 'advanced',
     icon: Layers,
   },
@@ -187,26 +186,10 @@ const ALL_FEATURES: FeatureItem[] = [
   },
   {
     key: 'deployModule',
-    title: 'Deploy & Server Tools Suite',
-    description: 'All-in-one suite for remote code deployments, process controllers, history charts, and terminal scripts.',
+    title: 'Deploy',
+    description: 'Project commands, a terminal and Git for each project.',
     category: 'deploy',
     icon: Workflow,
-  },
-  {
-    key: 'deployPipeline',
-    title: 'Git-based Deployment Pipeline',
-    description: 'Trigger remote git checkout operations, install node_modules/pip environments, run migrations, and lock editor interactions during deployments.',
-    category: 'deploy',
-    icon: Workflow,
-    isSubFeature: true,
-  },
-  {
-    key: 'deployHistory',
-    title: 'Log History & Rollbacks',
-    description: 'Local SQLite log history tracker for audit, build output streams viewer, and quick single-click rollbacks to historical Git commits.',
-    category: 'deploy',
-    icon: History,
-    isSubFeature: true,
   },
 ];
 
@@ -411,11 +394,6 @@ function ModulesView() {
     );
   });
 
-  const handleToggle = (key: keyof FeatureFlags, isSubFeature?: boolean) => {
-    if (isSubFeature && !flags.deployModule) return;
-    toggleFlag(key);
-  };
-
   return (
     <div className="wb-page">
       {editor && (
@@ -482,15 +460,12 @@ function ModulesView() {
           return items.length > 0 && (
             <fieldset key={catKey} className="-mx-3">
               <legend className="px-3 pb-0.5 pt-1 text-text-muted">{CATEGORIES[catKey].name}</legend>
-              {items.map((item) => {
-                const blocked = !!item.isSubFeature && !flags.deployModule;
-                return (
-                  <label key={item.key} className={`wb-list-row !items-start ${blocked ? 'opacity-50' : 'cursor-pointer'}`} title={blocked ? 'Needs the Deploy module' : undefined}>
-                    <input type="checkbox" className="mt-0.5 size-3.5 shrink-0" checked={!!flags[item.key] && !blocked} disabled={blocked} onChange={() => handleToggle(item.key, item.isSubFeature)} />
+              {items.map((item) => (
+                  <label key={item.key} className="wb-list-row !items-start cursor-pointer">
+                    <input type="checkbox" className="mt-0.5 size-3.5 shrink-0" checked={!!flags[item.key]} onChange={() => toggleFlag(item.key)} />
                     <span className="min-w-0"><span className="block">{item.title}</span><span className="wb-note block">{item.description}</span></span>
                   </label>
-                );
-              })}
+              ))}
             </fieldset>
           );
         })}
