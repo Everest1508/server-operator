@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.2.0 "Extra Hands" - 2027-01-02
+
+### Claude
+- Claude Code and Claude Desktop can use Serop. Switch it on in Settings, Claude, and choose the servers it may use.
+- Claude can look at files, containers and logs by itself. Before it runs a command, changes something or queries a database, you see exactly what and decide.
+- It is off at first, production servers are off until you choose them, and saved passwords and keys are never sent.
+
+### Windows
+- The terminal works for local projects: you see what you type and Enter runs it.
+- Project folders on a drive such as C: open at the right path and show their own name.
+
+### Database
+- The connect page has a search, a filter by type and a Connect button on each row. The form opens from New connection.
+- Stopped containers are no longer listed as running, and apps and backup jobs are no longer taken for databases.
+
+### Servers
+- Open ports shows every port, IPv6 included, with the program behind it and who can reach it.
+- New from Template saves the result as a file on the server, and every field has a label.
+- Web Server shows the NGINX buttons that fit its state, and cron jobs as a table.
+
+### Projects and settings
+- The Projects panel shows one project at a time, with a list you can search.
+- App and terminal themes are shown as small previews, and the editor settings are in Settings too.
+- Connection problems are explained in plain words, with a Try again button in the file explorer.
+- Ask AI is no longer cut off in a small window.
+
 ## 3.1.0 "One Click" - 2027-01-02
 
 ### Deploy

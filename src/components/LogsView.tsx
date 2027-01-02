@@ -186,13 +186,13 @@ export function LogsView({ currentServer, proxy }: { currentServer?: ServerConne
 
       {/* Viewer */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-bg-secondary px-2 py-1">
-          <Input size="sm" placeholder="Search" aria-label="Search the logs" value={search} onChange={(e) => setSearch(e.target.value)} className="w-52" />
+        <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-bg-secondary px-2 py-1">
+          <Input size="sm" placeholder="Search" aria-label="Search the logs" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-16 max-w-52 flex-1" />
           <button type="button" onClick={() => setRegex((r) => !r)} aria-pressed={regex} aria-label="Regular expression" title="Treat the search as a regular expression" className="wb-icon-btn font-mono">.*</button>
-          <Input size="sm" placeholder="Hide lines matching" aria-label="Hide lines matching a regular expression" title="A regular expression" value={exclude} onChange={(e) => setExclude(e.target.value)} className="w-44" />
+          <Input size="sm" placeholder="Hide lines matching" aria-label="Hide lines matching a regular expression" title="A regular expression" value={exclude} onChange={(e) => setExclude(e.target.value)} className="min-w-16 max-w-44 flex-1" />
           {badRegex && <span className="text-xs text-error">Not a valid expression</span>}
           <LevelFilter levels={levels} onChange={setLevels} counts={counts} />
-          <span className="ml-auto flex items-center gap-0.5">
+          <span className="ml-auto flex shrink-0 items-center gap-0.5">
             <button type="button" className="wb-icon-btn" aria-pressed={paused} onClick={() => setPaused((p) => !p)} title={paused ? 'Resume' : 'Pause'} aria-label={paused ? 'Resume' : 'Pause'}>{paused ? <Play size={13} /> : <Pause size={13} />}</button>
             <button type="button" className="wb-icon-btn" onClick={() => saveLines(shownAll)} disabled={!shownAll.length} title="Save the lines you see to a file" aria-label="Save to a file"><Download size={13} /></button>
             <button type="button" className="wb-icon-btn" onClick={clear} title="Clear the screen" aria-label="Clear the screen"><Trash2 size={13} /></button>

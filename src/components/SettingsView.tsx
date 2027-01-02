@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
-import { FeatureFlags, CloudinaryConfig, AppTheme } from '../types';
-import { Sliders, Search, FolderOpen, Sparkles, Workflow, History, FileText, Boxes, Compass, Cpu, Layers, ScrollText, Database, Cloud, Save, Loader2, Upload, Download, X, Check, Plus, Pencil, RefreshCw, Keyboard, Terminal } from 'lucide-react';
+import type { AppTheme, ServerConnection } from '../types';
+import { McpSettings } from '../mcp/McpSettings';
+import { Bot, Check, Cloud, Ellipsis, Keyboard, Loader2, Plus, ScrollText, Sliders, Terminal } from 'lucide-react';
 
 import { CHANGELOG, ChangeEntry } from './changelogData';
 import { Select } from './Select';
-import { Field, Message, Section, ViewBar } from './ui/view';
+import { Field, Message, Section, SwitchField, ViewBar } from './ui/view';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { TerminalSettings } from '../terminal/TerminalSettings';
@@ -16,6 +17,8 @@ import {
 } from '../utils/customThemes';
 import { KeyboardSettings } from '../workbench/KeyboardSettings';
 import { createStore, useStore } from '../workbench/store';
+import { showMenu } from '../workbench/Menu';
+import { updateEditorPrefs, updatePrefs, useEditorPrefs, usePrefs, type EditorPrefs, type WorkbenchPrefs } from '../workbench/prefs';
 import packageJson from '../../package.json';
 import { confirmDialog, alertDialog } from '../utils/confirm';
 
@@ -110,99 +113,6 @@ function applyBlur(pixels: number) {
 const TYPE_LABEL: Record<ChangeEntry['type'], string> = { feat: 'New', fix: 'Fixed', improve: 'Improved', core: 'Core' };
 
 /* ─────────────────────────────────────────────
-   MODULES DATA  (unchanged from before)
-───────────────────────────────────────────── */
-interface FeatureItem {
-  key: keyof FeatureFlags;
-  title: string;
-  description: string;
-  category: 'core' | 'advanced' | 'integrations' | 'deploy';
-  icon: React.ComponentType<any>;
-}
-
-const ALL_FEATURES: FeatureItem[] = [
-  {
-    key: 'servers',
-    title: 'Servers Manager',
-    description: 'SSH connection manager supporting Tor proxy proxying, customizable grid layouts, and server tags/roles.',
-    category: 'core',
-    icon: Compass,
-  },
-  {
-    key: 'files',
-    title: 'File Explorer',
-    description: 'Remote file tree explorer, custom Monaco Editor editor workspace, direct file uploads, downloads, and search.',
-    category: 'core',
-    icon: FolderOpen,
-  },
-  {
-    key: 'docker',
-    title: 'Docker Console',
-    description: 'Monitor container status list, read logs, rebuild docker-compose systems, and manage active service status.',
-    category: 'advanced',
-    icon: Boxes,
-  },
-  {
-    key: 'database',
-    title: 'Database Manager',
-    description: 'Connect to remote databases, browse tables, run queries, and manage database schemas directly from the app.',
-    category: 'advanced',
-    icon: ScrollText,
-  },
-  {
-    key: 'shortcuts',
-    title: 'Quick Command Shortcuts',
-    description: 'Define and trigger quick commands, hotkeys, and shell hooks directly on your active server connections.',
-    category: 'advanced',
-    icon: Sliders,
-  },
-  {
-    key: 'serverAdmin',
-    title: 'Web Server',
-    description: 'NGINX, HTTPS certificates and cron jobs on a server.',
-    category: 'advanced',
-    icon: Cpu,
-  },
-  {
-    key: 'configCreators',
-    title: 'File Templates',
-    description: 'Forms that write Docker Compose, Dockerfile, NGINX and Apache files.',
-    category: 'advanced',
-    icon: Layers,
-  },
-  {
-    key: 'aiAssistant',
-    title: 'AI Assistant',
-    description: 'Integrated intelligent AI companion for query optimization, diagnostic suggestions, and shell commands helper.',
-    category: 'integrations',
-    icon: Sparkles,
-  },
-  {
-    key: 'notes',
-    title: 'Persistent Notes',
-    description: 'Create and persist markdown logs, developer guidelines, and server checklists. Syncs automatically with Monaco editor views.',
-    category: 'integrations',
-    icon: FileText,
-  },
-  {
-    key: 'deployModule',
-    title: 'Deploy',
-    description: 'Project commands, a terminal and Git for each project.',
-    category: 'deploy',
-    icon: Workflow,
-  },
-];
-
-const ALWAYS_ON: string[] = ['servers', 'files', 'docker', 'deployModule', 'notes', 'aiAssistant', 'configCreators', 'serverAdmin'];
-
-const CATEGORIES = {
-  core: { name: 'Core Modules', desc: 'Essential connection and tree operations' },
-  advanced: { name: 'Advanced Operations', desc: 'Enhanced container, config, and system monitors' },
-  integrations: { name: 'Integrations', desc: 'Intelligent assistants and notes engines' },
-  deploy: { name: 'Deploy & Server Tools', desc: 'Pipelines and deployment history audit logs with rollbacks' },
-};
-
-/* ─────────────────────────────────────────────
    CHANGELOG VIEW
 ───────────────────────────────────────────── */
 function ChangelogView() {
@@ -223,11 +133,12 @@ function ChangelogView() {
 }
 
 /* ─────────────────────────────────────────────
-   MODULES VIEW  (feature toggles)
+   GENERAL
 ───────────────────────────────────────────── */
-function ModulesView() {
-  const { flags, toggleFlag, setSidebarUx, resetToDefaults } = useFeatureFlags();
-  const [searchQuery, setSearchQuery] = useState('');
+function GeneralView() {
+  const { flags, toggleFlag, setSidebarUx } = useFeatureFlags();
+  const prefs = usePrefs();
+  const editorPrefs = useEditorPrefs();
   const [devtoolsStatus, setDevtoolsStatus] = useState<'idle' | 'opened' | 'error'>('idle');
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsContent, setLogsContent] = useState('');
@@ -310,7 +221,8 @@ function ModulesView() {
     return () => window.removeEventListener(THEME_APPLIED_EVENT, follow);
   }, []);
 
-  const deleteCustomTheme = (id: string) => {
+  const deleteCustomTheme = async (id: string, name: string) => {
+    if (!await confirmDialog(`Remove the theme “${name}”?\n\nIts colours cannot be brought back.`, { title: 'Remove theme', confirmLabel: 'Remove', server: null })) return;
     removeCustomTheme(id);
     refreshThemeList();
     if (themeChoice === customChoiceId(id)) setThemeChoice('default');
@@ -382,18 +294,6 @@ function ModulesView() {
     }
   };
 
-  const toggles = Object.keys(flags).filter((k) => k !== 'sidebarUx') as Array<keyof FeatureFlags>;
-  const enabledCount = toggles.reduce((c, k) => c + (flags[k] ? 1 : 0), 0);
-
-  const filteredFeatures = ALL_FEATURES.filter((item) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      item.title.toLowerCase().includes(q) ||
-      item.description.toLowerCase().includes(q) ||
-      CATEGORIES[item.category].name.toLowerCase().includes(q)
-    );
-  });
-
   return (
     <div className="wb-page">
       {editor && (
@@ -411,32 +311,35 @@ function ModulesView() {
         />
       )}
       <Section id="settings-theme" title="Theme" actions={
-        <span className="flex items-center">
+        <span className="flex items-center gap-1">
           <input ref={themeFileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { void importThemeFile(e.target.files?.[0]); e.target.value = ''; }} />
-          {([
-            [Plus, 'Make a theme', () => setEditor({ initial: null, restore: themeChoice })],
-            [Upload, 'Import a theme file', () => themeFileRef.current?.click()],
-            [Download, 'Save an example theme file', downloadThemeTemplate],
-            [FolderOpen, 'Open the themes folder', () => void openThemesFolder()],
-            [RefreshCw, 'Read the themes folder again', () => void reloadThemeFolders()],
-          ] as const).map(([Icon, label, run]) => <button key={label} type="button" className="wb-icon-btn" title={label} aria-label={label} onClick={run}><Icon size={13} /></button>)}
+          <Button variant="ghost" size="sm" onClick={() => setEditor({ initial: null, restore: themeChoice })}><Plus size={13} />New theme</Button>
+          <button type="button" className="wb-icon-btn" title="Theme files" aria-label="Theme files" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Theme files', [
+            { label: 'Import a theme file…', run: () => themeFileRef.current?.click() },
+            { label: 'Save an example file', run: downloadThemeTemplate },
+            'sep',
+            { label: 'Open the themes folder', run: openThemesFolder },
+            { label: 'Read the folder again', run: reloadThemeFolders },
+          ])}><Ellipsis size={14} /></button>
         </span>
       }>
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-2">
+        <div role="radiogroup" aria-label="Theme" className="theme-tiles">
           {allThemes.map((t) => {
             const active = themeChoice === t.id;
+            const [back, accent, success, ink] = t.swatch;
             return (
-              <div key={t.id} className="wb-list-row !px-2 rounded-md" aria-current={active} title={t.desc}>
-                <button type="button" role="radio" aria-checked={active} onClick={() => setThemeChoice(t.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
-                  <span aria-hidden className="flex h-4 w-10 shrink-0 overflow-hidden rounded-sm border border-border">{t.swatch.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}</span>
-                  <span className="truncate">{t.label}</span>
-                  {active && <Check size={13} className="ml-auto shrink-0 text-accent" />}
+              <div key={t.id} className="group relative">
+                <button type="button" role="radio" aria-checked={active} title={t.desc} onClick={() => setThemeChoice(t.id)} className="theme-tile">
+                  <span aria-hidden className="theme-preview" style={{ background: back, color: ink }}>
+                    <i /><b><u /><u /><u style={{ background: accent }} /><u style={{ background: success }} /></b>
+                  </span>
+                  <span className="flex h-6 items-center gap-1"><span className="truncate">{t.label}</span>{active && <Check size={13} className="ml-auto shrink-0 text-accent" />}</span>
                 </button>
                 {t.customId && (
-                  <span className="flex shrink-0">
-                    <button type="button" className="wb-icon-btn" title="Edit" aria-label={`Edit ${t.label}`} onClick={() => { const ct = customThemes.find((x) => x.id === t.customId); if (ct) setEditor({ initial: ct, restore: themeChoice }); }}><Pencil size={12} /></button>
-                    <button type="button" className="wb-icon-btn" title="Remove" aria-label={`Remove ${t.label}`} onClick={() => deleteCustomTheme(t.customId as string)}><X size={12} /></button>
-                  </span>
+                  <button type="button" className="wb-icon-btn !absolute right-1 top-1 !size-5 border border-border bg-bg-secondary opacity-0 focus-visible:opacity-100 group-hover:opacity-100" title="More" aria-label={`More for ${t.label}`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, t.label, [
+                    { label: 'Edit…', run: () => { const ct = customThemes.find((x) => x.id === t.customId); if (ct) setEditor({ initial: ct, restore: themeChoice }); } },
+                    { label: 'Remove…', danger: true, run: () => deleteCustomTheme(t.customId as string, t.label) },
+                  ])}><Ellipsis size={12} /></button>
                 )}
               </div>
             );
@@ -446,30 +349,31 @@ function ModulesView() {
       </Section>
 
       <Section id="settings-window" title="Window">
-        <Field label="Opacity" htmlFor="set-opacity"><span className="flex items-center gap-3"><input id="set-opacity" type="range" min="0.6" max="1" step="0.01" value={opacity} onChange={(e) => setOpacity(parseFloat(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{Math.round(opacity * 100)}%</span></span></Field>
-        <Field label="Background blur" htmlFor="set-blur"><span className="flex items-center gap-3"><input id="set-blur" type="range" min="4" max="40" step="1" value={blur} onChange={(e) => setBlur(parseInt(e.target.value, 10))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{blur} px</span></span></Field>
+        <Field label="Spacing">
+          <Select size="sm" value={prefs.density} onChange={(v) => updatePrefs({ density: v as WorkbenchPrefs['density'] })} options={[{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }]} />
+        </Field>
+        <Field label="Opacity" htmlFor="set-opacity"><span className="flex h-[26px] items-center gap-3"><input id="set-opacity" type="range" min="0.6" max="1" step="0.01" value={opacity} onChange={(e) => setOpacity(parseFloat(e.target.value))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{Math.round(opacity * 100)}%</span></span></Field>
+        {/* Only added themes are see-through. */}
+        {themeChoice.startsWith(customChoiceId('')) && <Field label="Background blur" htmlFor="set-blur"><span className="flex h-[26px] items-center gap-3"><input id="set-blur" type="range" min="4" max="40" step="1" value={blur} onChange={(e) => setBlur(parseInt(e.target.value, 10))} className="min-w-0 flex-1 cursor-pointer accent-accent" /><span className="w-10 text-right tabular-nums text-text-muted">{blur} px</span></span></Field>}
       </Section>
 
-      <Section id="settings-modules" title="Modules" count={enabledCount} note="Turn off what you don't use. Files, Docker, Deploy and Notes are always on." actions={<Button variant="ghost" size="sm" onClick={resetToDefaults}>Reset</Button>}>
-        <Field label="When turned off">
-          <Select value={flags.sidebarUx} onChange={(val) => setSidebarUx(val as 'hidden' | 'disabled')} size="sm" options={[{ value: 'hidden', label: 'Hide in the activity bar' }, { value: 'disabled', label: 'Show greyed out' }]} />
-        </Field>
-        <Input size="sm" className="max-w-[340px]" placeholder="Search modules" aria-label="Search modules" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-        {(Object.keys(CATEGORIES) as Array<keyof typeof CATEGORIES>).map((catKey) => {
-          const items = filteredFeatures.filter((f) => f.category === catKey && !ALWAYS_ON.includes(f.key));
-          return items.length > 0 && (
-            <fieldset key={catKey} className="-mx-3">
-              <legend className="px-3 pb-0.5 pt-1 text-text-muted">{CATEGORIES[catKey].name}</legend>
-              {items.map((item) => (
-                  <label key={item.key} className="wb-list-row !items-start cursor-pointer">
-                    <input type="checkbox" className="mt-0.5 size-3.5 shrink-0" checked={!!flags[item.key]} onChange={() => toggleFlag(item.key)} />
-                    <span className="min-w-0"><span className="block">{item.title}</span><span className="wb-note block">{item.description}</span></span>
-                  </label>
-              ))}
-            </fieldset>
-          );
-        })}
-        {filteredFeatures.length === 0 && <p className="wb-note">No module matches “{searchQuery}”.</p>}
+      <Section id="settings-editor" title="Editor">
+        <Field label="Text size"><Select size="sm" value={String(editorPrefs.fontSize)} onChange={(v) => updateEditorPrefs({ fontSize: Number(v) })} options={[...new Set([11, 12, 13, 14, 15, 16, 18, 20, 24, editorPrefs.fontSize])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n} px` }))} /></Field>
+        <Field label="Spaces and tabs"><Select size="sm" value={editorPrefs.whitespace} onChange={(v) => updateEditorPrefs({ whitespace: v as EditorPrefs['whitespace'] })} options={[{ value: 'none', label: 'Hidden' }, { value: 'boundary', label: 'Shown between words' }, { value: 'all', label: 'Always shown' }]} /></Field>
+        <SwitchField label="Wrap long lines" checked={editorPrefs.wordWrap} onChange={(wordWrap) => updateEditorPrefs({ wordWrap })} />
+        <SwitchField label="Line numbers" checked={editorPrefs.lineNumbers} onChange={(lineNumbers) => updateEditorPrefs({ lineNumbers })} />
+        <SwitchField label="Minimap" checked={editorPrefs.minimap} onChange={(minimap) => updateEditorPrefs({ minimap })} />
+        <SwitchField label="Reopen files" hint="Opens the files you had open when you connect to a server again." checked={prefs.restoreFiles} onChange={(restoreFiles) => updatePrefs({ restoreFiles })} />
+      </Section>
+
+      <Section id="settings-screens" title="Screens" note="Turn off what you don't use. The other screens are always on.">
+        <SwitchField label="Database" checked={flags.database} onChange={() => toggleFlag('database')} />
+        <SwitchField label="Security & Firewall" checked={flags.firewall} onChange={() => toggleFlag('firewall')} />
+        {(!flags.database || !flags.firewall) && (
+          <Field label="When turned off">
+            <Select value={flags.sidebarUx} onChange={(val) => setSidebarUx(val as 'hidden' | 'disabled')} size="sm" options={[{ value: 'hidden', label: 'Hide the icon' }, { value: 'disabled', label: 'Show the icon greyed out' }]} />
+          </Field>
+        )}
       </Section>
 
       {process.env.NODE_ENV === 'development' && (
@@ -582,12 +486,12 @@ function CloudinarySettingsView() {
 /* ─────────────────────────────────────────────
    MAIN SETTINGS VIEW  (tab shell)
 ───────────────────────────────────────────── */
-type SettingsTab = 'modules' | 'terminal' | 'keyboard' | 'changelog' | 'cloudinary';
+type SettingsTab = 'claude' | 'modules' | 'terminal' | 'keyboard' | 'changelog' | 'cloudinary';
 
 const settingsTab = createStore<SettingsTab>('modules');
 export const showSettingsTab = (tab: SettingsTab) => settingsTab.set(tab);
 
-export function SettingsView() {
+export function SettingsView({ servers }: { servers: ServerConnection[] }) {
   const activeTab = useStore(settingsTab);
   const setActiveTab = settingsTab.set;
   const [updateState, setUpdateState] = useState<'idle' | 'checking' | 'latest' | 'found' | 'error'>('idle');
@@ -620,6 +524,7 @@ export function SettingsView() {
     { id: 'modules',   label: 'General', icon: Sliders },
     { id: 'terminal',  label: 'Terminal',        icon: Terminal },
     { id: 'keyboard',  label: 'Keyboard',        icon: Keyboard },
+    { id: 'claude', label: 'Claude', icon: Bot },
     { id: 'cloudinary', label: 'Cloudinary',      icon: Cloud },
     { id: 'changelog', label: 'Changelog',       icon: ScrollText },
   ];
@@ -633,9 +538,10 @@ export function SettingsView() {
 
       {/* ── Tab Content ────────────────────────── */}
       <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
-        {activeTab === 'modules'    && <ModulesView />}
+        {activeTab === 'modules'    && <GeneralView />}
         {activeTab === 'terminal'   && <TerminalSettings />}
         {activeTab === 'keyboard'   && <KeyboardSettings />}
+        {activeTab === 'claude'     && <McpSettings servers={servers} />}
         {activeTab === 'cloudinary' && <CloudinarySettingsView />}
         {activeTab === 'changelog'  && <ChangelogView />}
       </div>

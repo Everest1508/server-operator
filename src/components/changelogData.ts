@@ -1,4 +1,4 @@
-import { Users, Database, GitBranch, History, TerminalSquare, Sliders, Shield, Sparkles, Keyboard, Layers, ListOrdered, FolderTree, Send, ScrollText, Palette, Download } from 'lucide-react';
+import { Bot, Users, Database, GitBranch, History, TerminalSquare, Sliders, Shield, Sparkles, Keyboard, Layers, ListOrdered, FolderTree, Send, ScrollText, Palette, Download } from 'lucide-react';
 import React from 'react';
 
 export interface ChangeEntry {
@@ -22,6 +22,63 @@ export interface ChangelogVersion {
 }
 
 export const CHANGELOG: ChangelogVersion[] = [
+  {
+    version: '3.2.0',
+    codename: 'Extra Hands',
+    date: '2027-01-02',
+    summary: "Claude can work on your servers through Serop, with your OK, and the terminal works for local projects on Windows.",
+    groups: [
+      {
+        label: 'Claude',
+        icon: Bot,
+        color: '#d97757',
+        items: [
+          { type: 'feat', text: "Claude Code and Claude Desktop can use Serop. Switch it on in Settings, Claude, and choose the servers it may use." },
+          { type: 'feat', text: "Claude can look at files, containers and logs by itself. Before it runs a command, changes something or queries a database, you see exactly what and decide." },
+          { type: 'feat', text: "It is off at first, production servers are off until you choose them, and saved passwords and keys are never sent." },
+        ],
+      },
+      {
+        label: 'Windows',
+        icon: TerminalSquare,
+        color: '#60a5fa',
+        items: [
+          { type: 'fix', text: "The terminal works for local projects: you see what you type and Enter runs it." },
+          { type: 'fix', text: "Project folders on a drive such as C: open at the right path and show their own name." },
+        ],
+      },
+      {
+        label: 'Database',
+        icon: Database,
+        color: '#34d399',
+        items: [
+          { type: 'improve', text: "The connect page has a search, a filter by type and a Connect button on each row. The form opens from New connection." },
+          { type: 'fix', text: "Stopped containers are no longer listed as running, and apps and backup jobs are no longer taken for databases." },
+        ],
+      },
+      {
+        label: 'Servers',
+        icon: Shield,
+        color: '#f59e0b',
+        items: [
+          { type: 'fix', text: "Open ports shows every port, IPv6 included, with the program behind it and who can reach it." },
+          { type: 'feat', text: "New from Template saves the result as a file on the server, and every field has a label." },
+          { type: 'improve', text: "Web Server shows the NGINX buttons that fit its state, and cron jobs as a table." },
+        ],
+      },
+      {
+        label: 'Projects and settings',
+        icon: Palette,
+        color: '#a78bfa',
+        items: [
+          { type: 'improve', text: "The Projects panel shows one project at a time, with a list you can search." },
+          { type: 'improve', text: "App and terminal themes are shown as small previews, and the editor settings are in Settings too." },
+          { type: 'improve', text: "Connection problems are explained in plain words, with a Try again button in the file explorer." },
+          { type: 'fix', text: "Ask AI is no longer cut off in a small window." },
+        ],
+      },
+    ],
+  },
   {
     version: '3.1.0',
     codename: 'One Click',

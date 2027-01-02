@@ -183,9 +183,9 @@ function ServerDrawer({
                     className={`${inputClass} pr-10 ${errBorder('password')}`}
                     value={d.password}
                     onChange={(e) => set('password', e.target.value)}
-                    placeholder={editing && hadPassword ? '••••••••  (saved)' : '••••••••'}
+                    placeholder={editing && hadPassword ? 'Saved' : ''}
                   />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-3 text-text-secondary hover:text-text-primary cursor-pointer">
+                  <button type="button" aria-label={showPwd ? 'Hide password' : 'Show password'} title={showPwd ? 'Hide' : 'Show'} onClick={() => setShowPwd(!showPwd)} className="absolute right-3 text-text-secondary hover:text-text-primary cursor-pointer">
                     {showPwd ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
                   </button>
                 </div>

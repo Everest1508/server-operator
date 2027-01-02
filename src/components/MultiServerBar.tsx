@@ -113,71 +113,24 @@ export function MultiServerBar({
         </button>
 
         {dropdownOpen && (
-          <div className="absolute left-0 top-full mt-2 w-64 popover-surface border border-border/60 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in duration-150">
-            {servers.length > 0 && (
-              <div className="px-3 py-1 text-xs font-semibold text-text-muted border-b border-border/20 mb-1">
-                Saved servers
-              </div>
-            )}
-
-            <div className="max-h-60 overflow-y-auto no-scrollbar">
-              {servers.length === 0 ? (
-                <div className="px-3 py-2 text-xs text-text-muted">
-                  No saved servers yet. Add one below.
-                </div>
-              ) : (
-                servers.map((s) => {
-                  const isAlreadyOpen = tabs.some((t) => t.server.id === s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => {
-                        setDropdownOpen(false);
-                        if (onSelectServer) {
-                          onSelectServer(s);
-                        } else {
-                          onOpenAddServer();
-                        }
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-bg-tertiary transition-colors text-xs cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {getServerIcon(s.connectionType)}
-                        <div className="min-w-0 flex-1 truncate">
-                          <div className="flex items-center gap-1.5 font-medium text-text-primary group-hover:text-accent min-w-0">
-                            <span className="truncate">{s.name}</span>
-                            {s.production && <span className="shrink-0 px-1 rounded bg-error/15 text-error text-[12px] font-semibold">Production</span>}
-                          </div>
-                          <div className="text-[12px] text-text-muted font-mono truncate">
-                            {s.host}
-                          </div>
-                        </div>
-                      </div>
-                      {isAlreadyOpen && (
-                        <span className="text-[12px] px-1.5 py-0.5 rounded bg-accent/15 text-accent shrink-0 font-medium">
-                          Active
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
+          <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-md border border-border popover-surface py-1 shadow-xl">
+            <div className="max-h-80 overflow-y-auto">
+              {servers.length === 0 && <p className="wb-note px-3 py-1.5">No saved servers yet.</p>}
+              {servers.map((s) => {
+                const tab = tabs.find((t) => t.server.id === s.id);
+                return (
+                  <button key={s.id} type="button" className="wb-list-row !min-h-[30px]" title={s.connectionType === 'local' ? s.projectPath : s.host} onClick={() => { setDropdownOpen(false); if (onSelectServer) onSelectServer(s); else onOpenAddServer(); }}>
+                    {s.production ? <ShieldAlert size={13} className="!text-error" /> : getServerIcon(s.connectionType)}
+                    <span className={`max-w-[55%] shrink-0 truncate ${s.production ? 'text-error' : ''}`}>{s.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-text-muted">{s.connectionType === 'local' ? 'This computer' : s.host}</span>
+                    {tab && <span className="shrink-0 text-text-muted">{tab.tabId === activeTabId ? 'Current' : 'Open'}</span>}
+                  </button>
+                );
+              })}
             </div>
-
-            <div className="my-1 border-t border-border/30" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setDropdownOpen(false);
-                onOpenAddServer();
-              }}
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-bg-tertiary text-accent font-medium text-xs cursor-pointer transition-colors"
-            >
-              <Plus size={13} />
-              <span>Add server…</span>
-            </button>
+            <div className="mt-1 border-t border-border pt-1">
+              <button type="button" className="wb-list-row !min-h-[30px] text-accent" onClick={() => { setDropdownOpen(false); onOpenAddServer(); }}><Plus size={13} className="!text-accent" />Add or edit servers…</button>
+            </div>
           </div>
         )}
       </div>

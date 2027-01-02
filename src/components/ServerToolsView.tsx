@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Loader2, RefreshCw, Shield, Server, Calendar, ChevronDown, RotateCw, FileEdit, X, Save, Play, Square, CircleCheck, CircleX, Plus } from 'lucide-react';
+import { Ellipsis, Loader2, RefreshCw, Server, RotateCw, FileEdit, X, Save, Play, Square, Plus } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { saveFile } from '../explorer/dialogs';
 import type { ServerConnection, ProxySettings } from '../types';
@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirm';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
-import { Section } from './ui/view';
+import { Field, Message, Section, Status } from './ui/view';
+import { showMenu } from '../workbench/Menu';
 
 const NGINX_MAIN_CONFIG = '/etc/nginx/nginx.conf';
 const NGINX_DEFAULT_NEW_PATH = '/etc/nginx/sites-available/new-site.conf';
@@ -481,115 +482,52 @@ export function ServerToolsView({ currentServer, proxy, onRunInTerminal }: Serve
     );
   }
 
+  const jobs = (cronOutput ?? '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).flatMap((l) => {
+    const m = l.match(/^(@\w+|(?:\S+\s+){4}\S+)\s+(.+)$/);
+    return m ? [{ when: m[1].replace(/\s+/g, ' '), command: m[2] }] : [];
+  });
+
   return (
     <div className="wb-page select-none">
 
       {/* Cron jobs */}
-      <Section id="web-cron" title="Cron jobs" note="Commands the server repeats on a schedule.">
-            <div className="flex items-center gap-2">
-              <Button variant="outline"
-                onClick={loadCron}
-                disabled={cronLoading}
-              >
-                {cronLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RefreshCw size={12} />}
-                Reload
-              </Button>
-            </div>
-            {/* Add new cron job */}
-            <div className="space-y-2">
-              <div className="flex flex-col sm:flex-row gap-3">
-                <Input
-                  type="text"
-                  value={cronSchedule}
-                  onChange={(e) => setCronSchedule(e.target.value)}
-                  placeholder="0 2 * * * (minute hour day month weekday)" className="flex-1 min-w-0 font-mono"
-                />
-                <Input
-                  type="text"
-                  value={cronCommand}
-                  onChange={(e) => setCronCommand(e.target.value)}
-                  placeholder="Command (e.g. /var/www/app/backup.sh)" className="flex-1 min-w-0 font-mono"
-                />
-                <Button className="justify-center shrink-0"
-                  onClick={handleAddCronJob}
-                  disabled={cronAddLoading}
-                >
-                  {cronAddLoading ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                  Add job
-                </Button>
-              </div>
-              {cronAddError && <p className="text-xs text-error">{cronAddError}</p>}
-              <p className="text-[12px] text-text-muted leading-relaxed font-sans select-none">
-                Syntax helper: minute (0–59) hour (0–23) day (1–31) month (1–12) weekday (0–7). For instance, <code className="text-text-primary bg-bg-tertiary px-1 rounded font-mono">0 2 * * *</code> re-runs daily at 02:00.
-              </p>
-            </div>
-            {cronError && <p className="text-xs text-error">{cronError}</p>}
-            <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
-              {cronOutput ?? (cronLoading ? 'Reading…' : '—')}
-            </pre>
+      <Section id="web-nginx" title="NGINX" actions={<button type="button" className="wb-icon-btn" title="Check again" aria-label="Check NGINX again" disabled={nginxLoading} onClick={loadNginx}><RefreshCw size={12} className={nginxLoading ? 'animate-spin' : ''} /></button>}>
+        <Field label="Status"><span className="flex min-h-[24px] items-center">{nginxStatus === null ? <span className="text-text-muted">{nginxLoading ? 'Checking…' : 'Not checked yet'}</span> : <Status tone={nginxStatus.trim() === 'active' ? 'success' : 'muted'}>{nginxStatus.trim() === 'active' ? 'Running' : 'Not running'}</Status>}</span></Field>
+        <Field label="">
+          <span className="flex flex-wrap gap-1.5">
+            {nginxStatus?.trim() === 'active' ? (
+              <>
+                <Button size="sm" variant="outline" onClick={handleNginxRestart} disabled={nginxActionLoading}><RotateCw size={12} />Restart</Button>
+                <Button size="sm" variant="outline" onClick={handleNginxStop} disabled={nginxActionLoading}><Square size={12} />Stop</Button>
+              </>
+            ) : <Button size="sm" variant="outline" onClick={handleNginxStart} disabled={nginxActionLoading}><Play size={12} />Start</Button>}
+            <Button size="sm" variant="outline" onClick={handleOpenNginxEditor}><FileEdit size={12} />Edit config files</Button>
+            <button type="button" className="wb-icon-btn" title="More" aria-label="More for NGINX" aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'NGINX', [
+              { label: 'Start it when the server starts', run: handleNginxEnable },
+              { label: "Don't start it with the server", run: handleNginxDisable },
+            ])}><Ellipsis size={14} /></button>
+          </span>
+        </Field>
+        {nginxError && <Message>{nginxError}</Message>}
+        {nginxTest && <Field label="Config test"><pre className="select-text whitespace-pre-wrap break-words pt-1 font-mono text-text-secondary">{nginxTest.trim()}</pre></Field>}
       </Section>
 
-      {/* Nginx */}
-      <Section id="web-nginx" title="NGINX">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Button variant="outline"
-                onClick={loadNginx}
-                disabled={nginxLoading}
-              >
-                {nginxLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RefreshCw size={12} />}
-                Check status
-              </Button>
-              <Button variant="outline"
-                onClick={handleNginxStart}
-                disabled={nginxActionLoading}
-              >
-                {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <Play size={12} />}
-                Start
-              </Button>
-              <Button variant="outline"
-                onClick={handleNginxStop}
-                disabled={nginxActionLoading}
-              >
-                {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <Square size={12} />}
-                Stop
-              </Button>
-              <Button variant="outline"
-                onClick={handleNginxRestart}
-                disabled={nginxActionLoading}
-              >
-                {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <RotateCw size={12} />}
-                Restart
-              </Button>
-              <Button variant="outline"
-                onClick={handleNginxEnable}
-                disabled={nginxActionLoading}
-              >
-                {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <CircleCheck size={12} />}
-                Enable
-              </Button>
-              <Button variant="outline"
-                onClick={handleNginxDisable}
-                disabled={nginxActionLoading}
-              >
-                {nginxActionLoading ? <Loader2 size={12} className="animate-spin text-accent" /> : <CircleX size={12} />}
-                Disable
-              </Button>
-              <Button variant="outline" className="justify-center ml-auto"
-                onClick={handleOpenNginxEditor}
-              >
-                <FileEdit size={13} />
-                Edit config files
-              </Button>
-            </div>
-            {nginxError && <p className="text-xs text-error">{nginxError}</p>}
-            <p className="text-xs text-text-secondary select-text">
-              Status: <span className="font-mono text-text-primary">{nginxStatus ?? 'not checked yet'}</span>
-            </p>
-            {nginxTest != null && nginxTest.length > 0 && (
-              <pre className="text-xs font-mono text-text-primary bg-bg-primary p-3 rounded-md border border-border overflow-x-auto whitespace-pre-wrap select-text selection:bg-accent/30 selection:text-white">
-                {nginxTest}
-              </pre>
-            )}
+      <Section id="web-cron" title="Cron jobs" count={jobs.length || undefined} note="Commands this user repeats on a schedule." actions={<button type="button" className="wb-icon-btn" title="Read again" aria-label="Read the cron jobs again" disabled={cronLoading} onClick={loadCron}><RefreshCw size={12} className={cronLoading ? 'animate-spin' : ''} /></button>}>
+        {cronError && <Message>{cronError}</Message>}
+        {cronOutput !== null && !jobs.length && <p className="wb-note">No jobs yet.</p>}
+        {jobs.length > 0 && (
+          <table className="wb-grid select-text">
+            <thead><tr><th className="w-36">When</th><th>Command</th></tr></thead>
+            <tbody>{jobs.map((job, i) => <tr key={i}><td className="font-mono">{job.when}</td><td className="break-all font-mono text-text-secondary">{job.command}</td></tr>)}</tbody>
+          </table>
+        )}
+        <form className="flex flex-wrap items-center gap-1.5 pt-1" onSubmit={(e) => { e.preventDefault(); void handleAddCronJob(); }}>
+          <Input size="sm" className="w-32 font-mono" value={cronSchedule} onChange={(e) => setCronSchedule(e.target.value)} placeholder="0 2 * * *" aria-label="When" title="Minute, hour, day of the month, month, day of the week" />
+          <div className="min-w-48 max-w-[560px] flex-1"><Input size="sm" className="font-mono" value={cronCommand} onChange={(e) => setCronCommand(e.target.value)} placeholder="/var/www/app/backup.sh" aria-label="Command" /></div>
+          <Button size="sm" type="submit" variant="outline" loading={cronAddLoading} disabled={!cronSchedule.trim() || !cronCommand.trim()}><Plus size={12} />Add job</Button>
+        </form>
+        <p className="wb-note">Minute, hour, day, month, weekday. <code className="font-mono text-text-secondary">0 2 * * *</code> is every day at 02:00, <code className="font-mono text-text-secondary">*/15 * * * *</code> every 15 minutes.</p>
+        {cronAddError && <Message>{cronAddError}</Message>}
       </Section>
 
       {/* Certbot: install / generate */}

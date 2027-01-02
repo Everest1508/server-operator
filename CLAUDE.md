@@ -63,6 +63,10 @@ Backups (`electron/dbExport.js`, `src/database/exportJob.ts`) run the database's
 
 Views are built from `ViewBar`, `Section`, `Field`, `Status` and `Message`, plus the `wb-list-row` and `wb-grid` classes. No cards, page titles, icon tiles or coloured pills. A plain `title` attribute is enough for a tooltip: `TitleTooltips` draws it in the app's style.
 
+### Claude / MCP (`electron/mcp*.js`, `src/mcp/`)
+
+Claude starts `mcp-bridge.js` (run by the app's own binary with `ELECTRON_RUN_AS_NODE`), which passes tool calls over a private socket or named pipe to `mcp.js`, and that hands them to the window, where `host.ts` carries them out. Tools are declared in `mcpTools.js`. Rules to keep: off by default, production servers off until chosen, no network port, secrets never in a result, and anything that changes something goes through `ask()` in `host.ts`, which shows exactly what will happen and runs nothing when the call was cancelled.
+
 ### Logs (`src/logs/`)
 
 Server Logs (`LogsView.tsx`) and the Compose Logs panel (`ComposeLogs.tsx`) share `useLogBuffer` (batched, capped at 20,000 lines) and `LogRows`. Compose projects come from the labels of the containers; a compose path is only needed for a project that has none. Every log command runs through `startLogStream` in `main.js`. Each stream must be stopped when its view stops showing it, and stopping ends the whole process family, because `docker compose logs -f` ignores a polite signal.
@@ -91,7 +95,7 @@ Deploy has two tabs, Terminal and Git. NGINX, certificates and cron are the `web
 
 Look and behaviour come from `src/terminal/`: `terminalPrefs.ts` (settings and colour themes, applied live by `createTerminal`), `TerminalSettings.tsx`, and `highlight.ts`, which colours the command being typed. `electron/shellInit.js` is the one line typed into every new bash or zsh: tool colours, prompt, and the invisible markers `777;i;CODE` (last command done, with its exit code), `777;b` (typing starts here) and `777;x` (a command starts) that the highlighter and the busy state depend on. It must not touch files on the machine and must stay under 4096 bytes.
 
-Local shells run under the system `script` tool, which gives them a pseudo-terminal without a native module; Windows still uses plain pipes. Interactive shells (`ProjectTerminal.tsx`, `Panel.tsx`) open a PTY-like SSH shell channel via `server:open-shell`, then stream bytes both ways: keystrokes go out via `shellWrite`, output arrives as `shell-output` events (re-dispatched by preload.js) and is fed into an `xterm.js` instance. The same `runCommand`-callback pattern (`onReady(runCommand, shellId)`) is used to let sibling components (e.g. a deploy shortcut button) inject a command into an already-open terminal instead of opening a new shell.
+Local shells run under the system `script` tool, which gives them a pseudo-terminal without a native module; Windows gets one from the optional `@lydell/node-pty-win32-x64` module (`openWindowsPty`), because `cmd.exe` on plain pipes ignores Enter. Send folders to a terminal with `cdCommand`, which knows the Windows quotes. Interactive shells (`ProjectTerminal.tsx`, `Panel.tsx`) open a PTY-like SSH shell channel via `server:open-shell`, then stream bytes both ways: keystrokes go out via `shellWrite`, output arrives as `shell-output` events (re-dispatched by preload.js) and is fed into an `xterm.js` instance. The same `runCommand`-callback pattern (`onReady(runCommand, shellId)`) is used to let sibling components (e.g. a deploy shortcut button) inject a command into an already-open terminal instead of opening a new shell.
 
 # >>> token-skill (auto-generated; do not edit) >>>
 ## Project map (token skill — graphify)

@@ -3,11 +3,12 @@ import { Check } from 'lucide-react';
 import { Select } from '../components/Select';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Field, Section } from '../components/ui/view';
+import { Field, Section, SwitchField } from '../components/ui/view';
 import { TERMINAL_FONT } from '../utils/terminalSetup';
+import { confirmDialog } from '../utils/confirm';
 import { useThemeKey } from '../hooks/useAppTheme';
 import { TOKEN_COLORS, tokenize } from './highlight';
-import { COLOR_KEYS, DEFAULT_TERMINAL_PREFS, TERMINAL_THEMES, paletteFor, terminalPrefs, updateTerminalPrefs, useTerminalPrefs, type Palette, type TerminalPrefs } from './terminalPrefs';
+import { DEFAULT_TERMINAL_PREFS, TERMINAL_THEMES, paletteFor, terminalPrefs, updateTerminalPrefs, useTerminalPrefs, type Palette, type TerminalPrefs } from './terminalPrefs';
 
 const FONTS = ['JetBrains Mono', 'JetBrainsMono Nerd Font', 'Fira Code', 'FiraCode Nerd Font', 'Cascadia Code', 'Hack', 'Hack Nerd Font', 'Source Code Pro', 'IBM Plex Mono', 'Ubuntu Mono', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Roboto Mono', 'Inconsolata', 'MesloLGS NF', 'SF Mono', 'Menlo', 'Monaco', 'Consolas', 'Courier New'];
 
@@ -58,31 +59,51 @@ export function TerminalSettings() {
   const fonts = useMemo(installedFonts, []);
   const choices = [{ id: 'app', name: 'Same as the app', colors: paletteFor({ ...prefs, theme: 'app' }) }, ...TERMINAL_THEMES, ...(prefs.custom ? [{ id: 'custom', name: 'My colours', colors: prefs.custom }] : [])];
   const number = (key: 'fontSize' | 'lineHeight' | 'scrollback', min: number, max: number, step: number, unit: string) => (
-    <Field label={{ fontSize: 'Size', lineHeight: 'Line spacing', scrollback: 'History' }[key]} htmlFor={`term-${key}`}>
+    <Field label={{ fontSize: 'Text size', lineHeight: 'Line spacing', scrollback: 'History' }[key]} htmlFor={`term-${key}`}>
       <span className="flex items-center gap-2"><Input size="sm" id={`term-${key}`} type="number" className="w-24" min={min} max={max} step={step} key={prefs[key]} defaultValue={prefs[key]}
         onBlur={(e) => { const v = Number(e.target.value); if (e.target.value && Number.isFinite(v)) updateTerminalPrefs({ [key]: Math.min(max, Math.max(min, v)) }); else e.target.value = String(prefs[key]); }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /><span className="text-text-muted">{unit}</span></span>
     </Field>
   );
   const check = (key: 'cursorBlink' | 'copyOnSelect' | 'highlight', label: string, note?: string) => (
-    <label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5 size-3.5 shrink-0" checked={prefs[key]} onChange={(e) => updateTerminalPrefs({ [key]: e.target.checked })} /><span>{label}{note && <span className="wb-note block">{note}</span>}</span></label>
+    <SwitchField label={label} hint={note} checked={prefs[key]} onChange={(on) => updateTerminalPrefs({ [key]: on })} />
   );
+  const swatch = (k: keyof Palette) => (
+    <label className="term-swatch" title={`${k === 'foreground' ? 'Text' : spell(k)}: ${colors[k]}`} style={{ background: colors[k] }}>
+      <input type="color" aria-label={k === 'foreground' ? 'Text' : spell(k)} value={colors[k]} onChange={(e) => updateTerminalPrefs({ theme: 'custom', custom: { ...colors, [k]: e.target.value } })} />
+    </label>
+  );
+  const dropOwn = async () => {
+    if (await confirmDialog('Delete your own terminal colours?\n\nThey cannot be brought back.', { title: 'Delete my colours', confirmLabel: 'Delete', server: null })) updateTerminalPrefs({ custom: null, ...(prefs.theme === 'custom' ? { theme: 'app' } : {}) });
+  };
+  const reset = async () => {
+    if (await confirmDialog('Set everything on this page back to how it was at first?\n\nYour own colours are kept.', { title: 'Reset terminal settings', confirmLabel: 'Reset', danger: false, server: null })) terminalPrefs.set({ ...DEFAULT_TERMINAL_PREFS, custom: prefs.custom });
+  };
   return (
     <div className="wb-page">
       <div className="sticky top-0 z-10 border-b border-border bg-bg-primary p-3"><Preview prefs={prefs} colors={colors} /></div>
 
-      <Section id="term-colours" title="Colours" actions={<Button variant="ghost" size="sm" onClick={() => terminalPrefs.set({ ...DEFAULT_TERMINAL_PREFS, custom: prefs.custom })}>Reset all</Button>}>
-        <div role="radiogroup" aria-label="Terminal colours" className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-2">
-          {choices.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={prefs.theme === t.id} aria-current={prefs.theme === t.id} className="wb-list-row !px-2 rounded-md" onClick={() => updateTerminalPrefs({ theme: t.id })}>
-              <span aria-hidden className="flex h-4 w-14 shrink-0 items-center justify-center gap-[2px] rounded-sm border border-border" style={{ background: t.colors.background }}>{(['red', 'green', 'yellow', 'blue', 'magenta'] as const).map((k) => <i key={k} className="h-2 w-1.5 rounded-[1px]" style={{ background: t.colors[k] }} />)}</span>
-              <span className="truncate">{t.name}</span>{prefs.theme === t.id && <Check size={13} className="ml-auto" />}
+      <Section id="term-colours" title="Colours">
+        <div role="radiogroup" aria-label="Terminal colours" className="theme-tiles">
+          {choices.map(({ id, name, colors: c }) => (
+            <button key={id} type="button" role="radio" aria-checked={prefs.theme === id} title={name} className="theme-tile" onClick={() => updateTerminalPrefs({ theme: id })}>
+              <span aria-hidden className="theme-preview term-tile" style={{ background: c.background, color: c.foreground }}>
+                <span><span style={{ color: c.green }}>web</span>:<span style={{ color: c.blue }}>~/app</span> $ ls</span>
+                <span><span style={{ color: c.yellow }}>logs</span> <span style={{ color: c.red }}>old.gz</span></span>
+                <span className="flex gap-[3px]">{(['red', 'yellow', 'green', 'cyan', 'blue', 'magenta'] as const).map((k) => <i key={k} style={{ background: c[k] }} />)}</span>
+              </span>
+              <span className="flex h-6 items-center gap-1"><span className="truncate">{name}</span>{prefs.theme === id && <Check size={13} className="ml-auto shrink-0 text-accent" />}</span>
             </button>
           ))}
         </div>
-        <Field label="Change a colour" hint="Changing one starts your own set from the colours shown.">
-          <span className="flex flex-wrap gap-1">
-            {COLOR_KEYS.map((k) => <label key={k} className="term-swatch" title={spell(k)} style={{ background: colors[k] }}><input type="color" aria-label={spell(k)} value={colors[k]} onChange={(e) => updateTerminalPrefs({ theme: 'custom', custom: { ...colors, [k]: e.target.value } })} /></label>)}
+      </Section>
+
+      <Section id="term-own" title="Your own colours" startFolded note="Click a colour to change it. The first change starts “My colours” from the set you use now."
+        actions={prefs.custom ? <Button variant="ghost" size="sm" onClick={() => void dropOwn()}>Delete my colours</Button> : undefined}>
+        <Field label="Basics"><span className="flex gap-5">{(['background', 'foreground', 'cursor'] as const).map((k) => <span key={k} className="flex items-center gap-1.5">{swatch(k)}{k === 'foreground' ? 'Text' : spell(k)}</span>)}</span></Field>
+        <Field label="Normal and bright">
+          <span className="grid grid-cols-2 gap-x-5 gap-y-1.5">
+            {(['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const).map((k) => <span key={k} className="flex items-center gap-1.5">{swatch(k)}{swatch(`bright${spell(k)}` as keyof Palette)}{spell(k)}</span>)}
           </span>
         </Field>
       </Section>
@@ -93,7 +114,7 @@ export function TerminalSettings() {
             { value: 'auto', label: 'Colour it if the server does not' }, { value: 'full', label: 'User, full path and branch' }, { value: 'short', label: 'Folder and branch' }, { value: 'two', label: 'Two lines' }, { value: 'off', label: 'Leave as the server has it' },
           ]} />
         </Field>
-        {check('highlight', 'Colour commands while typing', 'Works in bash and zsh. Shells that colour by themselves are left alone.')}
+        {check('highlight', 'Colour while typing', 'Works in bash and zsh. Shells that colour by themselves are left alone.')}
       </Section>
 
       <Section id="term-text" title="Text and cursor">
@@ -101,12 +122,13 @@ export function TerminalSettings() {
         {number('fontSize', 8, 32, 1, 'px')}
         {number('lineHeight', 1, 2, 0.05, 'times the text')}
         <Field label="Cursor"><Select size="sm" value={prefs.cursor} onChange={(v) => updateTerminalPrefs({ cursor: v as TerminalPrefs['cursor'] })} options={[{ value: 'bar', label: 'Bar' }, { value: 'block', label: 'Block' }, { value: 'underline', label: 'Underline' }]} /></Field>
-        {check('cursorBlink', 'Blink the cursor')}
+        {check('cursorBlink', 'Blinking cursor')}
       </Section>
 
       <Section id="term-behaviour" title="Behaviour">
         {number('scrollback', 100, 100000, 100, 'lines')}
-        {check('copyOnSelect', 'Copy text as soon as it is selected')}
+        {check('copyOnSelect', 'Copy on select', 'Copies text as soon as you select it.')}
+        <Field label=""><Button variant="outline" size="sm" onClick={() => void reset()}>Reset terminal settings</Button></Field>
       </Section>
     </div>
   );

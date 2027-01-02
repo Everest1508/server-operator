@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, Database, Download, Eye, KeyRound, Loader2, MoreHorizontal, Plus, RefreshCw, SquareTerminal, Table2, Unplug, X } from 'lucide-react';
+import { Cloud, Database, Download, Eye, KeyRound, Loader2, MoreHorizontal, Plus, RefreshCw, SquareTerminal, Table2, Unplug, X, Search } from 'lucide-react';
 import { useMonaco } from '@monaco-editor/react';
 import EyeIcon from './icons/EyeIcon';
 import EyeOffIcon from './icons/EyeOffIcon';
@@ -65,6 +65,10 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
   const [docker, setDocker] = useState<DockerDatabaseTarget[]>([]);
   const [dockerLoading, setDockerLoading] = useState(false);
   const [dockerError, setDockerError] = useState('');
+  /** The connect page: what is typed in its search, the type shown, and whether the form is open. */
+  const [find, setFind] = useState('');
+  const [only, setOnly] = useState<DbType | ''>('');
+  const [formOpen, setFormOpen] = useState(false);
 
   const [overview, setOverview] = useState<Overview | null>(null);
   const [overviewError, setOverviewError] = useState('');
@@ -104,6 +108,8 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     setConn(target);
     setConnecting('');
     setError('');
+    setFormOpen(false);
+    setFind('');
     setNotice(null);
     setOverview(null);
     setSearch('');
@@ -178,6 +184,9 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
     reset();
     setDocker([]);
     setError('');
+    setFind('');
+    setOnly('');
+    setFormOpen(false);
     setRecent(readRecent(serverId));
   }, [serverId]);
 
@@ -400,6 +409,36 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
   const current = tabs.find((t) => t.id === activeTab);
   const field = (key: keyof Target) => ({ id: `db-${key}`, size: 'sm' as const, value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value }) });
 
+  // --- The connect page ---
+  const isUp = (d: DockerDatabaseTarget) => !d.state || d.state === 'running';
+  const fits = (type: DbType, ...words: string[]) => (!only || only === type) && words.some((w) => w.toLowerCase().includes(find.trim().toLowerCase()));
+  const boxes = docker.filter((d) => fits(d.dbType, d.name, d.database, d.port)).sort((a, b) => a.name.localeCompare(b.name));
+  const up = boxes.filter(isUp);
+  const down = boxes.filter((d) => !isUp(d));
+  const recentShown = recent.filter((r) => fits(r.dbType, describe(r)));
+  const types = (Object.keys(ENGINES) as DbType[]).filter((t) => docker.some((d) => d.dbType === t) || recent.some((r) => r.dbType === t));
+  const connectForm = (
+    <form onSubmit={(e) => { e.preventDefault(); void connect(form, 'form'); }}>
+      <Section id="db-connection" title="New connection" note={currentServer.connectionType === 'local' ? undefined : 'The connection goes through SSH, so the database port can stay closed to the internet.'}>
+        <Field label="Type"><Select size="sm" value={form.dbType} onChange={(v) => setForm(blank(v as DbType))} options={Object.entries(ENGINES).map(([value, e]) => ({ value, label: e.label }))} /></Field>
+        {form.dbType === 'sqlite' ? <Field label="File" htmlFor="db-filePath"><Input {...field('filePath')} placeholder="/var/data/app.db" className="font-mono" /></Field> : (
+          <>
+            <Field label="Host and port" htmlFor="db-host"><span className="flex gap-1.5"><Input {...field('host')} /><Input {...field('port')} aria-label="Port" className="w-20 shrink-0" /></span></Field>
+            {form.dbType !== 'redis' && <Field label="User" htmlFor="db-username"><Input {...field('username')} /></Field>}
+            <Field label="Password" htmlFor="db-password">
+              <span className="relative flex items-center">
+                <Input {...field('password')} type={showPassword ? 'text' : 'password'} className="pr-8" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide' : 'Show'} className="wb-icon-btn absolute right-0">{showPassword ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />}</button>
+              </span>
+            </Field>
+            <Field label={form.dbType === 'redis' ? 'Number' : 'Database'} htmlFor="db-database"><Input {...field('database')} placeholder={form.dbType === 'redis' ? '0' : 'Leave empty to choose after connecting'} /></Field>
+          </>
+        )}
+        <Field label=""><Button size="sm" type="submit" loading={connecting === 'form'} disabled={!!connecting || (form.dbType === 'sqlite' && !form.filePath.trim())}>{form.dbType === 'sqlite' ? 'Open' : 'Connect'}</Button></Field>
+      </Section>
+    </form>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg-primary text-text-primary">
       {activeView === 'database' && sidebar && createPortal(
@@ -470,65 +509,60 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
       )}
       {(working || notice) && <div className="flex items-start gap-1 p-2"><div className="min-w-0 flex-1"><Message tone={working ? 'info' : notice!.tone}>{working || notice!.text}</Message></div>{!working && <button type="button" className="wb-icon-btn" title="Close" aria-label="Close message" onClick={() => setNotice(null)}><X size={12} /></button>}</div>}
       {!conn ? (
-        <div className="wb-page">
-          {error && <div className="p-3 pb-0"><Message>{error}</Message></div>}
-          {recent.length > 0 && (
-            <Section id="db-recent" title="Used before" flush>
-              {recent.map((r) => (
-                <div key={r.dbType + describe(r)} className="wb-list-row group">
-                  <Database size={14} strokeWidth={1.75} />
-                  <button type="button" className="flex min-w-0 flex-1 cursor-pointer gap-2 text-left" disabled={!!connecting} onClick={() => {
-                    // Passwords are not kept, so one from a running container is used, or it is asked for.
-                    const box = docker.find((d) => d.dbType === r.dbType && d.host === r.host && d.port === r.port && d.username === r.username);
-                    const target = { ...r, password: box?.password ?? '', container: box?.id };
-                    if (r.dbType === 'sqlite' || box) void connect(target, describe(r));
-                    else { setForm(target); setTimeout(() => document.getElementById('db-password')?.focus()); }
-                  }}>
-                    <span className="truncate font-mono">{describe(r)}</span><span className="text-text-muted">{ENGINES[r.dbType]?.label}</span>
-                  </button>
-                  <button type="button" className="wb-icon-btn end" title="Forget" aria-label={`Forget ${describe(r)}`} onClick={() => { const list = recent.filter((x) => x !== r); localStorage.setItem(recentKey(serverId), JSON.stringify(list)); setRecent(list); }}><X size={12} /></button>
+        <ConnectPage
+          error={error}
+          onEdit={() => { setError(''); setFormOpen(true); }}
+          bar={
+            <>
+              <Input size="sm" className="w-56" leftIcon={<Search />} value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFind(''); }} placeholder="Find a database" aria-label="Find a database" />
+              {types.length > 1 && (
+                <div role="group" aria-label="Type" className="wb-segmented text-xs">
+                  {['' as const, ...types].map((t) => <button key={t || 'all'} type="button" aria-pressed={only === t} onClick={() => setOnly(t)}>{t ? SHORT[t] : 'All'}</button>)}
                 </div>
-              ))}
+              )}
+              <span className="ml-auto flex items-center gap-1.5">
+                <button type="button" onClick={() => void findDocker()} disabled={dockerLoading} className="wb-icon-btn" title="Look for containers again" aria-label="Look for databases again"><RefreshCw size={13} className={dockerLoading ? 'animate-spin' : ''} /></button>
+                <Button size="sm" variant={formOpen ? 'outline' : 'primary'} aria-expanded={formOpen} onClick={() => { setFormOpen(!formOpen); if (!formOpen) setForm(blank(form.dbType)); }}>{formOpen ? 'Close form' : <><Plus size={13} />New connection</>}</Button>
+              </span>
+            </>
+          }
+        >
+          {formOpen && connectForm}
+          {recentShown.length > 0 && (
+            <Section id="db-recent" title="Used before" flush>
+              {recentShown.map((r) => {
+                // Passwords are not kept, so one from a running container is used, or it is asked for.
+                const box = docker.find((d) => d.dbType === r.dbType && d.host === r.host && d.port === r.port && d.username === r.username && isUp(d));
+                const target = { ...r, password: box?.password ?? '', container: box?.id };
+                const name = r.dbType === 'sqlite' ? r.filePath.split(/[\\/]/).pop()! : box?.name ?? r.database ?? r.host;
+                return (
+                  <DatabaseRow key={r.dbType + describe(r)} type={r.dbType} name={name || r.host} detail={describe(r)} busy={connecting === describe(r)} disabled={!!connecting}
+                    onConnect={() => { if (r.dbType === 'sqlite' || box) void connect(target, describe(r)); else { setForm(target); setFormOpen(true); setTimeout(() => document.getElementById('db-password')?.focus()); } }}>
+                    <button type="button" className="wb-icon-btn" title="Forget" aria-label={`Forget ${describe(r)}`} onClick={() => { const list = recent.filter((x) => x !== r); localStorage.setItem(recentKey(serverId), JSON.stringify(list)); setRecent(list); }}><X size={12} /></button>
+                  </DatabaseRow>
+                );
+              })}
             </Section>
           )}
-          <Section id="db-docker" title="Running in Docker" count={docker.length || undefined} flush actions={<button type="button" onClick={() => void findDocker()} disabled={dockerLoading} className="wb-icon-btn" title="Look again" aria-label="Look for databases again"><RefreshCw size={12} className={dockerLoading ? 'animate-spin' : ''} /></button>}>
+          <Section id="db-docker" title="Running in Docker" count={up.length || undefined} flush>
             {dockerError ? <div className="px-3"><Message>{dockerError}</Message></div>
-              : !docker.length ? <p className="wb-note px-3">{dockerLoading ? 'Looking…' : 'No database containers are running here.'}</p>
-                : docker.map(({ id, name, image, source, state: _s, status: _t, ...t }) => {
+              : !up.length ? <p className="wb-note px-3">{dockerLoading ? 'Looking for databases…' : find || only ? 'None matches.' : 'No database container is running here.'}</p>
+                : up.map(({ id, name, image, source, state: _s, status: _t, ...t }) => {
                   const target: Target = { ...t, filePath: '', container: id };
                   return (
-                    <div key={id} className="wb-list-row !py-0 !pr-1.5">
-                      <Database size={14} strokeWidth={1.75} />
-                      <button type="button" className="flex min-h-[26px] min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" disabled={!!connecting} title={`${image.startsWith('sha256:') ? '' : `${image}\n`}${describe(target)}${source === 'container-ip' ? '\nThrough the container’s own address' : ''}`} onClick={() => void connect(target, name)}>
-                        <span className="w-60 shrink-0 truncate">{name}</span>
-                        <span className="truncate text-text-muted">{ENGINES[t.dbType]?.label ?? t.dbType}{t.database && t.dbType !== 'redis' ? `, ${t.database}` : ''}</span>
-                        <span className="ml-auto text-text-muted">{connecting === name ? 'Connecting…' : t.port}</span>
-                      </button>
-                      {t.dbType === 'redis' ? <span className="w-6 shrink-0" /> : <button type="button" className="wb-icon-btn" title="Download" aria-label={`Download ${name}`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Download', downloadMenu(target, t.database || name))}><Download size={13} /></button>}
-                    </div>
+                    <DatabaseRow key={id} type={t.dbType} name={name} detail={t.dbType === 'redis' ? '' : t.database} port={t.port} busy={connecting === name} disabled={!!connecting} onConnect={() => void connect(target, name)}
+                      title={`${image.startsWith('sha256:') ? '' : `${image}\n`}${describe(target)}${source === 'container-ip' ? '\nThrough the container’s own address' : ''}`}>
+                      {t.dbType !== 'redis' && <button type="button" className="wb-icon-btn" title="Download" aria-label={`Download ${name}`} aria-haspopup="menu" onClick={(e) => showMenu(e.currentTarget, 'Download', downloadMenu(target, t.database || name))}><Download size={13} /></button>}
+                    </DatabaseRow>
                   );
                 })}
           </Section>
-          <form onSubmit={(e) => { e.preventDefault(); void connect(form, 'form'); }}>
-            <Section id="db-connection" title="Connect to another database" note={currentServer.connectionType === 'local' ? undefined : 'The connection goes through SSH, so the database port can stay closed to the internet.'}>
-              <Field label="Type"><Select size="sm" value={form.dbType} onChange={(v) => setForm(blank(v as DbType))} options={Object.entries(ENGINES).map(([value, e]) => ({ value, label: e.label }))} /></Field>
-              {form.dbType === 'sqlite' ? <Field label="File" htmlFor="db-filePath"><Input {...field('filePath')} placeholder="/var/data/app.db" className="font-mono" /></Field> : (
-                <>
-                  <Field label="Host and port" htmlFor="db-host"><span className="flex gap-1.5"><Input {...field('host')} /><Input {...field('port')} aria-label="Port" className="w-20 shrink-0" /></span></Field>
-                  {form.dbType !== 'redis' && <Field label="User" htmlFor="db-username"><Input {...field('username')} /></Field>}
-                  <Field label="Password" htmlFor="db-password">
-                    <span className="relative flex items-center">
-                      <Input {...field('password')} type={showPassword ? 'text' : 'password'} className="pr-8" />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide' : 'Show'} className="wb-icon-btn absolute right-0">{showPassword ? <EyeOffIcon size={13} /> : <EyeIcon size={13} />}</button>
-                    </span>
-                  </Field>
-                  <Field label={form.dbType === 'redis' ? 'Number' : 'Database'} htmlFor="db-database"><Input {...field('database')} placeholder={form.dbType === 'redis' ? '0' : 'Leave empty to choose after connecting'} /></Field>
-                </>
-              )}
-              <Field label=""><Button size="sm" type="submit" loading={connecting === 'form'} disabled={!!connecting || (form.dbType === 'sqlite' && !form.filePath.trim())}>{form.dbType === 'sqlite' ? 'Open' : 'Connect'}</Button></Field>
+          {down.length > 0 && (
+            <Section id="db-docker-stopped" title="Stopped" count={down.length} startFolded flush note="Start a container in Docker to connect to it.">
+              {down.map((d) => <DatabaseRow key={d.id} type={d.dbType} name={d.name} detail={d.dbType === 'redis' ? '' : d.database} stopped />)}
             </Section>
-          </form>
-        </div>
+          )}
+        </ConnectPage>
       ) : (
         <>
           <input ref={importFileInputRef} type="file" accept=".sql,application/sql,text/sql,text/plain" className="hidden" onChange={(e) => handleImportSqlFile(e.target.files?.[0] || null)} />
@@ -555,6 +589,39 @@ export function DatabaseView({ currentServer, proxy, activeView, connectedSqlite
           {!tabs.length && <p className="p-3 text-xs text-text-muted">Pick a table on the left, or start a new query with +.</p>}
         </>
       )}
+    </div>
+  );
+}
+
+const SHORT: Record<DbType, string> = { mysql: 'MySQL', postgres: 'PostgreSQL', redis: 'Redis', sqlite: 'SQLite' };
+const TINT: Record<DbType, string> = { mysql: '#e08a2e', postgres: '#4a8fd6', redis: '#d9534f', sqlite: '#3f9c8f' };
+
+function ConnectPage({ error, onEdit, bar, children }: { error: string; onEdit: () => void; bar: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1">{bar}</div>
+      <div className="wb-page">
+        {error && <div className="flex items-start gap-2 p-3 pb-1"><div className="min-w-0 flex-1"><Message>{error}</Message></div><Button size="sm" variant="outline" onClick={onEdit}>Check the details</Button></div>}
+        {children}
+      </div>
+    </>
+  );
+}
+
+/** One database that can be opened: its type, its name, what is in it, and the actions at the end. */
+function DatabaseRow({ type, name, detail, port, title, stopped, busy, disabled, onConnect, children }: { type: DbType; name: string; detail: string; port?: string; title?: string; stopped?: boolean; busy?: boolean; disabled?: boolean; onConnect?: () => void; children?: ReactNode }) {
+  return (
+    <div className="wb-list-row db-row group" data-stopped={stopped || undefined}>
+      <button type="button" className="db-row-main" title={title} disabled={disabled || stopped} onClick={onConnect}>
+        <span className="flex min-w-0 items-center gap-2"><Database size={14} strokeWidth={1.75} className="shrink-0" style={{ color: stopped ? undefined : TINT[type] }} /><span className="truncate">{name}</span></span>
+        <span className="text-text-muted">{SHORT[type]}</span>
+        <span className="truncate text-text-muted">{detail}</span>
+        <span className="tabular-nums text-text-muted">{port}</span>
+      </button>
+      <span className="flex w-28 shrink-0 items-center justify-end gap-1">
+        {children}
+        {!stopped && <Button size="sm" variant="outline" tabIndex={-1} disabled={disabled} onClick={onConnect}>{busy ? 'Opening…' : 'Connect'}</Button>}
+      </span>
     </div>
   );
 }

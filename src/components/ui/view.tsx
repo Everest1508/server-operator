@@ -77,6 +77,15 @@ export function Field({ label, hint, htmlFor, children }: { label: string; hint?
   );
 }
 
+/** On or off, with its label on the left like any other field. */
+export function SwitchField({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Field label={label} hint={hint}>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className="wb-switch my-1"><span /></button>
+    </Field>
+  );
+}
+
 export type Tone = 'success' | 'warning' | 'error' | 'accent' | 'muted';
 
 /** A state as a dot and a word. */

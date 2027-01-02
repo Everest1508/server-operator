@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Ellipsis, Folder, Loader2, Play, Plus, RefreshCw, Search, Square, X } from 'lucide-react';
+import { Check, Ellipsis, Loader2, Play, Plus, RefreshCw, Search, Square, X } from 'lucide-react';
 import { fileApi, type Access } from '../explorer/fileApi';
 import { saveFile } from '../explorer/dialogs';
 import type { ProxySettings, ServerConnection } from '../types';
 import { joinRemotePath } from '../utils/remotePath';
 import { confirmDialog } from '../utils/confirm';
-import { BranchLabel } from '../contexts/GitBranchContext';
+import { ProjectSwitcher } from '../explorer/ProjectSwitcher';
 import { runCommand } from '../workbench/commands';
 import { showMenu, type MenuEntry } from '../workbench/Menu';
 import { useStore } from '../workbench/store';
@@ -21,51 +21,12 @@ const PINS = 'serop-pinned';
 const ORDER = 'serop-file-order';
 const HIDDEN = 'serop-hidden-files';
 
-const folderName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
 /** deploy.serop is shown as Deploy. */
 const groupName = (file: string) => { const n = file.replace(/\.serop$/i, '').replace(/[-_]+/g, ' '); return n.charAt(0).toUpperCase() + n.slice(1); };
 
 function ago(at: number) {
   const s = Math.max(0, (Date.now() - at) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
-}
-
-/** The project in one line. Opens into the list of all of them. */
-function ProjectSwitcher({ paths, active, onSelect }: { paths: string[]; active: string; onSelect: (path: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState('');
-  const close = () => { setOpen(false); setFilter(''); };
-  const shown = paths.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase()));
-  const pick = (path: string) => { onSelect(path); close(); };
-  return (
-    <div className="shrink-0 border-b border-border" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); } }}>
-      <button type="button" className="wb-list-row !min-h-[34px]" aria-expanded={open} aria-label={`Project: ${folderName(active)}. Switch project`} onClick={() => (open ? close() : setOpen(true))}>
-        <Folder size={14} strokeWidth={1.75} />
-        <span className="min-w-[45%] flex-1 truncate text-[13px] font-medium text-text-primary">{folderName(active) || 'Choose a project'}</span>
-        <span className="end !flex-initial flex min-w-0 items-center gap-2"><BranchLabel dir={active} /><ChevronDown size={13} className={open ? 'rotate-180' : ''} /></span>
-      </button>
-      {open && (
-        <div className="border-t border-border pb-1">
-          {paths.length > 6 && (
-            <div className="px-3 py-1.5">
-              <Input size="sm" autoFocus leftIcon={<Search />} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a project" aria-label="Find a project"
-                onKeyDown={(e) => { if (e.key === 'Enter' && shown.length) pick(shown[0]); }} />
-            </div>
-          )}
-          <div role="listbox" aria-label="Projects" className="max-h-[45vh] overflow-y-auto">
-            {shown.map((path) => (
-              <button key={path} type="button" role="option" aria-selected={path === active} onClick={() => pick(path)} className="wb-list-row" title={path}>
-                <span className="truncate">{folderName(path)}</span>
-                <span className="end min-w-0"><BranchLabel dir={path} /></span>
-              </button>
-            ))}
-            {!shown.length && <p className="wb-note px-3 py-1">No project matches.</p>}
-          </div>
-          <p className="wb-note px-3 pt-1">To add one, right-click its folder in the file explorer.</p>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function RunState({ run }: { run: Run }) {

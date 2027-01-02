@@ -242,6 +242,7 @@ const { registerThemeHandlers } = require('./themes');
 const { registerFileOps } = require('./fileOps');
 const { registerDbOps } = require('./dbOps');
 const { registerDbExport } = require('./dbExport');
+const { registerMcp } = require('./mcp');
 const { shellInit, understandsInit } = require('./shellInit');
 
 let mainWindow;
@@ -500,6 +501,7 @@ function createWindow() {
 registerHostKeyHandlers();
 secrets.registerSecretHandlers();
 registerThemeHandlers(log);
+registerMcp({ app, ipcMain, getWindow: () => mainWindow, Notification, log });
 registerFileOps({
   ipcMain, dialog, errMsg, isLocalWorkspace, ensureLocalWorkspace, assertInProjectScope,
   getOrCreateConnection, getOrCreateSftp, openSftp, isBinaryBuffer, isSandboxed: isDummy,
@@ -1094,8 +1096,25 @@ function localShellCommand(cols, rows) {
     : { bin: script, args: ['-qfec', start, '/dev/null'], pty: true };
 }
 
+/**
+ * Windows has no `script`, so its terminal comes from a module. Through plain pipes cmd.exe shows nothing that is typed and
+ * ignores the Enter key. Null when the module cannot start, such as on a Windows older than 1809.
+ */
+function openWindowsPty(cwd, cols, rows) {
+  const name = '@lydell/node-pty-win32-x64';
+  try {
+    // Its helper files have to be real files, outside the app's archive. By path, Node does not look up the main file itself.
+    const pty = require(app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', name, 'lib', 'index.js') : name);
+    return pty.spawn(process.env.COMSPEC || 'cmd.exe', [], { name: 'xterm-256color', cols: Math.floor(Number(cols)) || 80, rows: Math.floor(Number(rows)) || 24, cwd, env: { ...process.env, COLORTERM: 'truecolor' } });
+  } catch (e) {
+    log('windows terminal not available', { error: errMsg(e) });
+    return null;
+  }
+}
+
 /** Ends a local shell and what runs in it. Ending only `script` is not enough: bash ignores it while text is typed. */
 function endLocalShell(s) {
+  if (s.win) { try { s.win.kill(); } catch { /* already gone */ } return; }
   if (!s.proc || s.proc.exitCode !== null) return;
   if (s.pid) try { process.kill(s.pid, 'SIGHUP'); } catch { /* already gone */ }
   s.proc.kill();
@@ -1107,6 +1126,19 @@ function registerShellHandlers() {
       if (isLocalWorkspace(connection)) {
         const cwd = ensureLocalWorkspace(connection);
         return await new Promise((resolve) => {
+          const win = process.platform === 'win32' ? openWindowsPty(cwd, cols, rows) : null;
+          if (win) {
+            const shellId = 'shell-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+            shells.set(shellId, { local: true, win });
+            win.onData((data) => sendShellOutput(shellId, data));
+            win.onExit(() => {
+              shells.delete(shellId);
+              sendShellOutput(shellId, '\r\n[Shell closed]\r\n');
+              sendShellStatus(shellId, 'closed');
+            });
+            resolve({ ok: true, shellId });
+            return;
+          }
           const { bin, args, pty } = localShellCommand(cols, rows);
           // Without a PTY, ask tools to colour their output anyway.
           const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', CLICOLOR: '1', ...(pty ? {} : { CLICOLOR_FORCE: '1', FORCE_COLOR: '1' }) };
@@ -1114,6 +1146,7 @@ function registerShellHandlers() {
           const shellId = 'shell-' + Date.now() + '-' + Math.random().toString(36).slice(2);
           const entry = { local: true, proc, tty: null };
           shells.set(shellId, entry);
+          if (process.platform === 'win32') setTimeout(() => sendShellOutput(shellId, 'This is a basic terminal: what you type is not shown until you press Enter. Windows 10 (1809) or later has the full one.\r\n'), 300);
           proc.stdout.setEncoding('utf8'); // keeps characters split across chunks whole
           proc.stdout.on('data', (data) => {
             const marker = pty && !entry.tty && LOCAL_TTY_MARKER.exec(data);
@@ -1207,6 +1240,7 @@ function registerShellHandlers() {
   ipcMain.handle('server:shell-resize', (_, { shellId, cols, rows }) => {
     const s = shells.get(shellId);
     if (!s || !(cols > 0) || !(rows > 0)) return;
+    if (s.win) { try { s.win.resize(Math.floor(cols), Math.floor(rows)); } catch { /* just closed */ } return; }
     if (s.local) {
       if (!s.tty || !s.tty.startsWith('/dev/')) return;
       const flag = process.platform === 'darwin' ? '-f' : '-F';
@@ -1219,7 +1253,10 @@ function registerShellHandlers() {
   ipcMain.handle('server:shell-write', (_, { shellId, data }) => {
     const s = shells.get(shellId);
     if (!s) return;
+    // Enter is a carriage return in a Windows terminal, and both characters through a pipe.
+    if (s.win) { s.win.write(data.replace(/\r?\n/g, '\r')); return; }
     if (s.local) {
+      if (process.platform === 'win32') data = data.replace(/\r\n|\r|\n/g, '\r\n');
       if (s.proc && !s.proc.killed) s.proc.stdin.write(data);
       return;
     }
@@ -1372,24 +1409,28 @@ function firstContainerIp(container) {
   return '';
 }
 
+/** Which database server a container runs. An app that only carries the login of one in its settings is none. */
 function detectDockerDbType(container, env) {
-  const text = [
-    container?.Name,
-    container?.Config?.Image,
-    container?.Config?.Hostname,
-    ...(container?.Config?.Cmd || []),
-  ].join(' ').toLowerCase();
+  const entry = [container?.Config?.Entrypoint || []].flat().map(String);
+  // docker-entrypoint.sh starts what comes after it, so it says nothing by itself.
+  const command = [...(/entrypoint/.test(entry[0] || '') ? [] : entry), ...(container?.Config?.Cmd || [])].map(String);
+  const text = [container?.Name, container?.Config?.Image, container?.Config?.Hostname, ...command].join(' ').toLowerCase();
+  const type = /postgres|postgis|timescale/.test(text) || env.POSTGRES_DB || env.POSTGRES_USER ? 'postgres'
+    : /mariadb|mysql/.test(text) || env.MYSQL_DATABASE || env.MARIADB_DATABASE || env.MYSQL_ROOT_PASSWORD || env.MARIADB_ROOT_PASSWORD ? 'mysql'
+      : /redis|valkey/.test(text) || env.REDIS_PASSWORD ? 'redis' : null;
+  if (!type) return null;
 
-  if (text.includes('postgres') || text.includes('postgis') || text.includes('timescale') || env.POSTGRES_DB || env.POSTGRES_USER) {
-    return 'postgres';
-  }
-  if (text.includes('mariadb') || text.includes('mysql') || env.MYSQL_DATABASE || env.MARIADB_DATABASE || env.MYSQL_ROOT_PASSWORD || env.MARIADB_ROOT_PASSWORD) {
-    return 'mysql';
-  }
-  if (text.includes('redis') || env.REDIS_PASSWORD) {
-    return 'redis';
-  }
-  return null;
+  const [port, server, image] = {
+    postgres: ['5432/tcp', /\bpostgres\s+-|\bexec postgres\b|\bpg_ctl\b/, /postgres|postgis|timescale/],
+    mysql: ['3306/tcp', /\b(mysqld|mariadbd)\b/, /mysql|mariadb/],
+    redis: ['6379/tcp', /\b(redis|valkey)-server\b/, /redis|valkey/],
+  }[type];
+  const listens = port in (container?.Config?.ExposedPorts || {}) || port in (container?.NetworkSettings?.Ports || {});
+  if (!listens && !image.test(String(container?.Config?.Image || '').toLowerCase())) return null;
+  // A database image that runs a script instead, such as a nightly backup.
+  const first = (command[0] || '').split('/').pop();
+  if (/^(sh|bash|ash|crond?|sleep|tail)$/.test(first) && !server.test(command.join(' '))) return null;
+  return type;
 }
 
 function dockerDbDefaults(dbType, env) {

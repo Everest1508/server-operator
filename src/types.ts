@@ -10,7 +10,6 @@ export interface FeatureFlags {
   database: boolean;
   firewall: boolean;
   aiAssistant: boolean;
-  shortcuts: boolean;
   serverAdmin: boolean;
   configCreators: boolean;
   notes: boolean;
@@ -25,7 +24,6 @@ export const DEFAULT_FLAGS: FeatureFlags = {
   database: true,
   firewall: true,
   aiAssistant: true,
-  shortcuts: true,
   serverAdmin: true,
   configCreators: true,
   notes: true,

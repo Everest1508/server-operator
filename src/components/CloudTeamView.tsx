@@ -34,6 +34,7 @@ export function CloudTeamView({ onConnectServer, connectingToId }: CloudTeamView
   const [error, setError] = useState('');
 
   const loadData = async () => {
+    if (user?.isGuest) return; // nothing to load without an account
     try {
       const [teamsRes, projectsRes] = await Promise.all([
         listTeams(),

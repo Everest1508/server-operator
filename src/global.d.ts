@@ -143,6 +143,8 @@ export interface ServerOperatorAPI {
   disconnectDatabase: (opts: { serverId: string }) => Promise<{ ok: boolean; error?: string }>;
   /** See src/database/dbApi.ts for the actions and their types. */
   db: (action: string, opts: { serverId: string } & Record<string, unknown>) => Promise<any>;
+  /** electron/mcp.js: state, enable, result or attention. */
+  mcp?: (action: string, opts?: Record<string, unknown>) => Promise<any>;
   /** electron/dbExport.js: save, text or cancel. */
   dbExport: (action: string, opts: Record<string, unknown>) => Promise<any>;
   exportDatabaseSql: (opts: { serverId: string; mode: 'schema' | 'data' | 'full' }) => Promise<{ ok: boolean; sql?: string; filename?: string; error?: string }>;

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RotateCcw, Search, X } from 'lucide-react';
 import { eventToKey, findConflicts, formatKey, getCommands, isKeyCustomised, isUsableShortcut, keyFor, resetAllKeys, setKey, setRecordingShortcut, useKeyOverrides, type Command } from './commands';
 import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Section } from '../components/ui/view';
 import { confirmDialog } from '../utils/confirm';
 
 const SCOPE_LABEL = { global: 'Everywhere', files: 'Editor', terminal: 'Terminal' };
@@ -63,18 +65,11 @@ export function KeyboardSettings() {
   const stop = useMemo(() => () => setEditing(null), []);
 
   return (
-    <div className="p-6 max-w-4xl space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-auto">
-          <h2 className="text-sm font-bold text-text-primary">Keyboard shortcuts</h2>
-          <p className="text-xs text-text-secondary mt-0.5">
-            {conflictCount ? `${conflictCount} commands share a shortcut.` : 'No conflicts.'} Inside a terminal, plain Ctrl+letter keys go to the shell.
-          </p>
-        </div>
-        <label className="wb-bar-search w-56"><Search size={12} aria-hidden /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Command or key" aria-label="Search shortcuts" /></label>
-        <Button size="sm" variant="outline" disabled={!Object.keys(overrides).length} onClick={async () => { if (await confirmDialog('Put every shortcut back to its default?', { title: 'Reset shortcuts', confirmLabel: 'Reset', server: null })) resetAllKeys(); }}>Reset all</Button>
-      </div>
-      <table className="wb-keys">
+    <div className="wb-page">
+      <Section id="settings-keys" title="Keyboard shortcuts" note={`${conflictCount ? `${conflictCount} commands share a shortcut.` : 'Click a shortcut to change it.'} Inside a terminal, plain Ctrl+letter keys go to the shell.`}
+        actions={<Button size="sm" variant="ghost" disabled={!Object.keys(overrides).length} onClick={async () => { if (await confirmDialog('Put every shortcut back to its default?', { title: 'Reset shortcuts', confirmLabel: 'Reset', server: null })) resetAllKeys(); }}>Reset all</Button>}>
+      <div className="max-w-64"><Input size="sm" leftIcon={<Search />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Command or key" aria-label="Search shortcuts" /></div>
+      <table className="wb-keys max-w-[960px]">
         <thead><tr><th scope="col">Command</th><th scope="col">Shortcut</th><th scope="col">Where</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {shown.map((c) => {
@@ -103,7 +98,8 @@ export function KeyboardSettings() {
           })}
         </tbody>
       </table>
-      {!shown.length && <p className="wb-palette-empty">No command matches “{query}”.</p>}
+      {!shown.length && <p className="wb-note">No command matches “{query}”.</p>}
+      </Section>
     </div>
   );
 }

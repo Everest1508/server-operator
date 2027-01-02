@@ -563,7 +563,7 @@ export function DeployView({
           {/* Left: Terminal */}
           <div
             style={{
-              flex: showRightPanel ? `0 0 ${deploySplitPercent}%` : '1 1 100%',
+              flex: showRightPanel ? `0 1 ${deploySplitPercent}%` : '1 1 100%',
               minWidth: 200,
               maxWidth: !showRightPanel ? '100%' : (deploySplitPercent === 100 ? '100%' : undefined),
             }}

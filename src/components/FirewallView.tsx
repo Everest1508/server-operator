@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
-import { ShieldCheck, ShieldOff, RefreshCw, Plus, Trash2, Lock, Unlock, Globe, Layers, ScanSearch } from 'lucide-react';
-import { Message, Status, ViewBar } from './ui/view';
+import { RefreshCw, Plus, Trash2, Globe, ScanSearch } from 'lucide-react';
+import { Message, Section, Status, ViewBar } from './ui/view';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Select } from './Select';
 import { confirmDialog } from '../utils/confirm';
@@ -15,10 +15,9 @@ interface FirewallViewProps {
 
 interface OpenPort {
   proto: string;
-  localAddress: string;
   port: string;
   process: string;
-  state: string;
+  addresses: string[];
 }
 
 interface UfwRule {
@@ -286,90 +285,59 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
         onChange={(id) => { setTab(id); if (id === 'ports' && openPorts.length === 0) loadOpenPorts(); if (id === 'firewall' && ufwStatus === null) loadUfw(); }}
       />
 
-      <div className="flex-1 overflow-auto p-3 min-h-0">
+      <div className="wb-page">
 
         {/* ── Security check ── */}
-        {tab === 'security' && <SecurityScan currentServer={currentServer} proxy={proxy} />}
+        {tab === 'security' && <div className="p-3"><SecurityScan currentServer={currentServer} proxy={proxy} /></div>}
 
         {/* ── Open Ports ── */}
         {tab === 'ports' && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between select-none">
-              <h3 className="text-sm font-semibold text-text-primary">Ports this server is listening on</h3>
-              <Button variant="outline" size="sm" onClick={loadOpenPorts} disabled={portsLoading}>
-                <RefreshCw size={12} className={portsLoading ? 'animate-spin text-accent' : ''} /> Refresh
-              </Button>
-            </div>
-
+          <Section id="fw-ports" title="Open ports" count={openPorts.length || undefined} note="What this server listens on. The firewall may still block a port from outside." actions={<Reload busy={portsLoading} onClick={loadOpenPorts} />}>
             {portsError && <ErrorBox text={portsError} />}
-
-            {openPorts.length === 0 && !portsLoading && !portsError && (
-              <EmptyState icon={<Globe size={20} />} text='Select Refresh to list the ports this server is listening on.' />
-            )}
-
-            {portsLoading && <LoadingRow />}
-
+            {portsLoading && !openPorts.length && <LoadingRow />}
+            {!openPorts.length && !portsLoading && !portsError && <p className="wb-note">Nothing found.</p>}
             {openPorts.length > 0 && (
               <table className="wb-grid">
-                <thead>
-                  <tr>
-                    {['Port', 'Protocol', 'Address', 'State', 'Process'].map(h => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/10">
-                  {openPorts.map((p, i) => (
-                    <tr key={i} className="hover:bg-bg-tertiary/20">
-                      <td className="px-3 py-1.5 font-bold text-accent">{p.port}</td>
-                      <td className="px-3 py-1.5 text-text-secondary">{p.proto}</td>
-                      <td className="px-3 py-1.5 text-text-muted">{p.localAddress}</td>
-                      <td className="px-3 py-1.5">
-                        <Status tone={p.state === 'LISTEN' ? 'success' : 'muted'}>{p.state === 'LISTEN' ? 'Listening' : p.state === 'UNCONN' ? 'Open' : p.state}</Status>
-                      </td>
-                      <td className="px-3 py-1.5 text-text-muted truncate max-w-[180px]">{p.process || '—'}</td>
-                    </tr>
-                  ))}
+                <thead><tr>{['Port', 'Protocol', 'Program', 'Reachable from', 'Address'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {openPorts.map((p) => {
+                    const from = reach(p.addresses);
+                    return (
+                      <tr key={`${p.proto}:${p.port}:${p.process}`}>
+                        <td className="font-medium tabular-nums">{p.port}</td>
+                        <td className="text-text-secondary">{p.proto.toUpperCase()}</td>
+                        <td>{p.process || <span className="text-text-muted" title="Only root can see the program of another user">not shown</span>}</td>
+                        <td><Status tone={from.tone}>{from.text}</Status></td>
+                        <td className="font-mono text-text-muted" title={p.addresses.join('\n')}>{p.addresses.slice(0, 2).join(', ')}{p.addresses.length > 2 && ` +${p.addresses.length - 2}`}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
-          </div>
+          </Section>
         )}
 
         {/* ── UFW Rules ── */}
         {tab === 'firewall' && (
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between select-none">
-              <div className="flex items-center gap-3">
-                <h3 className="text-sm font-semibold text-text-primary">Firewall (UFW)</h3>
-                {ufwEnabled !== null && (
-                  <Status tone={ufwEnabled ? 'success' : 'error'}>{ufwEnabled ? 'On' : 'Off'}</Status>
-                )}
-              </div>
-              <div className="flex gap-2">
-                {ufwEnabled !== null && (
-                  <Button variant={ufwEnabled ? 'softDestructive' : 'outline'} size="sm" onClick={handleToggleUfw} disabled={actionLoading === 'toggle'}>
-                    {actionLoading === 'toggle' ? <RefreshCw size={11} className="animate-spin" /> : ufwEnabled ? <ShieldOff size={11} /> : <ShieldCheck size={11} />}
-                    {ufwEnabled ? 'Turn off' : 'Turn on'}
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={loadUfw} disabled={ufwLoading}>
-                  <RefreshCw size={12} className={ufwLoading ? 'animate-spin text-accent' : ''} /> Refresh
-                </Button>
-              </div>
-            </div>
-
+          <Section id="fw-rules" title="Firewall (UFW)" count={ufwRules.length || undefined} actions={
+            <span className="flex items-center gap-2">
+              {ufwEnabled !== null && <Status tone={ufwEnabled ? 'success' : 'error'}>{ufwEnabled ? 'On' : 'Off'}</Status>}
+              {ufwEnabled !== null && <Button variant={ufwEnabled ? 'softDestructive' : 'outline'} size="sm" onClick={handleToggleUfw} loading={actionLoading === 'toggle'}>{ufwEnabled ? 'Turn off' : 'Turn on'}</Button>}
+              <Reload busy={ufwLoading} onClick={loadUfw} />
+            </span>
+          }>
             {ufwError && <ErrorBox text={ufwError} />}
             {actionMsg && <ActionMsg msg={actionMsg} />}
-            {ufwLoading && <LoadingRow />}
+            {ufwLoading && ufwStatus === null && <LoadingRow />}
 
             {/* Add rule form */}
             {ufwStatus !== null && (
               <div className="flex flex-col gap-2 border-b border-border pb-3">
-                <h4 className="text-xs font-semibold text-text-secondary select-none">Add a rule</h4>
+                <h4 className="text-xs text-text-muted select-none">Add a rule</h4>
                 <div className="flex flex-wrap gap-2 items-end">
                   <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary">Action</label>
+                    <label className="text-xs text-text-secondary">Action</label>
                     <Select
                       value={ruleAction}
                       onChange={val => setRuleAction(val as any)}
@@ -382,11 +350,11 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary">Port</label>
+                    <label className="text-xs text-text-secondary">Port</label>
                     <Input size="sm" type="text" aria-label="Port" value={rulePort} onChange={e => setRulePort(e.target.value)} placeholder="80 or 8000:9000" className="w-32" />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary">Proto</label>
+                    <label className="text-xs text-text-secondary">Protocol</label>
                     <Select
                       value={ruleProto}
                       onChange={val => setRuleProto(val as any)}
@@ -400,7 +368,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-text-secondary">From (IP or any)</label>
+                    <label className="text-xs text-text-secondary">From</label>
                     <Input size="sm" type="text" aria-label="From" value={ruleFrom} onChange={e => setRuleFrom(e.target.value)} placeholder="any" className="w-36" />
                   </div>
                   <Button onClick={handleAddRule} disabled={!rulePort.trim() || actionLoading === 'add'}>
@@ -416,24 +384,24 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
               <table className="wb-grid">
                 <thead>
                   <tr>
-                    <th className="px-3 py-2 font-medium">#</th>
-                    <th className="px-3 py-2 font-medium">To</th>
-                    <th className="px-3 py-2 font-medium">Action</th>
-                    <th className="px-3 py-2 font-medium">From</th>
-                    <th className="px-3 py-2 font-medium"></th>
+                    <th>#</th>
+                    <th>To</th>
+                    <th>Action</th>
+                    <th>From</th>
+                    <th></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/10">
+                <tbody>
                   {ufwRules.map((r, i) => (
-                    <tr key={i} className="hover:bg-bg-tertiary/20">
-                      <td className="px-3 py-1.5 text-text-muted">{i + 1}</td>
-                      <td className="px-3 py-1.5 font-bold text-text-primary">{r.to}</td>
-                      <td className="px-3 py-1.5">
+                    <tr key={i}>
+                      <td className="text-text-muted">{i + 1}</td>
+                      <td className="font-medium">{r.to}</td>
+                      <td>
                         <Status tone={r.action.includes('ALLOW') ? 'success' : 'error'}>{r.action}</Status>
                       </td>
-                      <td className="px-3 py-1.5 text-text-muted">{r.from}</td>
-                      <td className="px-3 py-1.5">
-                        <button type="button" aria-label={`Delete rule ${i + 1}`} title="Delete rule" onClick={() => handleDeleteRule(r, i)} disabled={actionLoading === `del-${i}`} className="p-1 rounded-lg text-error/60 hover:bg-error/10 hover:text-error disabled:opacity-40 cursor-pointer transition-colors">
+                      <td className="text-text-muted">{r.from}</td>
+                      <td>
+                        <button type="button" aria-label={`Delete rule ${i + 1}`} title="Delete rule" onClick={() => handleDeleteRule(r, i)} disabled={actionLoading === `del-${i}`} className="wb-icon-btn" data-danger>
                           {actionLoading === `del-${i}` ? <RefreshCw size={11} className="animate-spin" /> : <Trash2 size={11} />}
                         </button>
                       </td>
@@ -444,63 +412,33 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
             )}
 
             {ufwStatus !== null && ufwRules.length === 0 && !ufwLoading && (
-              <EmptyState icon={<Lock size={18} />} text="No firewall rules yet. Add one above." />
+              <p className="wb-note">No rules yet. Add one above.</p>
             )}
-          </div>
+          </Section>
         )}
 
         {/* ── Security Groups ── */}
         {tab === 'groups' && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between select-none">
-            </div>
-            <p className="text-xs text-text-muted leading-relaxed">A preset adds the usual Allow rules for a role in one go. You can review or delete each rule afterwards in Firewall rules.</p>
-
-            {actionMsg && <ActionMsg msg={actionMsg} />}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {PRESET_GROUPS.map(group => (
-                <div key={group.name} className="flex flex-col gap-2 border-b border-border pb-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Layers size={14} className="text-accent" />
-                      <span className="text-xs font-bold text-text-primary">{group.name}</span>
-                    </div>
-                    <Button variant="soft" size="sm"
-                      onClick={() => applySecurityGroup(group)}
-                      disabled={actionLoading === `group-${group.name}`}
-                    >
-                      {actionLoading === `group-${group.name}` ? <RefreshCw size={10} className="animate-spin" /> : <Unlock size={10} />}
-                      Apply
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {group.rules.map((r, i) => (
-                      <span key={i} className="text-[12px] font-mono bg-bg-tertiary border border-border/20 px-2 py-0.5 rounded-lg text-text-secondary">
-                        {r.action ?? 'allow'} :{r.port}/{r.proto} {r.from !== 'any' ? `from ${r.from}` : ''}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <Section id="fw-presets" title="Presets" flush note="Adds the usual Allow rules for a role in one go. You can delete each one afterwards in Firewall rules.">
+            {actionMsg && <div className="px-3 pb-2"><ActionMsg msg={actionMsg} /></div>}
+            {PRESET_GROUPS.map((group) => (
+              <div key={group.name} className="wb-list-row !min-h-[32px] max-w-[760px]">
+                <span className="w-48 shrink-0">{group.name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-text-muted">{group.rules.map((r) => `${r.port}/${r.proto}${r.from !== 'any' ? ` from ${r.from}` : ''}`).join(', ')}</span>
+                <Button variant="outline" size="sm" onClick={() => applySecurityGroup(group)} loading={actionLoading === `group-${group.name}`}>Apply</Button>
+              </div>
+            ))}
+          </Section>
         )}
 
         {/* ── Network Scanner ── */}
         {tab === 'scanner' && (
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between select-none">
-            </div>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Find machines on the server's network that have a port open. The scan runs on the server, using <strong className="text-text-secondary">nmap</strong> if it's installed, or plain bash if not.
-            </p>
-
+          <Section id="fw-scan" title="Port scanner" note="Finds machines on the server's network that have a port open. It runs on the server, with nmap if that is installed, or plain bash.">
             {/* Scan form */}
             <div className="flex flex-col gap-2 border-b border-border pb-3">
               <div className="flex flex-wrap gap-2 items-end">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-text-secondary">Subnet</label>
+                  <label className="text-xs text-text-secondary">Subnet</label>
                   <div className="flex gap-1.5">
                     <Input size="sm"
                       type="text"
@@ -515,7 +453,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                   </div>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-text-secondary">Port</label>
+                  <label className="text-xs text-text-secondary">Port</label>
                   <Input size="sm"
                     type="text"
                     aria-label="Port"
@@ -525,7 +463,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-text-secondary">Tool</label>
+                  <label className="text-xs text-text-secondary">Tool</label>
                   <Select
                     value={scanTool}
                     onChange={val => setScanTool(val as any)}
@@ -557,39 +495,39 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
             )}
 
             {!scanLoading && scanResults.length === 0 && !scanError && !scanLoading && (
-              <EmptyState icon={<ScanSearch size={20} />} text="No results yet. Enter a subnet and a port, then select Scan." />
+              <p className="wb-note">Enter a subnet and a port, then Scan.</p>
             )}
 
             {scanResults.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2 select-none">
                   <span className="text-xs font-semibold text-text-secondary">Results</span>
-                  <span className="text-[12px] font-medium px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">{scanResults.length} host{scanResults.length !== 1 ? 's' : ''} with port {scanPort} open</span>
+                  <span className="text-text-muted">{scanResults.length} host{scanResults.length !== 1 ? 's' : ''} with port {scanPort} open</span>
                 </div>
                 <table className="wb-grid">
                   <thead>
                     <tr>
-                      <th className="px-3 py-2 font-medium">IP address</th>
-                      <th className="px-3 py-2 font-medium">Port {scanPort}</th>
-                      <th className="px-3 py-2 font-medium">Connect</th>
+                      <th>IP address</th>
+                      <th>Port {scanPort}</th>
+                      <th>Connect</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/10">
+                  <tbody>
                     {scanResults.map((r, i) => {
                       const key = tunnelKey(r.ip);
                       const tunnel = activeTunnels[key];
                       const loading = tunnelLoading === key;
                       return (
-                        <tr key={i} className="hover:bg-bg-tertiary/20">
-                          <td className="px-3 py-1.5 font-bold text-text-primary">{r.ip}</td>
-                          <td className="px-3 py-1.5">
+                        <tr key={i}>
+                          <td className="font-medium">{r.ip}</td>
+                          <td>
                             <Status tone="success">Open</Status>
                           </td>
-                          <td className="px-3 py-1.5">
+                          <td>
                             {tunnel ? (
                               <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[12px] font-mono text-success bg-success/10 border border-success/20 px-2 py-0.5 rounded-lg">
+                                  <span className="select-text font-mono">
                                     127.0.0.1:{tunnel.localPort}
                                   </span>
                                   <Button variant="softDestructive" size="sm" onClick={() => handleTunnelToggle(r.ip)} disabled={loading}>
@@ -612,7 +550,7 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
                 </table>
               </div>
             )}
-          </div>
+          </Section>
         )}
       </div>
     </div>
@@ -621,25 +559,35 @@ export function FirewallView({ currentServer, proxy }: FirewallViewProps) {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/** `0.0.0.0:22`, `[::]:22` or `[fe80::1]%eth0:546` as address and port. */
+const splitAddress = (text: string): [string, string] => { const i = text.lastIndexOf(':'); return [text.slice(0, i).replace(/[[\]]/g, '') || '*', text.slice(i + 1)]; };
+
 function parseListenPorts(raw: string): OpenPort[] {
-  const ports: OpenPort[] = [];
-  const lines = raw.split('\n');
-  for (const line of lines) {
-    // ss output: Netid State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
-    const ssMatch = line.match(/^(tcp|udp)\s+(\w+)\s+\d+\s+\d+\s+([\d.*:\[\]]+):(\d+)\s+/i);
-    if (ssMatch) {
-      ports.push({ proto: ssMatch[1].toLowerCase(), state: ssMatch[2], localAddress: ssMatch[3], port: ssMatch[4], process: line.split('users:')[1]?.replace(/[(),"]/g, '').trim() || '' });
-      continue;
-    }
-    // netstat output: tcp 0 0 0.0.0.0:22 0.0.0.0:* LISTEN 1234/sshd
-    const nsMatch = line.match(/^(tcp6?|udp6?)\s+\d+\s+\d+\s+([\d.*:\[\]]+):(\d+)\s+[\d.*:]+\s+(\w+)\s*([\d/\w-]*)/i);
-    if (nsMatch) {
-      ports.push({ proto: nsMatch[1].replace('6', '').toLowerCase(), state: nsMatch[4], localAddress: nsMatch[2], port: nsMatch[3], process: nsMatch[5] || '' });
-    }
+  const found = new Map<string, OpenPort>();
+  for (const line of raw.split('\n')) {
+    const c = line.trim().split(/\s+/);
+    if (!/^(tcp|udp)6?$/i.test(c[0] ?? '')) continue;
+    // ss: Netid State Recv-Q Send-Q Local Peer Process. netstat: Proto Recv-Q Send-Q Local Foreign [State] PID/Program
+    const ss = /^[A-Z]/i.test(c[1] ?? '');
+    const [address, port] = splitAddress((ss ? c[4] : c[3]) ?? '');
+    if (!/^\d+$/.test(port)) continue;
+    const process = ss ? [...new Set([...line.matchAll(/\("([^"]+)",pid=\d+/g)].map((m) => m[1]))].join(', ') : (c.find((x) => /^\d+\/\D/.test(x))?.replace(/^\d+\/|:$/g, '') ?? '');
+    const proto = c[0].slice(0, 3).toLowerCase();
+    // One line per port and program, with every address it can be reached on.
+    const key = `${proto}:${port}:${process}`;
+    const known = found.get(key);
+    if (!known) found.set(key, { proto, port, process, addresses: [address] });
+    else if (!known.addresses.includes(address)) known.addresses.push(address);
   }
-  // Deduplicate by port+proto
-  const seen = new Set<string>();
-  return ports.filter(p => { const k = `${p.port}-${p.proto}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  return [...found.values()].sort((a, b) => a.proto.localeCompare(b.proto) || Number(a.port) - Number(b.port));
+}
+
+/** Who can reach a port, as far as the address it listens on says. The firewall may still block it. */
+function reach(addresses: string[]): { tone: 'warning' | 'success' | 'muted'; text: string } {
+  const bare = addresses.map((a) => a.replace(/%.*$/, ''));
+  if (bare.some((a) => a === '*' || a === '0.0.0.0' || a === '::')) return { tone: 'warning', text: 'Any network' };
+  if (bare.every((a) => a.startsWith('127.') || a === '::1')) return { tone: 'success', text: 'This server only' };
+  return { tone: 'muted', text: 'Some addresses' };
 }
 
 function parseUfwRules(raw: string): UfwRule[] {
@@ -660,14 +608,7 @@ function parseUfwRules(raw: string): UfwRule[] {
 const ErrorBox = ({ text }: { text: string }) => <Message>{text}</Message>;
 const ActionMsg = ({ msg }: { msg: { type: 'ok' | 'err'; text: string } }) => <Message tone={msg.type === 'ok' ? 'success' : 'error'}>{msg.text}</Message>;
 
-function EmptyState({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-12 gap-3 text-text-muted select-none">
-      {icon}
-      <p className="text-xs">{text}</p>
-    </div>
-  );
-}
+const Reload = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => <button type="button" className="wb-icon-btn" title="Read again" aria-label="Read again" disabled={busy} onClick={onClick}><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /></button>;
 
 function LoadingRow() {
   return (

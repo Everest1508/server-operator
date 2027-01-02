@@ -39,6 +39,7 @@ Day-to-day server work usually means a terminal, an SFTP client, a Docker dashbo
 | **Remote files** | A file tree with the Monaco editor (the VS Code engine), uploads, downloads, search, `Cmd/Ctrl+S` to save and unsaved-change dots on tabs. |
 | **Docker and Compose** | List containers, start, stop, restart and read logs from the row, with a filter box and copy. Tail Compose logs by service. Destructive actions ask first. |
 | **Databases** | Run MySQL, PostgreSQL and Redis queries through the SSH tunnel, with syntax highlighting, inline row editing, import and export. |
+| **Claude** | Claude Code and Claude Desktop can work on your servers through Serop (MCP). Off by default, you choose the servers, and anything that changes something waits for your OK. |
 | **Deploys** | One list of your project's commands (deploy, restart, backup) with run, stop, last result, pins, editing and scheduling. Go back to an earlier commit from the Git tab. Commands that overlap run as **background jobs**, so they keep going when you switch screens, with logs and notifications. |
 | **Terminal** | A full xterm.js shell over SSH, sized to its panel. |
 | **Wizards** | Generate Nginx reverse-proxy configs, systemd units and firewall (UFW) rules from forms. The firewall warns before it could lock you out of SSH. |

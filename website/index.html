@@ -61,7 +61,7 @@
       "url": "https://server-operator-zeta.vercel.app/",
       "downloadUrl": "https://github.com/Everest1508/server-operator/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
-      "softwareVersion": "3.1.0",
+      "softwareVersion": "3.2.0",
       "isAccessibleForFree": true,
       "image": "https://server-operator-zeta.vercel.app/logo.png",
       "author": {
@@ -273,7 +273,7 @@
               <h3>Deploy &amp; project commands</h3>
               <p>
                 Run deploy commands such as <code class="mono">git pull &amp;&amp; docker compose up -d --build</code>
-                with one click..
+                with one click.
               </p>
             </article>
             <article class="feature-card">
@@ -405,54 +405,56 @@
 
       <section class="section" id="whats-new" aria-labelledby="whats-new-heading">
         <div class="section__inner">
-          <h2 class="section__title" id="whats-new-heading">What’s New in 3.1.0</h2>
+          <h2 class="section__title" id="whats-new-heading">What’s New in 3.2.0</h2>
           <p class="section__subtitle">
-            Project commands in one list, an editor for every database column type, and Compose Logs that work.
+            Claude can work on your servers through Serop, with your OK, and the terminal works for local projects on Windows.
           </p>
           <div class="release-card">
             <div class="release-card__header">
               <div>
-                <span class="release-badge">v3.1.0</span>
-                <h3>One Click</h3>
+                <span class="release-badge">v3.2.0</span>
+                <h3>Extra Hands</h3>
               </div>
               <p>2027-01-02</p>
             </div>
             <div class="release-grid">
               <article class="release-block">
-                <h4>Deploy</h4>
+                <h4>Claude</h4>
                 <ul>
-                    <li>Every command of a project in one list: run it with one click, see what is running and how the last run ended, and stop it.</li>
-                    <li>Pin, edit, schedule or delete a command from its menu. New deploy commands are written for you from a few questions.</li>
-                    <li>Commands that can delete or overwrite data ask before they run.</li>
-                    <li>Git deploy is replaced by deploy commands. To undo an update, open Git, pick a commit and go back to that version.</li>
-                    <li>Server admin is now its own Web Server screen, and the config creators are under New from template in the file menus.</li>
-                    <li>One-line commands below a [Name] block in a .serop file are read correctly. Before, they were added to the command above.</li>
+                    <li>Claude Code and Claude Desktop can use Serop. Switch it on in Settings, Claude, and choose the servers it may use.</li>
+                    <li>Claude can look at files, containers and logs by itself. Before it runs a command, changes something or queries a database, you see exactly what and decide.</li>
+                    <li>It is off at first, production servers are off until you choose them, and saved passwords and keys are never sent.</li>
+                </ul>
+              </article>
+              <article class="release-block">
+                <h4>Windows</h4>
+                <ul>
+                    <li>The terminal works for local projects: you see what you type and Enter runs it.</li>
+                    <li>Project folders on a drive such as C: open at the right path and show their own name.</li>
                 </ul>
               </article>
               <article class="release-block">
                 <h4>Database</h4>
                 <ul>
-                    <li>Each column type has its own editor: a calendar for dates, lists for booleans and enums, a clock for times, and a JSON editor with colours.</li>
-                    <li>A value that does not fit the column turns red with the reason, before you save.</li>
-                    <li>SQL suggestions open at the cursor, not far away from it.</li>
-                    <li>Long numbers inside JSON are no longer rounded, and Esc always cancels an edit.</li>
-                    <li>Tables are grouped by schema name when a PostgreSQL database has more than one.</li>
+                    <li>The connect page has a search, a filter by type and a Connect button on each row. The form opens from New connection.</li>
+                    <li>Stopped containers are no longer listed as running, and apps and backup jobs are no longer taken for databases.</li>
                 </ul>
               </article>
               <article class="release-block">
-                <h4>Logs</h4>
+                <h4>Servers</h4>
                 <ul>
-                    <li>Compose Logs lists the compose projects on the server by itself. Click a service to follow its log.</li>
-                    <li>Find text, filter by level, pause, and save to a file. Errors and warnings are coloured and counted.</li>
-                    <li>Compose and container logs work for local folders. Before, they showed Docker's help text.</li>
-                    <li>A log stops running on the server when you leave it, and new lines no longer pull you down while you read older ones.</li>
+                    <li>Open ports shows every port, IPv6 included, with the program behind it and who can reach it.</li>
+                    <li>New from Template saves the result as a file on the server, and every field has a label.</li>
+                    <li>Web Server shows the NGINX buttons that fit its state, and cron jobs as a table.</li>
                 </ul>
               </article>
               <article class="release-block">
-                <h4>Look and feel</h4>
+                <h4>Projects and settings</h4>
                 <ul>
-                    <li>The screens shown before you connect are a simple list of your servers, and the side panel matches it.</li>
-                    <li>A failed connection is reported once instead of in several places.</li>
+                    <li>The Projects panel shows one project at a time, with a list you can search.</li>
+                    <li>App and terminal themes are shown as small previews, and the editor settings are in Settings too.</li>
+                    <li>Connection problems are explained in plain words, with a Try again button in the file explorer.</li>
+                    <li>Ask AI is no longer cut off in a small window.</li>
                 </ul>
               </article>
             </div>
@@ -552,7 +554,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.1.0</span></p>
+        <p>Server Operator · Made by <a href="https://beforth.in">BeForth</a> <span class="release-badge" style="font-size: 10px; padding: 2px 8px;">v3.2.0</span></p>
         <div class="site-footer__links">
           <a href="https://github.com/everest1508/server-operator">GitHub</a>
           <a href="https://github.com/everest1508/server-operator/issues">Issues</a>

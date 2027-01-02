@@ -40,7 +40,7 @@ export const saveLines = (entries: Entry[]) => saveText(
 
 export function LevelFilter({ levels, onChange, counts }: { levels: Record<Level, boolean>; onChange: (levels: Record<Level, boolean>) => void; counts: { error: number; warn: number } }) {
   return (
-    <div role="group" aria-label="Levels" className="wb-segmented">
+    <div role="group" aria-label="Levels" className="wb-segmented shrink-0">
       {LEVELS.map(({ id, label, tone }) => {
         const n = id === 'error' || id === 'warn' ? counts[id] : 0;
         return <button key={id} type="button" aria-pressed={levels[id]} onClick={() => onChange({ ...levels, [id]: !levels[id] })}><Status tone={levels[id] ? tone : 'muted'}>{label}{n > 0 && ` ${n}`}</Status></button>;

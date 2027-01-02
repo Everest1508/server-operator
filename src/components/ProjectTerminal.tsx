@@ -5,6 +5,7 @@ import type { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Loader2 } from 'lucide-react';
 import { createTerminal } from '../utils/terminalSetup';
+import { cdCommand } from '../utils/shellQuote';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Button } from './ui/Button';
 
@@ -130,8 +131,7 @@ export function ProjectTerminal({ currentServer, proxy, active, projectPath, onR
     const cdKey = `${shellId}:${projectPath}`;
     if (lastCdRef.current === cdKey) return;
     lastCdRef.current = cdKey;
-    const pathEsc = `"${String(projectPath).replace(/"/g, '\\"')}"`;
-    window.serverOperator?.shellWrite({ shellId, data: `cd ${pathEsc}\n` });
+    window.serverOperator?.shellWrite({ shellId, data: `${cdCommand(projectPath, currentServer?.connectionType === 'local')}\n` });
   }, [projectPath, shellId]);
 
   useEffect(() => {

@@ -13,7 +13,7 @@ export function GuideView({ selectedGuideId }: { selectedGuideId: string }) {
             description: 'Browse, edit and query PostgreSQL, MySQL, MariaDB, SQLite and Redis on any of your servers.',
             howItWorks: 'On a remote server the connection goes through SSH, so the database port can stay closed to the internet. A SQLite file is copied to this computer, and sent back each time you save. If the file changed on the server in the meantime, nothing is overwritten and you are told.',
             steps: [
-              'Open Database. Containers running a database are listed; click one to connect. For anything else, fill in the form below the list.',
+              'Open Database. Containers running a database are listed; click one to connect. For anything else, press New connection.',
               'Click a table on the left to see its rows. Click a heading to sort, and use the filter button to narrow the rows down.',
               'To change a value, double-click it or select it and start typing. Changes are coloured and nothing is sent yet.',
               'Press Save, or Ctrl+S. All changes are saved together; if one fails, none is kept.',

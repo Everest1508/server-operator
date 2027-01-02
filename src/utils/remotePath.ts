@@ -1,6 +1,10 @@
+/** `C:\\app` or `\\\\server\\share`: a folder on a Windows computer. */
+const isWindowsPath = (path: string) => /^([A-Za-z]:[\\/]|\\\\)/.test(path);
+
 export function normalizeRemotePath(path: string): string {
   const trimmed = (path || '').trim();
   if (!trimmed) return '.';
+  if (isWindowsPath(trimmed)) return trimmed.replace(/([^:\\/])[\\/]+$/, '$1');
   if (trimmed === '~' || trimmed.startsWith('~/')) {
     return trimmed.replace(/\/+$/, '') || '~';
   }
@@ -29,7 +33,7 @@ export function normalizeRemotePath(path: string): string {
 export function resolveRemotePath(basePath: string | undefined, nextPath: string): string {
   const trimmedNext = (nextPath || '').trim();
   if (!trimmedNext) return normalizeRemotePath(basePath || '.');
-  if (trimmedNext.startsWith('/') || trimmedNext === '~' || trimmedNext.startsWith('~/')) {
+  if (isWindowsPath(trimmedNext) || trimmedNext.startsWith('/') || trimmedNext === '~' || trimmedNext.startsWith('~/')) {
     return normalizeRemotePath(trimmedNext);
   }
 

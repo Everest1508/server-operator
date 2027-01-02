@@ -128,7 +128,8 @@ async function apiRequest<T>(
     res = await fetch(url, { ...options, headers });
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'Network error';
-    throw new Error(`${reason} — could not reach ${url}. Check VITE_CRM_BASE_URL and rebuild if needed.`);
+    console.warn(`${reason}: ${url}`);
+    throw new Error('The account service could not be reached. Check your internet connection and try again.');
   }
 
   let data: T & { ok?: boolean; error?: string };

@@ -15,6 +15,8 @@ import { NoServerView } from './components/NoServerView';
 import { DisconnectedView } from './components/DisconnectedView';
 import { Panel } from './components/Panel';
 import { ComposeLogs } from './logs/ComposeLogs';
+import { installMcp, type McpContext } from './mcp/host';
+import { explainConnection } from './utils/connectionError';
 import { SettingsView } from './components/SettingsView';
 import { UpdateBanner } from './components/UpdateBanner';
 import { HostKeyPrompt } from './components/HostKeyPrompt';
@@ -34,7 +36,7 @@ import type { ServerTabSession } from './components/MultiServerBar';
 import { ApiView } from './components/ApiView';
 import { LogsView } from './components/LogsView';
 import type { ServerConnection, ViewId, ProxySettings, DockerContainer } from './types';
-import { escapeShellSingleQuotes } from './utils/shellQuote';
+import { cdCommand } from './utils/shellQuote';
 import { ServerOverview, type ServerSysInfo } from './components/ServerOverview';
 import { resolveRemotePath } from './utils/remotePath';
 import { loadProjectContext } from './utils/loadProjectContext';
@@ -181,7 +183,7 @@ function isAbsoluteRemotePath(path: string | undefined): boolean {
 function buildLocalWorkspaceServer(folderPath: string): ServerConnection {
   return {
     id: `local:${folderPath}`,
-    name: folderPath.split('/').filter(Boolean).pop() || folderPath,
+    name: folderPath.split(/[\\/]/).filter(Boolean).pop() || folderPath,
     host: 'localhost',
     username: 'local',
     connectionType: 'local',
@@ -1416,8 +1418,10 @@ export default function App() {
       });
     },
   };
+  const mcpRef = useRef<McpContext>(null!);
+  mcpRef.current = { servers, currentServer, proxy, connect: handleSelectServer, showView: setActiveViewAndRoute, openFile };
   useEffect(() => {
-    const stops = [provideCommands('app', () => buildCommands(actionsRef.current)), installKeyboard(), installErrorLogging(), installFocusMode()];
+    const stops = [provideCommands('app', () => buildCommands(actionsRef.current)), installKeyboard(), installMcp(() => mcpRef.current), installErrorLogging(), installFocusMode()];
     return () => stops.forEach((stop) => stop());
   }, []);
   useEffect(() => { setActiveScope(dock.active === 'view:files' ? 'files' : dock.active === 'terminal' ? 'terminal' : 'global'); }, [dock.active]);
@@ -1538,7 +1542,7 @@ export default function App() {
       case 'commands': return currentServer ? <ProjectCommands currentServer={currentServer} proxy={proxy} /> : needsServer(view);
       case 'team': return <CloudTeamView onConnectServer={handleSelectServer} />;
       case 'guide': return <GuideView selectedGuideId={selectedGuideId} />;
-      case 'settings': return <SettingsView />;
+      case 'settings': return <SettingsView servers={servers} />;
     }
   };
 
@@ -1550,7 +1554,7 @@ export default function App() {
     onOpenFile: (path: string, opts?: { useSudo?: boolean; line?: number }) => { setActiveViewAndRoute('files'); openFile(path, opts); },
     onMoved: handleFilesMoved,
     onRemoved: handleFilesRemoved,
-    onOpenTerminal: projectLock ? undefined : (dir: string) => openTerminalAndRun(`cd '${escapeShellSingleQuotes(dir)}'`, dir.split('/').pop() || 'Shell'),
+    onOpenTerminal: projectLock ? undefined : (dir: string) => openTerminalAndRun(cdCommand(dir, server.connectionType === 'local'), dir.split(/[\\/]/).pop() || 'Shell'),
   });
 
   const renderTool = (id: ToolId) => {
@@ -1676,6 +1680,7 @@ export default function App() {
           {connectionError && !currentServer && (
             <div role="alert" className="absolute top-4 left-1/2 -translate-x-1/2 z-30 w-[480px] max-w-[calc(100vw-2rem)] rounded-xl border border-error/40 popover-surface shadow-2xl p-4 flex flex-col gap-3">
               <p className="text-error text-sm font-semibold">Couldn't connect</p>
+              {explainConnection(connectionError) && <p className="text-xs text-text-primary">{explainConnection(connectionError)}</p>}
               <div className="bg-bg-primary/60 border border-border/40 p-2.5 rounded-lg text-xs font-mono text-text-primary break-words max-h-36 overflow-y-auto leading-relaxed select-text">
                 {connectionError}
               </div>

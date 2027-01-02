@@ -1,6 +1,6 @@
 {
   "name": "server-operator",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Premium server manager - deploy code, manage Docker, view logs",
   "author": {
     "name": "Ritesh Mahale",
@@ -88,7 +88,8 @@
       "dist/**",
       "electron/**",
       "package.json",
-      "node_modules/**"
+      "node_modules/**",
+      "!node_modules/@lydell/**/*.pdb"
     ],
     "extraResources": [
       {
@@ -98,6 +99,7 @@
     ],
     "asarUnpack": [
       "node_modules/ssh2/**",
+      "node_modules/@lydell/**",
       "dist/vs/**"
     ],
     "linux": {
@@ -195,5 +197,8 @@
         }
       ]
     }
+  },
+  "optionalDependencies": {
+    "@lydell/node-pty-win32-x64": "1.2.0-beta.19"
   }
 }

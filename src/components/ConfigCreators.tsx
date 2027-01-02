@@ -1,7 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { Copy, Plus, Trash2, FileCode, Box, Server, Shield, Sparkles, Key, Loader2, Mic, Square, FolderTree, Send } from 'lucide-react';
-import EyeIcon from './icons/EyeIcon';
-import EyeOffIcon from './icons/EyeOffIcon';
+import { useState, useRef, useEffect, type ReactNode } from 'react';
+import { Copy, Plus, Trash2, FileCode, Box, Server, Shield, Loader2, Mic, Save, Square } from 'lucide-react';
 import type { ServerConnection, ProxySettings } from '../types';
 import { Select } from './Select';
 import { loadProjectContext } from '../utils/loadProjectContext';
@@ -10,6 +8,10 @@ import { GroqModelSelect, loadGroqModel } from './GroqModelSelect';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Textarea } from './ui/Textarea';
+import { Field, Message } from './ui/view';
+import { fileApi, nameOf, parentOf } from '../explorer/fileApi';
+import { saveFile } from '../explorer/dialogs';
+import { confirmDialog, promptDialog } from '../utils/confirm';
 
 const GROQ_API_KEY_STORAGE = 'server-operator:groq-api-key';
 const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
@@ -128,8 +130,8 @@ function defaultComposeService(): ComposeService {
   return { name: '', image: '', build: '', ports: '', env: '', volumes: '', restart: 'unless-stopped' };
 }
 
-function generateCompose(version: string, services: ComposeService[]): string {
-  const lines: string[] = [`version: '${version}'`, '', 'services:'];
+function generateCompose(services: ComposeService[]): string {
+  const lines: string[] = ['services:'];
   for (const s of services) {
     if (!s.name.trim()) continue;
     lines.push(`  ${s.name.trim().replace(/[^a-z0-9_-]/gi, '_')}:`);
@@ -189,7 +191,7 @@ function generateNginx(servers: NginxServer[]): string {
   const lines: string[] = [];
   for (const s of servers) {
     lines.push('server {');
-    lines.push(`    listen ${s.port} ${s.type === 'https' ? 'ssl' : ''};`);
+    lines.push(`    listen ${s.port}${s.type === 'https' ? ' ssl' : ''};`);
     lines.push(`    server_name ${s.serverName || '_'};`);
     if (s.type === 'https' && s.sslCert) {
       lines.push(`    ssl_certificate ${s.sslCert};`);
@@ -275,7 +277,6 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [llmOutput, setLlmOutput] = useState<string | null>(null);
-  const [showGroqKey, setShowGroqKey] = useState(false);
   const [groqModel, setGroqModel] = useState(loadGroqModel);
   const [contextCollapsed, setContextCollapsed] = useState(false);
   const [selectedProjectPath, setSelectedProjectPath] = useState('');
@@ -312,7 +313,6 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
   }, [resizing]);
 
   // Docker Compose state
-  const [composeVersion, setComposeVersion] = useState('3.8');
   const [composeServices, setComposeServices] = useState<ComposeService[]>([defaultComposeService()]);
 
   // Dockerfile state
@@ -344,7 +344,7 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
   ];
 
   let formGenerated = '';
-  if (activeTab === 'compose') formGenerated = generateCompose(composeVersion, composeServices);
+  if (activeTab === 'compose') formGenerated = generateCompose(composeServices);
   else if (activeTab === 'dockerfile') formGenerated = generateDockerfile(dockerfileSteps);
   else if (activeTab === 'nginx') formGenerated = generateNginx(nginxServers);
   else if (activeTab === 'apache') formGenerated = generateApache(apacheVhosts);
@@ -356,6 +356,29 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
     setCopied(ok);
     if (ok) setTimeout(() => setCopied(false), 2000);
   };
+
+  const [saved, setSaved] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const saveAs = async () => {
+    if (!currentServer) return;
+    const access = { connection: currentServer, proxy: proxy?.enabled ? proxy : undefined };
+    const folder = (currentServer.projectPath || currentServer.cwd || '').replace(/\/+$/, '');
+    const name = { compose: 'docker-compose.yml', dockerfile: 'Dockerfile', nginx: 'nginx.conf', apache: 'apache.conf' }[activeTab];
+    const path = (await promptDialog({ title: `Save on ${currentServer.name}`, label: 'File', initial: folder ? `${folder}/${name}` : name, confirmLabel: 'Save' }))?.trim();
+    if (!path) return;
+    setSaved('');
+    setSaveError('');
+    const there = await fileApi.list(access, parentOf(path));
+    if (!there.ok) { setSaveError(there.error || 'That folder could not be read.'); return; }
+    if (there.entries?.some((e) => e.name === nameOf(path))) {
+      if (!await confirmDialog(`${path} already exists.\n\nReplace it? The old one goes to the trash, so you can get it back.`, { title: 'Replace the file?', confirmLabel: 'Replace', server: currentServer })) return;
+      const gone = await fileApi.trash(access, [path]);
+      if (!gone.ok) { setSaveError(gone.error || 'The old file could not be moved to the trash.'); return; }
+    }
+    const r = await saveFile(access, { path, content: generated.endsWith('\n') ? generated : `${generated}\n` });
+    if (r.ok) { setSaved(path); window.dispatchEvent(new Event('serop-explorer-refresh')); } else setSaveError(r.error || 'The file could not be saved.');
+  };
+  useEffect(() => { setSaved(''); }, [generated]);
 
   const handleSendMessage = async () => {
     const key = groqApiKey.trim();
@@ -509,544 +532,103 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
           >
             <div className="p-3 space-y-3">
             {mode === 'ai' ? (
-              <div className="flex flex-col min-h-0 flex-1">
-                <div className="p-3 border-b border-border shrink-0 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Key size={14} className="text-text-secondary shrink-0" />
-                    <div className="relative flex-1 flex items-center min-w-0">
-                      <Input size="sm"
-                        type={showGroqKey ? 'text' : 'password'}
-                        value={groqApiKey}
-                        onChange={(e) => { setGroqApiKey(e.target.value); setAiError(null); }}
-                        onBlur={() => saveGroqApiKey(groqApiKey)}
-                        placeholder="Groq API key (saved locally)" className="pr-10"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowGroqKey(!showGroqKey)}
-                        className="absolute right-3 text-text-secondary hover:text-text-primary"
-                      >
-                        {showGroqKey ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
-                      </button>
-                    </div>
-                    <div className="w-52 shrink-0"><GroqModelSelect apiKey={groqApiKey} model={groqModel} onChange={setGroqModel} /></div>
+              <div className="space-y-2">
+                <Field label="Groq API key"><Input size="sm" type="password" value={groqApiKey} onChange={(e) => { setGroqApiKey(e.target.value); setAiError(null); }} onBlur={() => saveGroqApiKey(groqApiKey)} placeholder="gsk_… (kept on this computer)" aria-label="Groq API key" /></Field>
+                <Field label="Model"><GroqModelSelect apiKey={groqApiKey} model={groqModel} onChange={setGroqModel} /></Field>
+                <Field label="Project" hint={loadingContext ? 'Reading the project…' : !projectRepos.length ? 'To choose one, right-click its folder in the file explorer and add it as a project.' : 'Its file tree and deployment files are sent along.'}>
+                  <Select size="sm" value={selectedProjectPath} onChange={onSelectProjectForContext} disabled={loadingContext || !projectRepos.length} options={[{ value: '', label: 'None' }, ...projectRepos.map((path) => ({ value: path, label: path.split('/').pop() || path }))]} />
+                </Field>
+                <button type="button" onClick={() => setContextCollapsed((c) => !c)} aria-expanded={!contextCollapsed} className="text-xs text-text-secondary hover:text-text-primary">{contextCollapsed ? 'Show what is sent' : 'Hide what is sent'}{contextText.trim() ? ` (${contextText.split('\n').filter(Boolean).length} lines)` : ''}</button>
+                {!contextCollapsed && <Textarea size="sm" value={contextText} onChange={(e) => { setContextText(e.target.value); setAiError(null); }} placeholder="Nothing yet. Choose a project, or paste what the AI should know." aria-label="What is sent to the AI" rows={4} />}
+                <div className="space-y-2 border-t border-border pt-3">
+                  {chatMessages.map((m, i) => <div key={i} className={`select-text whitespace-pre-wrap break-words rounded-md px-3 py-2 text-xs ${m.role === 'user' ? 'ml-8 bg-bg-tertiary' : 'font-mono text-text-secondary'}`}>{m.content}</div>)}
+                  {aiLoading && <p className="flex items-center gap-2 text-xs text-text-muted"><Loader2 size={13} className="animate-spin" />Writing…</p>}
+                  <Textarea size="sm" rows={2} value={aiPrompt} onChange={(e) => { setAiPrompt(e.target.value); setAiError(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSendMessage(); } }} aria-label="What the file should do"
+                    placeholder={activeTab === 'compose' ? 'Add redis, and nginx on port 8080' : activeTab === 'dockerfile' ? 'Node 20, npm ci, port 3000' : 'Send example.com to port 3000, with HTTPS'} />
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" onClick={() => void handleSendMessage()} loading={aiLoading} disabled={!aiPrompt.trim()}>Write it</Button>
+                    <button type="button" onClick={toggleVoiceInput} disabled={isTranscribing} title={isListening ? 'Stop recording' : 'Say it instead'} aria-label={isListening ? 'Stop recording' : 'Say it instead'} className={`wb-icon-btn ${isListening ? '!text-error' : ''}`}>{isTranscribing ? <Loader2 size={13} className="animate-spin" /> : isListening ? <Square size={13} fill="currentColor" /> : <Mic size={13} />}</button>
                   </div>
-                  <div className="flex flex-col gap-1.5 w-full">
-                    <label className="text-xs font-medium text-text-secondary">Project context</label>
-                    <Select
-                      value={selectedProjectPath}
-                      onChange={onSelectProjectForContext}
-                      disabled={loadingContext || !projectRepos.length}
-                      options={[
-                        { value: '', label: 'Select project (tree + deployment files)' },
-                        ...projectRepos.map((path) => ({ value: path, label: path })),
-                      ]}
-                    />
-                    <div className="flex items-center gap-2 mt-1">
-                      {loadingContext && (
-                        <div className="flex items-center gap-1.5 text-xs text-text-secondary">
-                          <Loader2 size={14} className="animate-spin text-text-secondary" />
-                          <span>Loading project context...</span>
-                        </div>
-                      )}
-                      {!projectRepos.length && (
-                        <span className="text-xs text-text-muted">Right-click a folder → Add as project</span>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setContextCollapsed((c) => !c)}
-                    className="flex items-center gap-2 text-xs font-medium text-text-secondary hover:text-text-primary"
-                  >
-                    <FolderTree size={14} />
-                    {contextCollapsed ? 'Show context' : 'Hide context'}
-                    {contextText.trim() ? ` (${contextText.split('\n').filter(Boolean).length} lines)` : ''}
-                  </button>
-                  {!contextCollapsed && (
-                    <Textarea
-                      value={contextText}
-                      onChange={(e) => { setContextText(e.target.value); setAiError(null); }}
-                      placeholder="Select a project above to load tree (level 3) + Dockerfile, compose, .env, etc. Or paste your own context."
-                      rows={4} className="font-mono resize-y"
-                    />
-                  )}
-                </div>
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-bg-primary/30">
-                  <div className="flex-1 overflow-auto px-4 py-4 space-y-4 min-h-[120px]">
-                    {chatMessages.length === 0 && (
-                      <div className="flex flex-col items-center justify-center py-8 text-center">
-                        <Sparkles size={32} className="text-accent/60 mb-2" />
-                        <p className="text-sm text-text-muted">Describe what you want. Context (project tree + deployment files) is sent with each message.</p>
-                      </div>
-                    )}
-                    {chatMessages.map((m, i) => (
-                      <div
-                        key={i}
-                        className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap break-words ${
-                            m.role === 'user'
-                              ? 'bg-accent text-white rounded-br-md'
-                              : 'bg-bg-secondary border border-border text-text-primary font-mono rounded-bl-md'
-                          }`}
-                        >
-                          {m.content}
-                        </div>
-                      </div>
-                    ))}
-                    {aiLoading && (
-                      <div className="flex justify-start">
-                        <div className="max-w-[85%] rounded-2xl rounded-bl-md px-4 py-2.5 text-sm bg-bg-secondary border border-border text-text-muted flex items-center gap-2">
-                          <Loader2 size={16} className="animate-spin shrink-0" />
-                          <span>Generating…</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="shrink-0 p-3 pt-0">
-                    <div className="rounded-2xl border border-border bg-bg-primary focus-within:ring-1 focus-within:ring-accent overflow-hidden">
-                      <textarea
-                        value={aiPrompt}
-                        onChange={(e) => { setAiPrompt(e.target.value); setAiError(null); }}
-                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
-                        placeholder={
-                          activeTab === 'compose'
-                            ? 'e.g. add redis and nginx on 8080'
-                            : activeTab === 'dockerfile'
-                              ? 'e.g. Node 20, npm ci, expose 3000'
-                              : 'Ask for config changes…'
-                        }
-                        rows={2}
-                        className="w-full px-4 py-3 bg-transparent border-0 text-sm text-text-primary placeholder-text-muted resize-none focus:outline-none focus:ring-0"
-                      />
-                      <div className="flex items-center justify-end gap-1 px-2 pb-2">
-                        <button
-                          type="button"
-                          onClick={toggleVoiceInput}
-                          disabled={isTranscribing}
-                          title={isTranscribing ? 'Transcribing…' : isListening ? 'Record voice' : 'Record voice (Groq)'}
-                          className={`p-2 rounded-lg transition-colors ${
-                            isTranscribing ? 'opacity-70' : ''
-                          } ${isListening ? 'bg-error/20 text-error' : 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary'}`}
-                        >
-                          {isTranscribing ? <Loader2 size={18} className="animate-spin" /> : isListening ? <Square size={18} fill="currentColor" /> : <Mic size={18} />}
-                        </button>
-                        <Button
-                          onClick={handleSendMessage}
-                          disabled={aiLoading || !aiPrompt.trim()}
-                          title="Send"
-                        >
-                          {aiLoading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-                          Send
-                        </Button>
-                      </div>
-                    </div>
-                    {aiError && (
-                      <p className="mt-2 text-xs text-error">{aiError}</p>
-                    )}
-                  </div>
+                  {aiError && <Message>{aiError}</Message>}
                 </div>
               </div>
             ) : (
               <>
-                <p className="text-xs text-text-secondary">
-                  Add services, blocks, or steps below. The config updates live on the right.
-                </p>
-            {activeTab === 'compose' && (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Compose version</label>
-                  <Select
-                    value={composeVersion}
-                    onChange={setComposeVersion}
-                    options={[
-                      { value: '3.8', label: '3.8' },
-                      { value: '3', label: '3' },
-                    ]}
-                  />
-                </div>
-                {composeServices.map((s, i) => (
-                  <div key={i} className="border-t border-border pt-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-text-primary">Service {i + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => setComposeServices((prev) => prev.filter((_, j) => j !== i))}
-                        className="p-1 rounded text-text-secondary hover:bg-error/20 hover:text-error"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                    <Input size="sm"
-                      type="text"
-                      placeholder="Name (e.g. web, api)"
-                      value={s.name}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], name: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="Image (e.g. nginx:alpine)"
-                      value={s.image}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], image: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="Build context (e.g. . or ./frontend)"
-                      value={s.build}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], build: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="Ports (e.g. 8080:80 or 3000:3000)"
-                      value={s.ports}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], ports: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Textarea
-                      placeholder="Environment (one per line: KEY=value)"
-                      value={s.env}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], env: e.target.value };
-                          return next;
-                        })
-                      }
-                      rows={2} className="resize-y"
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="Volumes (e.g. .:/app or named)"
-                      value={s.volumes}
-                      onChange={(e) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], volumes: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Select
-                      value={s.restart || 'no'}
-                      onChange={(val) =>
-                        setComposeServices((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], restart: val };
-                          return next;
-                        })
-                      }
-                      options={[
-                        { value: 'no', label: 'no' },
-                        { value: 'always', label: 'always' },
-                        { value: 'unless-stopped', label: 'unless-stopped' },
-                        { value: 'on-failure', label: 'on-failure' },
-                      ]}
-                    />
-                  </div>
-                ))}
-                <Button variant="outline"
-                  onClick={() => setComposeServices((prev) => [...prev, defaultComposeService()])}
-                >
-                  <Plus size={16} />
-                  Add service
-                </Button>
-              </>
-            )}
+                {activeTab === 'compose' && (
+                  <>
+                    {composeServices.map((v, i) => {
+                      const set = (patch: Partial<ComposeService>) => setComposeServices((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                      return (
+                        <Block key={i} title={v.name || `Service ${i + 1}`} onRemove={composeServices.length > 1 ? () => setComposeServices((all) => all.filter((_, j) => j !== i)) : undefined}>
+                          <TextField label="Name" value={v.name} onChange={(name) => set({ name })} placeholder="web" />
+                          <TextField label="Image" value={v.image} onChange={(image) => set({ image })} placeholder="nginx:alpine" />
+                          <TextField label="Or build from" value={v.build} onChange={(build) => set({ build })} placeholder="./frontend" />
+                          <TextField label="Ports" value={v.ports} onChange={(ports) => set({ ports })} placeholder="8080:80, 8443:443" />
+                          <TextField label="Variables" lines value={v.env} onChange={(env) => set({ env })} placeholder={'KEY=value\nOne per line'} />
+                          <TextField label="Volumes" lines value={v.volumes} onChange={(volumes) => set({ volumes })} placeholder={'.:/app\nOne per line'} />
+                          <Field label="Restart"><Select size="sm" value={v.restart || 'no'} onChange={(restart) => set({ restart })} options={[{ value: 'unless-stopped', label: 'Unless stopped by hand' }, { value: 'always', label: 'Always' }, { value: 'on-failure', label: 'Only after a failure' }, { value: 'no', label: 'Never' }]} /></Field>
+                        </Block>
+                      );
+                    })}
+                    <Button variant="outline" size="sm" onClick={() => setComposeServices((all) => [...all, defaultComposeService()])}><Plus size={13} />Add service</Button>
+                  </>
+                )}
 
-            {activeTab === 'dockerfile' && (
-              <>
-                {dockerfileSteps.map((step, i) => (
-                  <div key={i} className="flex gap-2 items-start">
-                    <Select
-                      value={step.type}
-                      onChange={(val) =>
-                        setDockerfileSteps((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], type: val as DockerfileStep['type'] };
-                          return next;
-                        })
-                      }
-                      className="w-28 shrink-0"
-                      options={['FROM', 'WORKDIR', 'COPY', 'ADD', 'RUN', 'ENV', 'EXPOSE', 'CMD', 'ENTRYPOINT'].map((t) => ({ value: t, label: t }))}
-                    />
-                    <Input size="sm"
-                      type="text"
-                      value={step.value}
-                      onChange={(e) =>
-                        setDockerfileSteps((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], value: e.target.value };
-                          return next;
-                        })
-                      }
-                      placeholder={step.type === 'FROM' ? 'node:20-alpine' : step.type === 'COPY' ? '. .' : ''} className="flex-1 min-w-0 font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setDockerfileSteps((prev) => prev.filter((_, j) => j !== i))}
-                      className="p-1.5 rounded text-text-secondary hover:bg-error/20 hover:text-error shrink-0"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-                <Button variant="outline"
-                  onClick={() => setDockerfileSteps((prev) => [...prev, { type: 'RUN', value: '' }])}
-                >
-                  <Plus size={16} />
-                  Add step
-                </Button>
-              </>
-            )}
-
-            {activeTab === 'nginx' && (
-              <>
-                {nginxServers.map((s, i) => (
-                  <div key={i} className="border-t border-border pt-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-text-primary">
-                        Server {i + 1} ({s.type})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setNginxServers((prev) => prev.filter((_, j) => j !== i))}
-                        className="p-1 rounded text-text-secondary hover:bg-error/20 hover:text-error"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                {activeTab === 'dockerfile' && (
+                  <>
+                    <div className="space-y-1.5">
+                      {dockerfileSteps.map((v, i) => {
+                        const set = (patch: Partial<DockerfileStep>) => setDockerfileSteps((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                        return (
+                          <div key={i} className="flex items-center gap-1.5">
+                            <Select size="sm" containerClassName="w-32 shrink-0" value={v.type} onChange={(type) => set({ type: type as DockerfileStep['type'] })} options={['FROM', 'WORKDIR', 'COPY', 'ADD', 'RUN', 'ENV', 'EXPOSE', 'CMD', 'ENTRYPOINT'].map((t) => ({ value: t, label: t }))} />
+                            <div className="min-w-0 flex-1"><Input size="sm" className="font-mono" value={v.value} onChange={(e) => set({ value: e.target.value })} aria-label={`${v.type}, step ${i + 1}`} /></div>
+                            <button type="button" className="wb-icon-btn" data-danger title="Remove" aria-label={`Remove step ${i + 1}`} onClick={() => setDockerfileSteps((all) => all.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <Select
-                      value={s.type}
-                      onChange={(val) =>
-                        setNginxServers((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], type: val as 'http' | 'https', port: val === 'https' ? '443' : '80' };
-                          return next;
-                        })
-                      }
-                      options={[
-                        { value: 'http', label: 'HTTP' },
-                        { value: 'https', label: 'HTTPS' },
-                      ]}
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="server_name"
-                      value={s.serverName}
-                      onChange={(e) =>
-                        setNginxServers((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], serverName: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="listen port"
-                      value={s.port}
-                      onChange={(e) =>
-                        setNginxServers((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], port: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="root (or leave empty for proxy)"
-                      value={s.root}
-                      onChange={(e) =>
-                        setNginxServers((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], root: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="proxy_pass (e.g. http://localhost:3000)"
-                      value={s.proxyPass || ''}
-                      onChange={(e) =>
-                        setNginxServers((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], proxyPass: e.target.value || undefined };
-                          return next;
-                        })
-                      }
-                    />
-                    {s.type === 'https' && (
-                      <>
-                        <Input size="sm"
-                          type="text"
-                          placeholder="ssl_certificate path"
-                          value={s.sslCert || ''}
-                          onChange={(e) =>
-                            setNginxServers((prev) => {
-                              const next = [...prev];
-                              next[i] = { ...next[i], sslCert: e.target.value || undefined };
-                              return next;
-                            })
-                          }
-                        />
-                        <Input size="sm"
-                          type="text"
-                          placeholder="ssl_certificate_key path"
-                          value={s.sslKey || ''}
-                          onChange={(e) =>
-                            setNginxServers((prev) => {
-                              const next = [...prev];
-                              next[i] = { ...next[i], sslKey: e.target.value || undefined };
-                              return next;
-                            })
-                          }
-                        />
-                      </>
-                    )}
-                  </div>
-                ))}
-                <Button variant="outline"
-                  onClick={() =>
-                    setNginxServers((prev) => [
-                      ...prev,
-                      { type: 'http', serverName: 'localhost', port: '80', root: '/var/www/html', index: 'index.html' },
-                    ])
-                  }
-                >
-                  <Plus size={16} />
-                  Add server block
-                </Button>
-              </>
-            )}
+                    <Button variant="outline" size="sm" onClick={() => setDockerfileSteps((all) => [...all, { type: 'RUN', value: '' }])}><Plus size={13} />Add step</Button>
+                  </>
+                )}
 
-            {activeTab === 'apache' && (
-              <>
-                {apacheVhosts.map((v, i) => (
-                  <div key={i} className="border-t border-border pt-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-text-primary">
-                        VirtualHost {i + 1} ({v.type})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setApacheVhosts((prev) => prev.filter((_, j) => j !== i))}
-                        className="p-1 rounded text-text-secondary hover:bg-error/20 hover:text-error"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                    <Select
-                      value={v.type}
-                      onChange={(val) =>
-                        setApacheVhosts((prev) => {
-                          const next = [...prev];
-                          next[i] = {
-                            ...next[i],
-                            type: val as 'http' | 'https',
-                            port: val === 'https' ? '443' : '80',
-                          };
-                          return next;
-                        })
-                      }
-                      options={[
-                        { value: 'http', label: 'HTTP (80)' },
-                        { value: 'https', label: 'HTTPS (443)' },
-                      ]}
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="ServerName"
-                      value={v.serverName}
-                      onChange={(e) =>
-                        setApacheVhosts((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], serverName: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    <Input size="sm"
-                      type="text"
-                      placeholder="DocumentRoot"
-                      value={v.documentRoot}
-                      onChange={(e) =>
-                        setApacheVhosts((prev) => {
-                          const next = [...prev];
-                          next[i] = { ...next[i], documentRoot: e.target.value };
-                          return next;
-                        })
-                      }
-                    />
-                    {v.type === 'https' && (
-                      <>
-                        <Input size="sm"
-                          type="text"
-                          placeholder="SSLCertificateFile"
-                          value={v.sslCert || ''}
-                          onChange={(e) =>
-                            setApacheVhosts((prev) => {
-                              const next = [...prev];
-                              next[i] = { ...next[i], sslCert: e.target.value || undefined };
-                              return next;
-                            })
-                          }
-                        />
-                        <Input size="sm"
-                          type="text"
-                          placeholder="SSLCertificateKeyFile"
-                          value={v.sslKey || ''}
-                          onChange={(e) =>
-                            setApacheVhosts((prev) => {
-                              const next = [...prev];
-                              next[i] = { ...next[i], sslKey: e.target.value || undefined };
-                              return next;
-                            })
-                          }
-                        />
-                      </>
-                    )}
-                  </div>
-                ))}
-                <Button variant="outline"
-                  onClick={() =>
-                    setApacheVhosts((prev) => [
-                      ...prev,
-                      { type: 'http', serverName: 'localhost', documentRoot: '/var/www/html', port: '80' },
-                    ])
-                  }
-                >
-                  <Plus size={16} />
-                  Add VirtualHost
-                </Button>
-              </>
-            )}
+                {activeTab === 'nginx' && (
+                  <>
+                    {nginxServers.map((v, i) => {
+                      const set = (patch: Partial<NginxServer>) => setNginxServers((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                      return (
+                        <Block key={i} title={v.serverName || `Site ${i + 1}`} onRemove={nginxServers.length > 1 ? () => setNginxServers((all) => all.filter((_, j) => j !== i)) : undefined}>
+                          <TextField label="Domain" value={v.serverName} onChange={(serverName) => set({ serverName })} placeholder="example.com www.example.com" />
+                          <Field label="Protocol"><Select size="sm" value={v.type} onChange={(type) => set({ type: type as 'http' | 'https', port: type === 'https' ? '443' : '80' })} options={[{ value: 'http', label: 'HTTP' }, { value: 'https', label: 'HTTPS' }]} /></Field>
+                          <TextField label="Port" value={v.port} onChange={(port) => set({ port })} placeholder="80" />
+                          <TextField label="Send to an app" value={v.proxyPass || ''} onChange={(proxyPass) => set({ proxyPass: proxyPass || undefined })} placeholder="http://localhost:3000" hint="Leave empty to serve files from a folder." />
+                          {!v.proxyPass && <TextField label="Folder" value={v.root} onChange={(root) => set({ root })} placeholder="/var/www/html" />}
+                          {v.type === 'https' && <TextField label="Certificate" value={v.sslCert || ''} onChange={(sslCert) => set({ sslCert: sslCert || undefined })} placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" />}
+                          {v.type === 'https' && <TextField label="Certificate key" value={v.sslKey || ''} onChange={(sslKey) => set({ sslKey: sslKey || undefined })} placeholder="/etc/letsencrypt/live/example.com/privkey.pem" />}
+                        </Block>
+                      );
+                    })}
+                    <Button variant="outline" size="sm" onClick={() => setNginxServers((all) => [...all, { type: 'http', serverName: '', port: '80', root: '/var/www/html', index: 'index.html' }])}><Plus size={13} />Add site</Button>
+                  </>
+                )}
+
+                {activeTab === 'apache' && (
+                  <>
+                    {apacheVhosts.map((v, i) => {
+                      const set = (patch: Partial<ApacheVhost>) => setApacheVhosts((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                      return (
+                        <Block key={i} title={v.serverName || `Site ${i + 1}`} onRemove={apacheVhosts.length > 1 ? () => setApacheVhosts((all) => all.filter((_, j) => j !== i)) : undefined}>
+                          <TextField label="Domain" value={v.serverName} onChange={(serverName) => set({ serverName })} placeholder="example.com" />
+                          <Field label="Protocol"><Select size="sm" value={v.type} onChange={(type) => set({ type: type as 'http' | 'https', port: type === 'https' ? '443' : '80' })} options={[{ value: 'http', label: 'HTTP (port 80)' }, { value: 'https', label: 'HTTPS (port 443)' }]} /></Field>
+                          <TextField label="Folder" value={v.documentRoot} onChange={(documentRoot) => set({ documentRoot })} placeholder="/var/www/html" />
+                          {v.type === 'https' && <TextField label="Certificate" value={v.sslCert || ''} onChange={(sslCert) => set({ sslCert: sslCert || undefined })} placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" />}
+                          {v.type === 'https' && <TextField label="Certificate key" value={v.sslKey || ''} onChange={(sslKey) => set({ sslKey: sslKey || undefined })} placeholder="/etc/letsencrypt/live/example.com/privkey.pem" />}
+                        </Block>
+                      );
+                    })}
+                    <Button variant="outline" size="sm" onClick={() => setApacheVhosts((all) => [...all, { type: 'http', serverName: '', documentRoot: '/var/www/html', port: '80' }])}><Plus size={13} />Add site</Button>
+                  </>
+                )}
               </>
             )}
             </div>
@@ -1072,8 +654,13 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
           >
               <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5 text-xs text-text-secondary">
                 {mode === 'ai' && llmOutput !== null ? 'Written by AI' : 'Result'}
-                <Button variant="ghost" size="sm" onClick={handleCopy} disabled={!generated}><Copy size={12} />{copied ? 'Copied' : 'Copy'}</Button>
+                <span className="flex items-center gap-1">
+                  {saved && <span role="status" className="truncate text-text-muted" title={saved}>Saved</span>}
+                  <Button variant="ghost" size="sm" onClick={handleCopy} disabled={!generated}><Copy size={12} />{copied ? 'Copied' : 'Copy'}</Button>
+                  {currentServer && <Button size="sm" onClick={() => void saveAs()} disabled={!generated.trim()}><Save size={12} />Save as file…</Button>}
+                </span>
               </div>
+              {saveError && <div className="p-2"><Message>{saveError}</Message></div>}
               <pre className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-text-primary">
                 {generated || (mode === 'ai' ? 'Describe what you want, then Generate.' : 'Fill in the form and the file appears here.')}
               </pre>
@@ -1081,5 +668,25 @@ export function ConfigCreators({ currentServer = null, proxy, projectRepos = [] 
         </div>
       </div>
     </div>
+  );
+}
+
+/** One service or site of the file. */
+function Block({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-1.5 border-b border-border pb-3">
+      <legend className="float-left text-xs font-medium">{title}</legend>
+      <div className="flex h-6 justify-end">{onRemove && <button type="button" className="wb-icon-btn" data-danger title="Remove" aria-label={`Remove ${title}`} onClick={onRemove}><Trash2 size={13} /></button>}</div>
+      {children}
+    </fieldset>
+  );
+}
+
+function TextField({ label, value, onChange, placeholder, hint, lines }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; hint?: string; lines?: boolean }) {
+  return (
+    <Field label={label} hint={hint}>
+      {lines ? <Textarea size="sm" className="!min-h-12" rows={2} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        : <Input size="sm" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />}
+    </Field>
   );
 }

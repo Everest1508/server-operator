@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownUp, CaseSensitive, ChevronDown, ChevronRight, Filter, FilePlus, Folder, FolderOpen, FolderPlus, Link, Loader2, MoreHorizontal, Regex, Search, X } from 'lucide-react';
+import { ArrowDownUp, CaseSensitive, ChevronDown, ChevronRight, Filter, FilePlus, Folder, FolderOpen, FolderPlus, Link, Loader2, MoreHorizontal, Regex, RotateCw, Search, X } from 'lucide-react';
 import type { ProxySettings, ServerConnection } from '../types';
 import { showMenu, type MenuEntry } from '../workbench/Menu';
 import { findCommand, isMac, runCommand } from '../workbench/commands';
@@ -10,6 +10,8 @@ import { confirmDialog, promptDialog } from '../utils/confirm';
 import { fileApi, formatDate, formatSize, isInside, joinPath, nameOf, parentOf, topMost, type Access, type SearchMatch } from './fileApi';
 import { collapseAll, explorerPrefs, fileClipboard, flatten, gitOf, loadFolder, movedInTree, patchTree, refreshGit, refreshTree, reveal, selectOnly, setOpen, treeKey, useTree, getTree, type Row } from './explorerStore';
 import { fileIcon } from './fileIcon';
+import { Button } from '../components/ui/Button';
+import { explainConnection } from '../utils/connectionError';
 import { compareDialog, conflictDialog, trashDialog } from './dialogs';
 import { offerUndo, undoLast } from './FileToasts';
 
@@ -27,6 +29,8 @@ export interface FileExplorerProps {
   proxy: ProxySettings;
   /** "." for the open folder, or an absolute folder. */
   root?: string;
+  /** In the bar, in place of the folder's name. */
+  title?: string;
   /** Lets the user browse elsewhere on the server. */
   canGoElsewhere?: boolean;
   /** Open files, and the one in front. */
@@ -548,7 +552,9 @@ export function FileExplorer(props: FileExplorerProps) {
   };
 
   const [searchDir, setSearchDir] = useState<string | null>(null);
-  const title = root === home ? (nameOf(baseRef.current) || server.name) : root;
+  const title = props.title ?? (root === home ? (nameOf(baseRef.current) || server.name) : root);
+  // The folder itself could not be read. When only the rights are missing, its row offers root instead.
+  const failed = rows.length === 1 && rows[0].kind === 'error' && !rows[0].denied ? rows[0].note ?? 'This folder could not be read.' : null;
 
   return (
     <div className="fx">
@@ -602,8 +608,15 @@ export function FileExplorer(props: FileExplorerProps) {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDir(null); }}
             onDrop={onDrop}
           >
-            <div data-space style={{ height: rows.length * ROW, minHeight: '100%', position: 'relative' }}>
-              {windowed.map((r, n) => {
+            {failed && (
+              <div className="space-y-2 p-3 text-xs">
+                <p className="text-text-primary">{explainConnection(failed) ?? 'This folder could not be read.'}</p>
+                <p className="wb-note select-text">{failed}</p>
+                <Button variant="outline" size="sm" onClick={() => void refresh()}><RotateCw size={12} />Try again</Button>
+              </div>
+            )}
+            <div data-space style={{ height: rows.length * ROW, minHeight: failed ? undefined : '100%', position: 'relative' }}>
+              {!failed && windowed.map((r, n) => {
                 const index = from + n;
                 const style = { top: index * ROW, paddingLeft: 6 + r.depth * 12 };
                 if (r.kind !== 'item') {
